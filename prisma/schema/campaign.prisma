@@ -1,0 +1,92 @@
+enum CampaignStatus {
+  /// Written but not started. Costs nothing yet.
+  DRAFT
+  /// Sending, or waiting for its start time
+  ACTIVE
+  PAUSED
+  FINISHED
+  CANCELLED
+}
+
+enum SmsStatus {
+  QUEUED
+  /// Handed to the supplier, answer not in yet
+  SENDING
+  SENT
+  /// The supplier did not take it. Not charged.
+  REFUSED
+  /// The person asked to stop before it was their turn. Not charged.
+  STOPPED
+  /// The campaign was cancelled first. Not charged.
+  CANCELLED
+}
+
+/// What someone pressed on the page behind the link
+enum SmsReply {
+  CONFIRMED
+  CANCELLED
+}
+
+model Campaign {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  businessId String         @db.Uuid
+  userId     String?        @db.Uuid
+  listId     String?        @db.Uuid
+  /// The name of the list it was made for. It stays when the list is deleted.
+  name       String
+  /// May hold {name} and {link}, or the same in Bangla
+  text       String
+  status     CampaignStatus @default(DRAFT)
+  /// Empty means as soon as someone presses start
+  startAt    DateTime?      @db.Timestamptz(3)
+  people     Int            @default(0)
+  /// Taken from the balance at the start. It can never cost more than this.
+  held       Decimal        @default(0) @db.Decimal(12, 2)
+  /// The real cost. The rest of `held` went back to the balance at `settledAt`.
+  spent      Decimal?       @db.Decimal(12, 2)
+  settledAt  DateTime?      @db.Timestamptz(3)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @db.Timestamptz(3)
+
+  business Business     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  user     User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  list     ContactList? @relation(fields: [listId], references: [id], onDelete: SetNull)
+  messages Sms[]
+
+  @@index([businessId, createdAt])
+  @@index([listId, startAt])
+  @@index([status, startAt])
+  @@map("campaigns")
+}
+
+/// One SMS to one person. It keeps its own text and price, so a later change of either changes nothing here.
+model Sms {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  businessId  String    @db.Uuid
+  campaignId  String?   @db.Uuid
+  phone       String
+  name        String?
+  text        String
+  /// A long text goes out as several SMS
+  parts       Int
+  price       Decimal   @db.Decimal(12, 2)
+  status      SmsStatus @default(QUEUED)
+  supplierRef String?
+  /// Why the supplier did not take it
+  problem     String?
+  claimedAt   DateTime? @db.Timestamptz(3)
+  sentAt      DateTime? @db.Timestamptz(3)
+  /// The end of the link in the text, when there is one
+  linkCode    String?   @unique
+  reply       SmsReply?
+  repliedAt   DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([campaignId, status])
+  @@index([businessId, createdAt])
+  @@index([status, claimedAt])
+  @@map("sms")
+}

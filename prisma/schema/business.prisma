@@ -24,6 +24,8 @@ model Business {
   recharges Recharge[]
   lists     ContactList[]
   stopped   StoppedNumber[]
+  campaigns Campaign[]
+  sms       Sms[]
 
   @@map("businesses")
 }

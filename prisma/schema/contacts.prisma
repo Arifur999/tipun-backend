@@ -6,8 +6,9 @@ model ContactList {
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @db.Timestamptz(3)
 
-  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  people   Contact[]
+  business  Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  people    Contact[]
+  campaigns Campaign[]
 
   @@unique([businessId, name])
   @@index([businessId, createdAt])
@@ -33,6 +34,8 @@ model StoppedNumber {
   id         String   @id @default(uuid(7)) @db.Uuid
   businessId String   @db.Uuid
   phone      String
+  /// They pressed "stop" on the page behind a link. Then the customer cannot undo it.
+  byThemself Boolean  @default(false)
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)

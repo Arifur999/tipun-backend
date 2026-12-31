@@ -39,6 +39,7 @@ model User {
   memberships BusinessMember[]
   activity    ActivityLog[]
   recharges   Recharge[]
+  campaigns   Campaign[]
 
   @@map("users")
 }
