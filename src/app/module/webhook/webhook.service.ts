@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma.js";
 import { countTry, type Limit } from "../../lib/throttle.js";
 import { seal, unseal } from "../../utils/seal.js";
 import { randomText } from "../../utils/secrets.js";
+import { requirePassword } from "../account/account.password.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { aboutWebhook, bringTest } from "./webhook.events.js";
 import type { NewSecret, WebhookView } from "./webhook.interface.js";
@@ -32,10 +33,11 @@ async function get(me: Customer): Promise<WebhookView | null> {
   return { url, ending, oldSecretUntil: oldSecretUntil && oldSecretUntil > new Date() ? oldSecretUntil : null, lastStatus, lastAt };
 }
 
-/** The first address comes with a secret. A later one keeps it. */
-async function save(url: string, me: Customer, visitor: Visitor): Promise<NewSecret> {
+/** The first address comes with a secret. A later one keeps it. It needs the password, because the numbers of people go there. */
+async function save({ url, password }: { url: string; password: string }, me: Customer, visitor: Visitor): Promise<NewSecret> {
   const businessId = me.business.id;
   await countTry(WEBHOOK_LIMITS.change, businessId);
+  await requirePassword(password, me, visitor);
   const secret = makeSecret();
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.webhook.createMany({ data: { businessId, url, secret: seal(secret, aboutWebhook(businessId)) }, skipDuplicates: true });
@@ -46,11 +48,12 @@ async function save(url: string, me: Customer, visitor: Visitor): Promise<NewSec
 }
 
 /** A new secret. The one before it signs along for a day, so until then there is no other new one. */
-async function changeSecret(me: Customer, visitor: Visitor): Promise<NewSecret> {
+async function changeSecret(password: string, me: Customer, visitor: Visitor): Promise<NewSecret> {
   const businessId = me.business.id;
   await countTry(WEBHOOK_LIMITS.change, businessId);
   const { secret: oldSecret, oldSecretUntil } = await find(me);
   if (oldSecretUntil && oldSecretUntil > new Date()) throw new AppError("SECRET_JUST_CHANGED");
+  await requirePassword(password, me, visitor);
   const secret = makeSecret();
   await prisma.$transaction(async (tx) => {
     const data = { secret: seal(secret, aboutWebhook(businessId)), oldSecret, oldSecretUntil: new Date(Date.now() + DAY) };

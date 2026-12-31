@@ -7,6 +7,7 @@ import { webOnly } from "../../middleware/webOnly.js";
 import catchAsync from "../../shared/catchAsync.js";
 import sendResponse from "../../shared/sendResponse.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
+import { password } from "../account/account.validation.js";
 import { mayOpen } from "./webhook.address.js";
 import { WebhookService } from "./webhook.service.js";
 
@@ -16,6 +17,7 @@ const webhookBody = z.object({
     .max(500)
     .regex(/^\P{Cc}*$/u)
     .refine((url) => mayOpen(url)),
+  password,
 });
 
 const customerOf = (res: Response) => res.locals.me as Customer;
@@ -26,12 +28,13 @@ const webhook = catchAsync(async (_req, res) => {
 });
 
 const save = catchAsync(async (req, res) => {
-  const data = await WebhookService.save(req.body.url, customerOf(res), visitorOf(res));
+  const data = await WebhookService.save(req.body, customerOf(res), visitorOf(res));
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Webhook saved", data });
 });
 
-const changeSecret = catchAsync(async (_req, res) => {
-  sendResponse(res, { httpStatus: status.OK, success: true, message: "New secret", data: await WebhookService.changeSecret(customerOf(res), visitorOf(res)) });
+const changeSecret = catchAsync(async (req, res) => {
+  const data = await WebhookService.changeSecret(req.body.password, customerOf(res), visitorOf(res));
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "New secret", data });
 });
 
 const test = catchAsync(async (_req, res) => {
@@ -49,7 +52,7 @@ router.use(webOnly, checkCustomer);
 router.get("/", webhook);
 router.put("/", validateRequest(webhookBody), save);
 router.delete("/", remove);
-router.post("/secret", changeSecret);
+router.post("/secret", validateRequest(z.object({ password })), changeSecret);
 router.post("/test", test);
 
 export const WebhookRoutes = router;

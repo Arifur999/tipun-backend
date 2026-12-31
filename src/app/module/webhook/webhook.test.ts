@@ -3,7 +3,7 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import { createServer as createLine, type AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newSoftware } from "../../../test/software.js";
-import { Browser, delivered, fillUp, newCustomer } from "../../../test/website.js";
+import { Browser, delivered, fillUp, newCustomer, PASSWORD } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
 import { deliverDue } from "./webhook.events.js";
@@ -33,7 +33,7 @@ beforeEach(() => {
   delivered.mockReset().mockResolvedValue({ state: "SENT", supplierRef: "test" });
 });
 
-const save = async (browser: Browser, address = url) => (await browser.change("/webhook", { url: address })).body;
+const save = async (browser: Browser, address = url) => (await browser.change("/webhook", { url: address, password: PASSWORD })).body;
 const round = async () => {
   await backgroundDone();
   await deliverDue();
@@ -74,12 +74,23 @@ describe("setting it up", () => {
       expect((await save(browser, address)).code).toBe("VALIDATION_FAILED");
   });
 
+  it("needs the password for another address or secret, but not to take it away", async () => {
+    const { browser } = await newCustomer();
+    await save(browser);
+    const password = "not-the-password-9";
+    expect((await browser.change("/webhook", { url: `${url}/thief`, password })).body.code).toBe("WRONG_PASSWORD");
+    expect((await browser.write("/webhook/secret", { password })).body.code).toBe("WRONG_PASSWORD");
+    expect((await browser.write("/webhook/secret")).body.code).toBe("VALIDATION_FAILED");
+    expect((await browser.read("/webhook")).body.data.url).toBe(url);
+    expect((await browser.remove("/webhook")).status).toBe(200);
+  });
+
   it("belongs to one customer and goes away with its messages", async () => {
     const [one, two] = [await newCustomer(), await newCustomer()];
     await save(one.browser);
     expect((await two.browser.read("/webhook")).body.data).toBeNull();
     expect((await two.browser.remove("/webhook")).body.code).toBe("NOT_FOUND");
-    expect((await two.browser.write("/webhook/secret")).body.code).toBe("NOT_FOUND");
+    expect((await two.browser.write("/webhook/secret", { password: PASSWORD })).body.code).toBe("NOT_FOUND");
     expect((await one.browser.remove("/webhook")).status).toBe(200);
     expect((await one.browser.read("/webhook")).body.data).toBeNull();
   });
@@ -133,14 +144,14 @@ describe("the test button", () => {
 it("a new secret signs together with the old one for a day", async () => {
   const { browser, businessId } = await newCustomer();
   const { secret: old } = (await save(browser)).data;
-  const { secret } = (await browser.write("/webhook/secret")).body.data;
+  const { secret } = (await browser.write("/webhook/secret", { password: PASSWORD })).body.data;
   await browser.write("/webhook/test");
   expect(got.map((message) => [isSignedWith(old, message), isSignedWith(secret, message)])).toEqual([[true, true]]);
-  expect((await browser.write("/webhook/secret")).body.code).toBe("SECRET_JUST_CHANGED");
+  expect((await browser.write("/webhook/secret", { password: PASSWORD })).body.code).toBe("SECRET_JUST_CHANGED");
   await prisma.webhook.update({ where: { businessId }, data: { oldSecretUntil: new Date(Date.now() - 1000) } });
   await browser.write("/webhook/test");
   expect(got[1] && [isSignedWith(old, got[1]), isSignedWith(secret, got[1])]).toEqual([false, true]);
-  expect((await browser.write("/webhook/secret")).status).toBe(200);
+  expect((await browser.write("/webhook/secret", { password: PASSWORD })).status).toBe(200);
 });
 
 describe("telling a customer's server", () => {

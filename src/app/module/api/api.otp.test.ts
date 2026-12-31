@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newSoftware, Software } from "../../../test/software.js";
 import { balance } from "../../../test/wallet.js";
-import { delivered, wrongCode } from "../../../test/website.js";
+import { delivered, PASSWORD, wrongCode } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
 import { giveUpOnStuck } from "../sms/sms.send.js";
 import { API_LIMITS } from "./api.limits.js";
@@ -56,7 +56,7 @@ describe("sending a code", () => {
 
   it("gives everything back when our server stopped in the middle, and tells no webhook", async () => {
     const { software, browser, keyId, businessId } = await newSoftware();
-    await browser.change("/webhook", { url: "http://127.0.0.1:1/" });
+    await browser.change("/webhook", { url: "http://127.0.0.1:1/", password: PASSWORD });
     await start(software);
     await prisma.sms.updateMany({ where: { businessId }, data: { status: "SENDING", sentAt: null, claimedAt: new Date(Date.now() - 11 * 60_000) } });
     await giveUpOnStuck();
