@@ -53,7 +53,7 @@ export class Browser {
   constructor(readonly ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`) {}
 
   private async send(method: "get" | "post", path: string, body?: object) {
-    const call = request(app)[method](`/api/v1/auth${path}`).set("x-web-key", env.WEB_APP_KEY).set("x-client-ip", this.ip);
+    const call = request(app)[method](`/api/v1${path}`).set("x-web-key", env.WEB_APP_KEY).set("x-client-ip", this.ip);
     if (this.cookies.size > 0) call.set("Cookie", [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "));
     const response = body ? await call.send(body) : await call;
     for (const cookie of (response.headers["set-cookie"] as unknown as string[] | undefined) ?? []) {
@@ -65,8 +65,12 @@ export class Browser {
     return response;
   }
 
-  get = (path: string) => this.send("get", path);
-  post = (path: string, body?: object) => this.send("post", path, body);
+  /** The login pages */
+  get = (path: string) => this.send("get", `/auth${path}`);
+  post = (path: string, body?: object) => this.send("post", `/auth${path}`, body);
+  /** The panel */
+  read = (path: string) => this.send("get", path);
+  write = (path: string, body: object = {}) => this.send("post", path, body);
 }
 
 /** Signs up a new customer all the way and gives back the logged-in browser. */
