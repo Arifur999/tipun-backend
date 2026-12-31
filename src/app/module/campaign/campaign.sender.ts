@@ -12,14 +12,15 @@ const PER_CAMPAIGN = 50;
 /**
  * Whose turn it is: one campaign for each customer, picked by chance. A customer with many or huge campaigns
  * does not make the others wait, and a small campaign does not have to wait for a huge one of the same customer.
- * Campaigns of someone who stopped all sending wait until they let it go on, and those of someone who sent all they may today until tomorrow.
+ * Campaigns wait while their owner, or a Super Admin, has stopped the sending, and until tomorrow when the owner sent all they may today.
  */
 const findDue = (now: Date) => prisma.$queryRaw<{ id: string; businessId: string }[]>`
   SELECT * FROM (
     SELECT DISTINCT ON ("businessId") id, "businessId" FROM campaigns
     WHERE status = 'ACTIVE' AND "settledAt" IS NULL AND "startAt" <= ${now}
+      AND NOT EXISTS (SELECT 1 FROM platform WHERE "stoppedAt" IS NOT NULL)
       AND EXISTS (
-        SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND (level = 'FULL' OR ${DAILY_SMS} > (
+        SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND "suspendedAt" IS NULL AND (level = 'FULL' OR ${DAILY_SMS} > (
           SELECT COALESCE(SUM(parts), 0) FROM sms
           WHERE sms."businessId" = businesses.id AND NOT "isTest" AND "claimedAt" >= ${startOfDhakaDay()} AND sms.status IN ('SENDING', 'SENT')
         )))
@@ -37,7 +38,6 @@ const claim = (tx: Tx, campaignId: string, room: number | null) => tx.$queryRaw<
     ) counted WHERE ${room}::int IS NULL OR total <= ${room}::int
   ) RETURNING *`;
 
-async function sendNext({ id, businessId }: { id: string; businessId: string }) {
 /** Holds a customer with a daily limit for a moment, so their API and a second server cannot use the same room of today. */
 const claimForToday = (campaignId: string, businessId: string) =>
   prisma.$transaction(async (tx) => {
@@ -45,6 +45,7 @@ const claimForToday = (campaignId: string, businessId: string) =>
     return claim(tx, campaignId, await roomToday(businessId, tx));
   });
 
+async function sendNext({ id, businessId }: { id: string; businessId: string }) {
   const claimed = await claimForToday(id, businessId);
   // Someone may have asked to stop after the campaign started
   const stopped = await prisma.stoppedNumber.findMany({ where: { businessId, phone: { in: claimed.map(({ phone }) => phone) } }, select: { phone: true } });
