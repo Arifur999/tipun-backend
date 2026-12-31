@@ -1,0 +1,65 @@
+/// Why the balance changed
+enum WalletEntryKind {
+  RECHARGE
+  SMS
+  CALL
+  /// Money that was set aside and not used
+  REFUND
+  /// Changed by a Super Admin
+  ADJUSTMENT
+}
+
+enum PaymentMethod {
+  BKASH
+  NAGAD
+  CARD
+  BANK
+}
+
+enum RechargeStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+/// One line for every change of a balance. The database refuses to change or delete a line.
+model WalletEntry {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  businessId   String          @db.Uuid
+  kind         WalletEntryKind
+  /// Added money is positive, spent money is negative
+  amount       Decimal         @db.Decimal(12, 2)
+  balanceAfter Decimal         @db.Decimal(12, 2)
+  /// What it was for, such as "recharge:<id>". Unique, so nothing is added or taken twice.
+  reference    String          @unique
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, createdAt])
+  @@map("wallet_entries")
+}
+
+model Recharge {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  /// Short code for the receipt and the bank transfer
+  code        String         @unique
+  businessId  String         @db.Uuid
+  userId      String?        @db.Uuid
+  amount      Decimal        @db.Decimal(12, 2)
+  method      PaymentMethod
+  status      RechargeStatus @default(PENDING)
+  /// The payment company's own number for this payment. Unique, so one payment never counts for two recharges.
+  supplierRef String?        @unique
+  settledAt   DateTime?      @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([status, createdAt])
+  @@map("recharges")
+}

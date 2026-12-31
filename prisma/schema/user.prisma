@@ -38,6 +38,7 @@ model User {
   twoFactor   TwoFactor?
   memberships BusinessMember[]
   activity    ActivityLog[]
+  recharges   Recharge[]
 
   @@map("users")
 }
