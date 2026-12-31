@@ -1,0 +1,26 @@
+# Tipun API
+
+## Commands
+
+```bash
+pnpm db:up        # starts this project's own Postgres on port 5434
+pnpm migrate      # applies migrations and makes a new one when the schema changed
+pnpm dev          # http://localhost:5000
+pnpm lint
+pnpm typecheck
+pnpm test         # uses the database tipun_test, which it makes itself
+```
+
+## Rules
+
+- **Layering is `route -> controller -> service`.** Only services touch the database. One folder per feature in `src/app/module`.
+- **Errors are codes.** Throw `new AppError("WRONG_CODE")`. The website turns the code into Bangla or English. A new reason goes in `AppError.ts` and in the website's copy.
+- **Better Auth's own addresses are never mounted.** Everything goes through `module/auth`, which adds the limits. Fields on `User` stay `input: false`, and no form ever picks a role.
+- `/auth` answers only the website (`webOnly`). Read the visitor from `res.locals.visitor`, never from a header.
+- **Answer the same whether a number or email is known or not**, until the person has proven who they are.
+- Anything a stranger can repeat needs `countTry` with a limit in the module's `*.limits.ts`.
+- Codes, tokens and keys are stored as a keyed hash (`keyedHash`) and compared with `sameText`.
+- Everything a customer owns has a `businessId`, and every query filters on it. Another customer's record is `NOT_FOUND`, never `NOT_ALLOWED`.
+- Ids are `uuid(7)`, times are `Timestamptz(3)`, money is `Decimal`, tables are snake_case and plural.
+- Migrations only add. Never edit one that is on `main`, never `db push` or reset a shared database.
+- This repo is public. No password, API key, `.env` file or customer data in a commit.
