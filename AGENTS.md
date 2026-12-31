@@ -31,10 +31,10 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - The price of an SMS is taken with `payFor()`. It also refuses SMS while the customer has stopped all sending, over the daily limit they set, before their NID is checked, and over 1,000 a day before their business papers are.
 - What an SMS costs comes from `smsRate(businessId)`. New prices start at midnight and never change SMS that are written down already. `lib/prices.ts` holds the first ones, for an empty table.
 - A call costs one minute at most (`MAX_CALL_SECONDS`), and only when somebody picked up. The price is taken when it is planned, and `finish` in `call.send.ts` is the only place where a call ends. It writes the end down once, whoever tells it.
-- Nobody hears a recording before a Super Admin has listened to it. `soundOf` gives only approved ones, and `requireVoice` asks again when a campaign starts.
+- Nobody hears a recording before a Super Admin has listened to it. `soundOf` gives only approved ones, and `requireVoice` asks again when a campaign starts. An admin can take an approved one back at any time.
 - What the keys mean in a campaign (`CAMPAIGN_KEYS`) is said in the recordings of customers, so it can never change.
-- A phone that rings wakes people up: calls go out only while `isDaytime`, also through `/v1`, and never to someone who asked to stop.
-- A call supplier goes in `lib/call.ts`: hang up after a minute, and tell the result once through `endCall`.
+- A phone that rings wakes people up: calls go out only while `isDaytime`, also through `/v1`, and never to someone who asked to stop. A call can wait in line, so ask again right before the phone rings. In a campaign it never comes before its SMS, but it does come when that SMS could not be sent.
+- A call supplier goes in `lib/call.ts`: hang up after a minute, and tell the result once through `endCall`. We wait ten minutes for a result. One that comes later changes no money, but somebody who pressed 9 still has to be stopped.
 - "Stop all sending" for everyone (`lib/platform.ts`) and a suspension hold in the same places as `Business.stoppedAt`.
 - Every campaign goes through `doubtsAbout` when it starts. New spam rules belong in `sms.rules.ts`, with examples in its test of what must and must not be held.
 - An SMS counts for the day it went out, and while it waits for the day it is planned for. Campaigns ask `roomToday` in every round, because one that was paused may meet a full day.
