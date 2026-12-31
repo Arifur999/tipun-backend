@@ -135,28 +135,28 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 
 These need the role and an authenticator app. What moves money or opens something again also needs the password.
 
-| Address                             | What it does                                                        |
-| ----------------------------------- | ------------------------------------------------------------------- |
-| `GET /admin/today`                  | Sales, cost and profit of seven days, and what waits for a look     |
-| `POST /admin/stop`                  | Stops the sending of every customer at once. `/allow` lets it go on |
-| `GET /admin/kyc`                    | Papers to check, the oldest first. `/:id` shows one step            |
-| `POST /admin/kyc/:id/nid`           | The whole NID number                                                |
-| `GET /admin/kyc/:id/files/:kind`    | One photo or PDF                                                    |
-| `POST /admin/kyc/:id/decide`        | Approves, or sends back with a reason                               |
-| `GET /admin/recharges`              | Bank transfers, and payments of another amount                      |
-| `POST /admin/recharges/:id/accept`  | Adds what really arrived. `/close` when nothing did                 |
-| `GET /admin/campaigns`              | Campaigns that look like spam                                       |
-| `POST /admin/campaigns/:id/release` | Lets one go out. `/refuse` gives the money back                     |
-| `GET /admin/voices`                 | Recordings nobody has listened to yet. `/:id/sound` plays one       |
-| `POST /admin/voices/:id/approve`    | Lets it be used in calls. `/refuse` sends the reason                |
-| `PUT /admin/rules`                  | Switches off what holds a campaign back                             |
-| `GET /admin/customers`              | Everyone, by name or number. `/:id` shows one                       |
-| `POST /admin/customers/:id/suspend` | Shuts a customer out at once. `/allow` lets them in again           |
-| `POST /admin/customers/:id/balance` | Adds or takes up to 10,000 taka by hand                             |
-| `PUT /admin/customers/:id/price`    | A price of their own for one SMS                                    |
-| `POST /admin/customers/:id/app-off` | For someone who lost their authenticator app                        |
-| `PUT /admin/prices`                 | New prices for everyone, from the next midnight in Bangladesh       |
-| `GET /admin/log`                    | Who did what, when and from where                                   |
+| Address                             | What it does                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `GET /admin/today`                  | Sales, cost and profit of seven days, and what waits for a look                   |
+| `POST /admin/stop`                  | Stops the sending of every customer at once. `/allow` lets it go on               |
+| `GET /admin/kyc`                    | Papers to check, the oldest first. `/:id` shows one step                          |
+| `POST /admin/kyc/:id/nid`           | The whole NID number                                                              |
+| `GET /admin/kyc/:id/files/:kind`    | One photo or PDF                                                                  |
+| `POST /admin/kyc/:id/decide`        | Approves, or sends back with a reason                                             |
+| `GET /admin/recharges`              | Bank transfers, and payments of another amount                                    |
+| `POST /admin/recharges/:id/accept`  | Adds what really arrived. `/close` when nothing did                               |
+| `GET /admin/campaigns`              | Campaigns that look like spam                                                     |
+| `POST /admin/campaigns/:id/release` | Lets one go out. `/refuse` gives the money back                                   |
+| `GET /admin/voices`                 | Recordings nobody has listened to yet, or `?tab=approved`. `/:id/sound` plays one |
+| `POST /admin/voices/:id/approve`    | Lets it be used in calls. `/refuse` sends the reason, also for an approved one    |
+| `PUT /admin/rules`                  | Switches off what holds a campaign back                                           |
+| `GET /admin/customers`              | Everyone, by name or number. `/:id` shows one                                     |
+| `POST /admin/customers/:id/suspend` | Shuts a customer out at once. `/allow` lets them in again                         |
+| `POST /admin/customers/:id/balance` | Adds or takes up to 10,000 taka by hand                                           |
+| `PUT /admin/customers/:id/price`    | A price of their own for one SMS                                                  |
+| `POST /admin/customers/:id/app-off` | For someone who lost their authenticator app                                      |
+| `PUT /admin/prices`                 | New prices for everyone, from the next midnight in Bangladesh                     |
+| `GET /admin/log`                    | Who did what, when and from where                                                 |
 
 An answer looks like `{ "success": true, "message": "...", "data": { } }`, an error like `{ "success": false, "code": "WRONG_CODE", "message": "...", "errorSource": [], "requestId": "..." }`.
 
