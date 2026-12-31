@@ -1,0 +1,68 @@
+import { z } from "zod";
+import { PASSWORD_MAX } from "../../utils/password.js";
+import { toEnglishDigits } from "../../utils/phone.js";
+import { RULES } from "../campaign/campaign.rules.js";
+import { MAX_RECHARGE } from "../wallet/wallet.validation.js";
+
+const password = z.string().min(1).max(PASSWORD_MAX);
+
+/** Taka as text, because 0.1 + 0.2 is not 0.3 in a JSON number */
+const taka = (digitsAfter: number) =>
+  z
+    .string()
+    .trim()
+    .max(20)
+    .transform(toEnglishDigits)
+    .pipe(z.string().regex(new RegExp(`^\\d{1,7}(\\.\\d{1,${digitsAfter}})?$`), "Must be an amount in taka"));
+
+/** Goes to the customer by SMS, or into our own list */
+const reason = z
+  .string()
+  .trim()
+  .min(3)
+  .max(200)
+  .regex(/^\P{Cc}*$/u);
+
+/** By hand only small amounts, so a stolen login or a zero too many does little harm. More comes in as a recharge. */
+export const MAX_BY_HAND = 10_000;
+
+const rate = z
+  .object({ sell: taka(2).refine((sell) => Number(sell) > 0, "Must be more than zero"), buy: taka(4) })
+  .refine(({ sell, buy }) => Number(sell) >= Number(buy), { path: ["sell"], message: "Must not be lower than what we pay" });
+
+export const AdminValidation = {
+  password: z.object({ password }),
+  reason: z.object({ reason }),
+  /** Null approves. The time says which papers the admin looked at. */
+  decide: z.object({ submittedAt: z.iso.datetime().transform((value) => new Date(value)), reason: reason.nullable() }),
+  acceptRecharge: z.object({
+    /** Only for a bank transfer: what the bank statement says */
+    bank: z
+      .object({
+        amount: taka(2).refine((amount) => Number(amount) > 0 && Number(amount) <= MAX_RECHARGE),
+        reference: z
+          .string()
+          .trim()
+          .min(4)
+          .max(60)
+          .regex(/^[\w\-./ ]+$/),
+      })
+      .nullable(),
+    password,
+  }),
+  changeBalance: z.object({
+    /** Made by the form, so pressing the button twice adds the money once */
+    id: z.uuid(),
+    way: z.enum(["ADD", "TAKE"]),
+    amount: taka(2).refine((amount) => Number(amount) > 0 && Number(amount) <= MAX_BY_HAND),
+    reason,
+    password,
+  }),
+  /** Null goes back to the usual price */
+  smsPrice: z.object({ smsPrice: taka(2).nullable(), password }),
+  prices: z.object({ SMS: rate, CALL_MINUTE: rate, password }),
+  rules: z.object({ off: z.array(z.enum(RULES)).max(RULES.length), password }),
+};
+
+export type BalanceInput = z.output<typeof AdminValidation.changeBalance>;
+export type PricesInput = z.output<typeof AdminValidation.prices>;
