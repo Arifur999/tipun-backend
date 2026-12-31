@@ -27,7 +27,12 @@ pnpm make-admin                      # asks for a name, a number, an email and a
 node dist/scripts/makeAdmin.js       # the same on a server that only has the build
 ```
 
-They log in like everyone else, and the panel first makes them set up an authenticator app.
+They log in like everyone else, and the panel first makes them set up an authenticator app. When the phone and the backup codes are both lost, only this gets them back in:
+
+```bash
+pnpm admin-app-off                   # asks for the number, then login codes come by SMS again
+node dist/scripts/turnOffApp.js      # the same on a server that only has the build
+```
 
 On Windows, Node 24.15.0 sometimes stops all by itself in the middle of `pnpm test`, without a failed test. Run it again, or use another version. On Linux it does not happen.
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Browser, countSms, lastSms, newAdmin, newCustomer, newForm, PASSWORD, saved } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
-import { makeAdmin } from "../auth/auth.admin.js";
+import { makeAdmin, turnOffAdminApp } from "../auth/auth.admin.js";
 import { AdminRoutes } from "./admin.route.js";
 
 /** Every address of the admin area, read from the router itself, so a new one cannot be forgotten here */
@@ -57,7 +57,17 @@ describe("making a Super Admin", () => {
     expect((await browser.read("/admin/today")).body.code).toBe("APP_NEEDED");
     expect((await browser.write("/account/app", { password: PASSWORD })).status).toBe(200);
     // Never remembered, so the next login asks for a code again
-    expect((await browser.post("/login", { identifier: form.phone, password: PASSWORD })).body.data.step).toBe("code");
+    expect((await browser.post("/login", { identifier: form.phone, password: PASSWORD })).body.data).toMatchObject({ step: "code", everyTime: true });
+  });
+
+  it("gets back in after losing the phone and the backup codes, with a script on the server", async () => {
+    const { browser, userId, phone } = await newAdmin();
+    expect((await browser.read("/admin/today")).status).toBe(200);
+    await turnOffAdminApp(phone);
+    expect((await browser.get("/me")).status).toBe(401);
+    expect((await new Browser().post("/login", { identifier: phone, password: PASSWORD })).body.data).toMatchObject({ step: "code", everyTime: true });
+    expect(await prisma.activityLog.count({ where: { userId, action: "app.off" } })).toBe(1);
+    await expect(turnOffAdminApp((await newCustomer()).phone)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("refuses a weak password and a number that has an account, and changes nothing then", async () => {

@@ -4,7 +4,9 @@ import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { auth } from "../../lib/auth.js";
 import { prisma } from "../../lib/prisma.js";
+import { logOutEverywhere } from "../../lib/trust.js";
 import { isGuessable } from "../../utils/password.js";
+import { forgetApp } from "../account/account.app.js";
 import { standInEmail } from "./auth.email.js";
 import type { AdminInput } from "./auth.validation.js";
 
@@ -37,4 +39,15 @@ export async function makeAdmin({ name, phone, email, password }: AdminInput) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new AppError("PHONE_TAKEN");
     throw error;
   }
+}
+
+/** For a Super Admin who lost both the phone and the backup codes. Like making one, this works only on the server itself. */
+export async function turnOffAdminApp(phone: string) {
+  const user = await prisma.user.findUnique({ where: { phone, role: "SUPER_ADMIN" } });
+  if (!user) throw new AppError("NOT_FOUND");
+  await prisma.$transaction(async (tx) => {
+    await forgetApp(user.id, tx);
+    await logOutEverywhere(user.id, tx);
+    await logActivity({ action: "app.off", userId: user.id, visitor: { ip: "server", userAgent: "turnOffApp" } }, tx);
+  });
 }
