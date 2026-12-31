@@ -2,6 +2,9 @@ import { z } from "zod";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../../utils/password.js";
 import { normalizePhone, toEnglishDigits } from "../../utils/phone.js";
 
+/** The database refuses some of these, so stop them at the door */
+const NO_CONTROL_CHARACTERS = /^\P{Cc}*$/u;
+
 const phone = z
   .string()
   .max(30)
@@ -42,9 +45,12 @@ const login = z.object({
     .trim()
     .min(1)
     .max(254)
+    .regex(NO_CONTROL_CHARACTERS)
     .transform((value) => normalizePhone(value) ?? value.toLowerCase()),
   password: z.string().min(1).max(PASSWORD_MAX),
 });
+
+const linkToken = z.string().regex(/^[\w-]{10,200}$/);
 
 export const AuthValidation = {
   signup,
@@ -53,7 +59,8 @@ export const AuthValidation = {
   login,
   loginCode: z.object({ code, rememberDevice: z.boolean() }),
   forgotPassword: z.object({ email }),
-  resetPassword: z.object({ token: z.string().min(10).max(200), password: newPassword }),
+  resetPassword: z.object({ token: linkToken, password: newPassword }),
+  confirmEmail: z.object({ token: linkToken }),
 };
 
 export type SignupInput = z.output<typeof signup>;
