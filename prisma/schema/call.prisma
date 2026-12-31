@@ -1,0 +1,65 @@
+enum CallStatus {
+  /// Waits for its turn. A call of a campaign may never be needed.
+  QUEUED
+  /// The supplier has it: the phone rings or someone is listening
+  CALLING
+  /// Someone picked up. Only these are charged.
+  ANSWERED
+  /// Nobody picked up
+  MISSED
+  /// The supplier could not call this number, or never told us what became of it
+  REFUSED
+  /// The person answered the SMS first
+  NOT_NEEDED
+  /// The person asked to stop before it was their turn
+  STOPPED
+  /// The campaign was cancelled first
+  CANCELLED
+}
+
+/// One call to one person, from a campaign or from a customer's own software. Like an SMS, it keeps its own price.
+model Call {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  businessId  String     @db.Uuid
+  campaignId  String?    @db.Uuid
+  /// The SMS of the campaign it comes after, when nobody answers that one
+  smsId       String?    @unique @db.Uuid
+  apiKeyId    String?    @db.Uuid
+  /// The Idempotency-Key of the request. A second request with the same one calls nobody.
+  onceKey     String?
+  /// Made with a test key: nobody is called and it costs nothing
+  isTest      Boolean    @default(false)
+  voiceId     String?    @db.Uuid
+  phone       String
+  /// What the keys of the phone mean to the customer's software, such as {"1": "confirm"}. In a campaign they always mean the same.
+  keys        Json?
+  /// The key the person pressed
+  pressed     String?
+  seconds     Int?
+  /// A call never lasts longer than a minute, so this is the price of one minute
+  price       Decimal    @db.Decimal(12, 2)
+  /// What we pay the supplier for it
+  cost        Decimal    @default(0) @db.Decimal(12, 4)
+  status      CallStatus @default(QUEUED)
+  /// When someone in a campaign is called, if they have not answered the SMS by then. Set when that SMS goes out.
+  callAt      DateTime?  @db.Timestamptz(3)
+  supplierRef String?
+  /// Why it did not work out
+  problem     String?
+  claimedAt   DateTime?  @db.Timestamptz(3)
+  endedAt     DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  sms      Sms?      @relation(fields: [smsId], references: [id], onDelete: Restrict)
+  apiKey   ApiKey?   @relation(fields: [apiKeyId], references: [id], onDelete: Restrict)
+  voice    Voice?    @relation(fields: [voiceId], references: [id], onDelete: SetNull)
+
+  @@unique([apiKeyId, onceKey])
+  @@index([campaignId, status, callAt])
+  @@index([businessId, createdAt])
+  @@index([status, claimedAt])
+  @@index([voiceId])
+  @@map("calls")
+}

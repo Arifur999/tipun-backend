@@ -42,6 +42,7 @@ model Business {
   campaigns Campaign[]
   voices    Voice[]
   sms       Sms[]
+  calls     Call[]
   apiKeys   ApiKey[]
   otps      Otp[]
   webhook   Webhook?

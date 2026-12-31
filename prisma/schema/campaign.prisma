@@ -23,10 +23,12 @@ enum SmsStatus {
   CANCELLED
 }
 
-/// What someone pressed on the page behind the link
+/// What someone pressed on the page behind the link or on their phone
 enum SmsReply {
   CONFIRMED
   CANCELLED
+  /// Pressed 3 in a call: wants to talk to a person
+  CALL_ME
 }
 
 model Campaign {
@@ -38,6 +40,10 @@ model Campaign {
   name       String
   /// May hold {name} and {link}, or the same in Bangla
   text       String
+  /// Played in a call to everyone who did not answer the SMS. Empty when nobody is called.
+  voiceId    String?        @db.Uuid
+  /// Hours between the SMS and that call
+  callAfter  Int?
   status     CampaignStatus @default(DRAFT)
   /// Empty means as soon as someone presses start
   startAt    DateTime?      @db.Timestamptz(3)
@@ -57,10 +63,13 @@ model Campaign {
   business Business     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   user     User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   list     ContactList? @relation(fields: [listId], references: [id], onDelete: SetNull)
+  voice    Voice?       @relation(fields: [voiceId], references: [id], onDelete: SetNull)
   messages Sms[]
+  calls    Call[]
 
   @@index([businessId, createdAt])
   @@index([listId, startAt])
+  @@index([voiceId])
   @@index([status, startAt])
   @@map("campaigns")
 }
@@ -100,6 +109,7 @@ model Sms {
   business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   apiKey   ApiKey?   @relation(fields: [apiKeyId], references: [id], onDelete: Restrict)
+  call     Call?
 
   @@unique([apiKeyId, onceKey])
   @@index([campaignId, status])

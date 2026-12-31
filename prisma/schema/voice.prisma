@@ -20,7 +20,9 @@ model Voice {
   createdAt  DateTime    @default(now()) @db.Timestamptz(3)
   decidedAt  DateTime?   @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  business  Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  campaigns Campaign[]
+  calls     Call[]
 
   @@unique([businessId, name])
   @@index([status, createdAt])
