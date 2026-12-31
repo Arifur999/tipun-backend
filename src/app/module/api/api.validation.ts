@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isOurName } from "../../utils/ourName.js";
 import { normalizePhone, toEnglishDigits } from "../../utils/phone.js";
 import { smsText } from "../sms/sms.validation.js";
 
@@ -29,6 +30,9 @@ const otp = z.strictObject(
       .min(2, "must have 2 to 30 letters")
       .max(30, "must have 2 to 30 letters")
       .regex(/^[\p{L}\p{M}\p{N} .&'-]+$/u, "can have only letters, digits, spaces and . & ' -")
+      // Phones turn "shop.com" into a link
+      .refine((name) => !/\.[^ ]/.test(name), "must have a space after a dot")
+      .refine((name) => !isOurName(name), "must be the name of your own business")
       .optional(),
   },
   needsJson,

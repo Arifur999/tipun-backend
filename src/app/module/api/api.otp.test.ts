@@ -32,7 +32,15 @@ describe("sending a code", () => {
     const { software } = await newSoftware();
     await start(software, { length: 4, language: "en", brand: "Rahman Clinic" });
     expect(lastText()).toMatch(/^Your Rahman Clinic code is \d{4}\. It works for 5 minutes\./);
-    for (const form of [{ length: 3 }, { length: 9 }, { language: "hi" }, { brand: "evil.com/x" }, { fallback: "call" }])
+    for (const form of [
+      { length: 3 },
+      { length: 9 },
+      { language: "hi" },
+      { brand: "evil.com/x" },
+      { brand: "Go to evil.com" },
+      { brand: "Tipun" },
+      { fallback: "call" },
+    ])
       expect((await start(software, form)).status).toBe(422);
   });
 

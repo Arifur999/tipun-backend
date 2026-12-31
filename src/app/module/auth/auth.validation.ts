@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../../utils/password.js";
 import { normalizePhone, toEnglishDigits } from "../../utils/phone.js";
+import { isOurName } from "../../utils/ourName.js";
 
 /** The database refuses some of these, so stop them at the door */
 const NO_CONTROL_CHARACTERS = /^\P{Cc}*$/u;
@@ -30,7 +31,8 @@ const signup = z.object({
     .trim()
     .min(2)
     .max(80)
-    .regex(/^[^\p{Cc}<>]+$/u, "Use letters and numbers"),
+    .regex(/^[^\p{Cc}<>]+$/u, "Use letters and numbers")
+    .refine((name) => !isOurName(name), "This is our name"),
   phone,
   email,
   password: newPassword,
