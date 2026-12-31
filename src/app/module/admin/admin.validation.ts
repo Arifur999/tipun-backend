@@ -1,11 +1,9 @@
 import { z } from "zod";
-import { PASSWORD_MAX } from "../../utils/password.js";
+import { password } from "../account/account.validation.js";
 import { toEnglishDigits } from "../../utils/phone.js";
 import { RULES } from "../campaign/campaign.rules.js";
 import { senderName } from "../kyc/kyc.validation.js";
 import { bankRef, MAX_RECHARGE } from "../wallet/wallet.validation.js";
-
-const password = z.string().min(1).max(PASSWORD_MAX);
 
 /** Taka as text, because 0.1 + 0.2 is not 0.3 in a JSON number */
 const taka = (digitsAfter: number) =>

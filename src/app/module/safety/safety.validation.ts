@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { PASSWORD_MAX } from "../../utils/password.js";
-
-const password = z.string().min(1).max(PASSWORD_MAX);
+import { password } from "../account/account.validation.js";
 
 export const SafetyValidation = {
   allow: z.object({ password }),

@@ -3,7 +3,7 @@ import { PASSWORD_MAX } from "../../utils/password.js";
 import { code, email, newPassword, secondCode } from "../auth/auth.validation.js";
 
 /** The password someone already has. Its rules were checked when it was made. */
-const password = z.string().min(1).max(PASSWORD_MAX);
+export const password = z.string().min(1).max(PASSWORD_MAX);
 
 export const AccountValidation = {
   password: z.object({ password, newPassword }),
