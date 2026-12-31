@@ -1,0 +1,62 @@
+import type { Sms } from "../../../generated/prisma/client.js";
+import AppError from "../../errorHelpers/AppError.js";
+import { toAppError } from "../../errorHelpers/toAppError.js";
+import { prisma } from "../../lib/prisma.js";
+import type { Caller } from "../../middleware/checkKey.js";
+import { readRef, refOf } from "../sms/sms.ref.js";
+import { queueOne } from "../sms/sms.send.js";
+import type { SmsInput } from "./api.validation.js";
+
+/** What a developer sees of an SMS. Names are written the way most APIs do it. */
+export interface SmsAnswer {
+  id: string;
+  status: "queued" | "sent" | "failed";
+  to: string;
+  parts: number;
+  cost: string;
+}
+
+const STATUS = { QUEUED: "queued", SENDING: "queued", SENT: "sent", REFUSED: "failed", STOPPED: "failed", CANCELLED: "failed" } as const;
+
+const view = (sms: Sms): SmsAnswer => ({
+  id: refOf("sms", sms),
+  status: STATUS[sms.status],
+  to: sms.phone.slice(3),
+  parts: sms.parts,
+  // One that failed gave its money back
+  cost: STATUS[sms.status] === "failed" ? "0.00" : sms.price.toFixed(2),
+});
+
+/** The SMS an earlier request with the same Idempotency-Key sent */
+async function findSame({ to, text }: SmsInput, apiKeyId: string, onceKey: string) {
+  const sms = await prisma.sms.findUnique({ where: { apiKeyId_onceKey: { apiKeyId, onceKey } } });
+  if (sms && (sms.phone !== to || sms.text !== text)) throw new AppError("ONCE_KEY_REUSED");
+  return sms;
+}
+
+async function send(input: SmsInput, onceKey: string | null, { keyId, isTest, business }: Caller): Promise<SmsAnswer> {
+  const earlier = onceKey ? await findSame(input, keyId, onceKey) : null;
+  if (earlier) return view(earlier);
+  try {
+    return view(await queueOne({ businessId: business.id, phone: input.to, text: input.text, apiKeyId: keyId, onceKey, isTest }));
+  } catch (error) {
+    // Two of the same requests at the same moment: the database let only one through
+    const winner = onceKey && toAppError(error).code === "ALREADY_EXISTS" ? await findSame(input, keyId, onceKey) : null;
+    if (winner) return view(winner);
+    throw error;
+  }
+}
+
+/** A test key sees only what test keys sent. */
+async function get(ref: string, { business, isTest }: Caller) {
+  const sms = await prisma.sms.findFirst({ where: { id: readRef("sms", ref), businessId: business.id, isTest } });
+  if (!sms) throw new AppError("NOT_FOUND");
+  return view(sms);
+}
+
+async function balance({ business }: Caller) {
+  const { balance } = await prisma.business.findUniqueOrThrow({ where: { id: business.id }, select: { balance: true } });
+  return { balance: balance.toFixed(2) };
+}
+
+export const ApiSmsService = { send, get, balance };
