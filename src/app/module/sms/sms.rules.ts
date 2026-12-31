@@ -5,13 +5,14 @@ export const TEXT_RULES = ["PRIZE", "SECRET", "LINK"] as const;
 export type TextRule = (typeof TEXT_RULES)[number];
 
 /** A word of its own, in any script. "opinion" has no "pin" in it, but "পিনটা" has. */
-const words = (latin: string, bangla: string) => new RegExp(`(?<![a-z0-9])(?:${latin})(?![a-z])|(?<![\\p{L}\\p{M}])(?:${bangla.normalize("NFKC")})`, "iu");
+export const wordsOf = (latin: string, bangla: string) =>
+  new RegExp(`(?<![a-z0-9])(?:${latin})(?![a-z])|(?<![\\p{L}\\p{M}])(?:${bangla.normalize("NFKC")})`, "iu");
 
-const PRIZE = words(
+const PRIZE = wordsOf(
   "lottery|lotto|jackpot|prizes?|winners?|you(?:'ve| have)? won|puroskar|jitechen|jitesen|lotari",
   "লটারি|লটারী|পুরস্কার|পুরষ্কার|জিতেছেন|জিতছেন|বিজয়ী|জ্যাকপট",
 );
-const SECRET = words("pin|pins|otp|passwords?|passcode|cvv|pin ?code", "পিন|ওটিপি|পাসওয়ার্ড|পাসকোড|গোপন (?:কোড|নম্বর|নাম্বার)");
+const SECRET = wordsOf("pin|pins|otp|passwords?|passcode|cvv|pin ?code", "পিন|ওটিপি|পাসওয়ার্ড|পাসকোড|গোপন (?:কোড|নম্বর|নাম্বার)");
 /** "Your bKash account is blocked, verify now" */
 const SCARE =
   /(?:account|acount|অ্যাকাউন্ট|একাউন্ট|এ্যাকাউন্ট).{0,60}(?:block|suspend|verify|locked|close|বন্ধ|ব্লক|ভেরিফাই|লক)|(?:block|suspend|verify|ব্লক|ভেরিফাই).{0,60}(?:account|অ্যাকাউন্ট|একাউন্ট)/iu;
@@ -33,7 +34,7 @@ const LINKS = new RegExp(
 );
 
 /** The same letters written in odd ways, and invisible ones between them, are an old trick */
-const plain = (text: string) => text.normalize("NFKC").replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "");
+export const plain = (text: string) => text.normalize("NFKC").replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "");
 
 const isUnder = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 const isShort = (host: string) => [...SHORTENERS].some((site) => isUnder(host, site));
