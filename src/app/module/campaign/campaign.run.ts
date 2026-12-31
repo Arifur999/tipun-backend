@@ -1,20 +1,36 @@
-import { Prisma } from "../../../generated/prisma/client.js";
+import type { Campaign, Prisma, VoiceStatus } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
+import { callsAreOn } from "../../lib/call.js";
 import { sendingDay } from "../../lib/daytime.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Tx } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { requireVerified } from "../kyc/kyc.level.js";
-import { payFor } from "../sms/sms.send.js";
+import { payForCalls } from "../call/call.send.js";
+import { payFor, totalOf } from "../sms/sms.send.js";
 import { unspendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { findMine, writeAll } from "./campaign.draft.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
 import { doubtsAbout } from "./campaign.rules.js";
 
+/** A campaign that calls needs a recording we have listened to. It cannot be deleted while the campaign starts. */
+async function requireVoice(tx: Tx, { voiceId }: Campaign) {
+  if (!callsAreOn) throw new AppError("CALLS_OFF");
+  const [voice] = await tx.$queryRaw<{ status: VoiceStatus }[]>`SELECT status FROM voices WHERE id = ${voiceId}::uuid FOR SHARE`;
+  if (voice?.status !== "APPROVED") throw new AppError("VOICE_NOT_READY");
+}
+
+/** Nobody of these gets anything any more. */
+export async function dropWaiting(tx: Tx, campaignId: string) {
+  const waiting = { where: { campaignId, status: "QUEUED" as const }, data: { status: "CANCELLED" as const } };
+  await tx.sms.updateMany(waiting);
+  await tx.call.updateMany(waiting);
+}
+
 /**
- * Starts a draft: writes every SMS down and takes the most it can cost from the balance, all or nothing.
+ * Starts a draft: writes every SMS and every call down and takes the most it can cost from the balance, all or nothing.
  * Pressing start twice starts it once, because only a draft can start. One that looks like spam waits until a Super Admin has read it.
  */
 async function start(id: string, maxCost: string, me: Customer, visitor: Visitor) {
@@ -23,7 +39,7 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
   if (draft.status !== "DRAFT") return;
   requireVerified(me.business);
   await countTry(CAMPAIGN_LIMITS.start, businessId);
-  const { messages, total } = await writeAll(draft);
+  const { messages, call, smsTotal, callTotal, total } = await writeAll(draft);
   if (messages.length === 0) throw new AppError("NOBODY_LEFT");
   // The list, the names or the price changed since the customer saw the cost
   if (total.greaterThan(maxCost)) throw new AppError("PRICE_CHANGED");
@@ -39,10 +55,19 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
         data: { status: doubts.length > 0 ? "REVIEW" : "ACTIVE", doubts, startAt, people: messages.length, held: total },
       });
       if (count === 0) throw new AppError("PRICE_CHANGED");
-      await tx.sms.createMany({ data: messages.map((message) => ({ ...message, businessId, campaignId: id })) });
+      const written = await tx.sms.createManyAndReturn({
+        data: messages.map((message) => ({ ...message, businessId, campaignId: id })),
+        select: { id: true, phone: true },
+      });
+      if (call) {
+        await requireVoice(tx, draft);
+        const { voiceId } = draft;
+        await tx.call.createMany({ data: written.map((sms) => ({ ...call, businessId, campaignId: id, smsId: sms.id, phone: sms.phone, voiceId })) });
+      }
       await logActivity({ action: "campaign.started", userId: me.id, businessId, visitor }, tx);
       // Last, so the balance is locked for as short as possible
-      await payFor(tx, { businessId, price: total, reference: `campaign:${id}`, plannedFor: sendingDay(startAt) });
+      await payFor(tx, { businessId, price: smsTotal, reference: `campaign:${id}`, plannedFor: sendingDay(startAt) });
+      if (call) await payForCalls(tx, businessId, callTotal, `campaign-calls:${id}`);
     },
     { timeout: 30_000 },
   );
@@ -64,22 +89,27 @@ async function cancel(id: string, me: Customer, visitor: Visitor) {
       data: { status: "CANCELLED" },
     });
     if (count === 0) return;
-    await tx.sms.updateMany({ where: { campaignId: id, status: "QUEUED" }, data: { status: "CANCELLED" } });
+    await dropWaiting(tx, id);
     await logActivity({ action: "campaign.cancelled", userId: me.id, businessId: me.business.id, visitor }, tx);
   });
   await settle(id);
 }
 
-const nothingLeft = { none: { status: { in: ["QUEUED", "SENDING"] } } } satisfies Prisma.SmsListRelationFilter;
-const unsettled = { settledAt: null, status: { in: ["ACTIVE", "PAUSED", "CANCELLED"] }, messages: nothingLeft } satisfies Prisma.CampaignWhereInput;
+const unsettled = {
+  settledAt: null,
+  status: { in: ["ACTIVE", "PAUSED", "CANCELLED"] },
+  messages: { none: { status: { in: ["QUEUED", "SENDING"] } } },
+  calls: { none: { status: { in: ["QUEUED", "CALLING"] } } },
+} satisfies Prisma.CampaignWhereInput;
 
-/** Closes a campaign with nothing left to send and gives back what it did not use. Only the first caller can. */
+/** Closes a campaign with nobody left to write to or call and gives back what it did not use. Only the first caller can. */
 async function settle(id: string) {
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.campaign.updateMany({ where: { id, ...unsettled }, data: { settledAt: new Date() } });
     if (count === 0) return;
-    const { _sum } = await tx.sms.aggregate({ where: { campaignId: id, status: "SENT" }, _sum: { price: true } });
-    const spent = _sum.price ?? new Prisma.Decimal(0);
+    const sms = await tx.sms.aggregate({ where: { campaignId: id, status: "SENT" }, _sum: { price: true } });
+    const calls = await tx.call.aggregate({ where: { campaignId: id, status: "ANSWERED" }, _sum: { price: true } });
+    const spent = totalOf([sms, calls].flatMap(({ _sum }) => _sum.price ?? []));
     const { businessId, held, status } = await tx.campaign.findUniqueOrThrow({ where: { id } });
     await tx.campaign.update({ where: { id }, data: { spent, status: status === "CANCELLED" ? "CANCELLED" : "FINISHED" } });
     const rest = held.minus(spent);
@@ -92,7 +122,9 @@ async function settle(id: string) {
 
 async function settleAll() {
   // The supplier was busy with these at the moment their campaign was cancelled, so they went back into the queue
-  await prisma.sms.updateMany({ where: { status: "QUEUED", campaign: { status: "CANCELLED", settledAt: null } }, data: { status: "CANCELLED" } });
+  const late = { where: { status: "QUEUED" as const, campaign: { status: "CANCELLED" as const, settledAt: null } }, data: { status: "CANCELLED" as const } };
+  await prisma.sms.updateMany(late);
+  await prisma.call.updateMany(late);
   const done = await prisma.campaign.findMany({ where: unsettled, select: { id: true }, take: 100 });
   for (const { id } of done) await settle(id);
 }

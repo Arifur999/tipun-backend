@@ -1,4 +1,4 @@
-import type { BusinessKind, SmsReply, SmsStatus } from "../../../generated/prisma/client.js";
+import type { BusinessKind, CallStatus, SmsReply, SmsStatus } from "../../../generated/prisma/client.js";
 
 /** Taka as text with both paisa digits */
 type Taka = string;
@@ -15,7 +15,9 @@ export interface PriceView {
   /** SMS per person. A long name can make one person's SMS longer than another's. */
   minParts: number;
   maxParts: number;
+  /** The SMS and the calls together, and only the calls if everyone has to be called */
   total: Taka;
+  callTotal: Taka;
   balance: Taka;
 }
 
@@ -35,6 +37,10 @@ export interface CampaignDetail extends CampaignView {
   listId: string | null;
   text: string;
   hasLink: boolean;
+  /** Who does not answer the SMS gets a call so many hours later. The name is gone when the recording was deleted. */
+  call: { voiceId: string | null; name: string | null; after: number } | null;
+  /** When the next person gets a call, if they have not answered by then */
+  nextCallAt: Date | null;
   /** Why we did not let it go out, for the customer to read */
   refusedFor: string | null;
   settledAt: Date | null;
@@ -43,6 +49,7 @@ export interface CampaignDetail extends CampaignView {
   /** What went out so far costs this much */
   spentSoFar: Taka;
   counts: Record<SmsStatus, number>;
+  calls: Record<CallStatus, number>;
   replies: Record<SmsReply, number>;
 }
 
@@ -54,6 +61,7 @@ export interface CampaignSmsView {
   reply: SmsReply | null;
   sentAt: Date | null;
   repliedAt: Date | null;
+  call: { status: CallStatus; pressed: string | null } | null;
 }
 
 /** A campaign that waits for a Super Admin */

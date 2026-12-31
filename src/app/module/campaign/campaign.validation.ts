@@ -12,6 +12,11 @@ const campaign = z.object({
     .transform((time) => new Date(time))
     .refine((time) => time.getTime() < Date.now() + 60 * DAY)
     .nullable(),
+  /** A call to everyone who has not answered the SMS after so many hours */
+  call: z
+    .object({ voiceId: z.uuid(), after: z.union([z.literal(1), z.literal(2), z.literal(4)]) })
+    .nullable()
+    .default(null),
 });
 
 export const CampaignValidation = {
