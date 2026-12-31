@@ -16,13 +16,22 @@ const phone = z
     return z.NEVER;
   });
 
-const email = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter an email address"));
-const newPassword = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
-const code = z
+export const email = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter an email address"));
+export const newPassword = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
+/** From an SMS or from the app, which likes to write 123 456 */
+export const code = z
   .string()
   .max(20)
-  .transform((value) => toEnglishDigits(value).trim())
+  .transform((value) => toEnglishDigits(value).replace(/\s/g, ""))
   .pipe(z.string().regex(/^\d{6}$/, "Enter the 6 digits"));
+
+/** One of the ten codes people keep on paper in case they lose their phone: abcde-FGHIJ */
+const backupCode = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$/);
+
+export const secondCode = z.union([code, backupCode]);
 
 const signup = z.object({
   kind: z.enum(["OWN_BUSINESS", "SOFTWARE_COMPANY"]),
@@ -59,7 +68,7 @@ export const AuthValidation = {
   signupId: z.object({ signupId: z.uuid() }),
   signupCode: z.object({ signupId: z.uuid(), code }),
   login,
-  loginCode: z.object({ code, rememberDevice: z.boolean() }),
+  loginCode: z.object({ code: secondCode, rememberDevice: z.boolean() }),
   forgotPassword: z.object({ email }),
   resetPassword: z.object({ token: linkToken, password: newPassword }),
   confirmEmail: z.object({ token: linkToken }),
