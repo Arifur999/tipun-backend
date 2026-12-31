@@ -1,4 +1,5 @@
-import AppError from "../errorHelpers/AppError.js";
+import { isIPv6 } from "node:net";
+import AppError, { type ErrorCode } from "../errorHelpers/AppError.js";
 import { keyedHash } from "../utils/secrets.js";
 import { prisma } from "./prisma.js";
 
@@ -7,6 +8,8 @@ export interface Limit {
   name: string;
   max: number;
   minutes: number;
+  /** What to answer when it is full, if not "too many tries" */
+  reason?: ErrorCode;
 }
 
 const keyOf = (limit: Limit, who: string) => `${limit.name}:${keyedHash(who)}`;
@@ -23,7 +26,22 @@ export async function countTry(limit: Limit, who: string) {
       count = CASE WHEN throttles."resetAt" <= now() THEN 1 ELSE throttles.count + 1 END,
       "resetAt" = CASE WHEN throttles."resetAt" <= now() THEN excluded."resetAt" ELSE throttles."resetAt" END
     RETURNING count, "resetAt"`;
-  if (row && row.count > limit.max) throw new AppError("TOO_MANY_TRIES", Math.max(1, Math.ceil((row.resetAt.getTime() - Date.now()) / 1000)));
+  if (row && row.count > limit.max) throw new AppError(limit.reason ?? "TOO_MANY_TRIES", Math.max(1, Math.ceil((row.resetAt.getTime() - Date.now()) / 1000)));
+}
+
+/** One connection owns a whole /64 of IPv6 addresses, so those count as one visitor. */
+export function networkOf(ip: string) {
+  if (!isIPv6(ip)) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? start : [...start, ...Array<string>(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end];
+  // ::ffff:1.2.3.4 is an IPv4 address in disguise
+  if (ip.includes(".")) return ip.slice(ip.lastIndexOf(":") + 1);
+  return groups
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/, ""))
+    .join(":");
 }
 
 /** Forgets the tries, for example after the right password. */

@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import { NextFunction, Request, Response } from "express";
 import { env } from "../../config/env.js";
 import AppError from "../errorHelpers/AppError.js";
+import { networkOf } from "../lib/throttle.js";
 import { sameText } from "../utils/secrets.js";
 
 /**
@@ -11,8 +12,10 @@ import { sameText } from "../utils/secrets.js";
 export const webOnly = (req: Request, res: Response, next: NextFunction) => {
   if (!sameText(req.get("x-web-key") ?? "", env.WEB_APP_KEY)) return next(new AppError("WEBSITE_ONLY"));
   const visitorIp = req.get("x-client-ip") ?? "";
+  const ip = isIP(visitorIp) ? visitorIp : (req.ip ?? "unknown");
   res.locals.visitor = {
-    ip: isIP(visitorIp) ? visitorIp : (req.ip ?? "unknown"),
+    ip,
+    network: networkOf(ip),
     userAgent: (req.get("user-agent") ?? "").slice(0, 300),
     cookie: req.get("cookie") ?? "",
   };
