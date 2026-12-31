@@ -85,7 +85,10 @@ async function confirm(token: string, visitor: Visitor) {
   const before = await prisma.user.findUnique({ where: { id: userId } });
   try {
     await prisma.$transaction(async (tx) => {
-      const { count } = await tx.user.updateMany({ where: { id: userId, pendingEmail: email }, data: { email, emailVerified: true, pendingEmail: null } });
+      const { count } = await tx.user.updateMany({
+        where: { id: userId, pendingEmail: email, status: "ACTIVE" },
+        data: { email, emailVerified: true, pendingEmail: null },
+      });
       if (count === 0) throw new AppError("LINK_EXPIRED");
       await tx.verification.deleteMany({ where: { identifier: row.identifier } });
       await dropResetLinks(tx, userId);

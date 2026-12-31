@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { everyPage } from "../../../test/admin.js";
 import { newSoftware } from "../../../test/software.js";
-import { Browser, lastCode, lastSms, newAdmin, newCustomer, PASSWORD, signUp } from "../../../test/website.js";
+import { Browser, lastCode, lastSms, lastToken, newAdmin, newCustomer, PASSWORD, signUp } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
@@ -69,6 +70,22 @@ describe("suspending a customer", () => {
     expect((await admin.write(`/admin/customers/${businessId}/allow`, { password: PASSWORD })).status).toBe(200);
     expect((await software.send("/sms", parcel)).status).toBe(201);
     expect((await new Browser().post("/login", { identifier: phone, password: PASSWORD })).body.data.step).toBe("code");
+  });
+
+  it("leaves nothing open that was started before, also after they are let back in", async () => {
+    const [{ browser: admin }, { browser, businessId, userId, email }] = [await newAdmin(), await newCustomer()];
+    const thief = `thief-${userId}@example.com`;
+    await browser.write("/account/email", { email: thief, password: PASSWORD });
+    const token = lastToken(thief, "confirm-email");
+    await admin.write(`/admin/customers/${businessId}/suspend`, { reason });
+    expect((await new Browser().post("/email/confirm", { token })).body.code).toBe("LINK_EXPIRED");
+    // A login that was just being made when we shut them out
+    const session = { userId, token: randomUUID(), expiresAt: new Date(Date.now() + 60_000) };
+    await prisma.session.create({ data: session });
+    await admin.write(`/admin/customers/${businessId}/allow`, { password: PASSWORD });
+    expect((await new Browser().post("/email/confirm", { token })).body.code).toBe("LINK_EXPIRED");
+    expect(await prisma.session.count({ where: { userId } })).toBe(0);
+    expect(await prisma.user.findUnique({ where: { id: userId } })).toMatchObject({ email, pendingEmail: null, status: "ACTIVE" });
   });
 
   it("pauses their campaigns, and those stay paused when they are let back in", async () => {

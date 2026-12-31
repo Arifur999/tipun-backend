@@ -1,15 +1,15 @@
-import { Prisma, type Business } from "../../../generated/prisma/client.js";
+import { Prisma, type Business, type UserStatus } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { inBackground } from "../../lib/background.js";
 import { startOfDhakaMonth } from "../../lib/daytime.js";
 import { smsText } from "../../lib/messages.js";
 import { lowestPrice, OWN_PRICE, SERVICES, usualRate } from "../../lib/prices.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Tx } from "../../lib/prisma.js";
 import { soldSince } from "../../lib/sales.js";
 import { sms } from "../../lib/sms.js";
 import { countTry } from "../../lib/throttle.js";
-import { logOutEverywhere } from "../../lib/trust.js";
+import { logOutEverywhere, shutOut } from "../../lib/trust.js";
 import { asTyped, type Paging } from "../../shared/paging.js";
 import { toEnglishDigits } from "../../utils/phone.js";
 import { forgetApp } from "../account/account.app.js";
@@ -114,19 +114,22 @@ async function get(id: string): Promise<CustomerDetail> {
   };
 }
 
+/** Everyone of a business. Both ways nothing they had open before works any more. */
+async function setStatus(tx: Tx, businessId: string, status: UserStatus) {
+  const people = await tx.businessMember.findMany({ where: { businessId }, select: { userId: true } });
+  const userIds = people.map(({ userId }) => userId);
+  await tx.user.updateMany({ where: { id: { in: userIds } }, data: { status } });
+  await shutOut(userIds, tx);
+}
+
 /** Shuts a customer out: their logins end, their keys stop and their campaigns pause at once. They stay paused until the customer lets them go on. No password, because this can be urgent. */
 async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) {
   const { owner } = await find(id);
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.business.updateMany({ where: { id, suspendedAt: null }, data: { suspendedAt: new Date() } });
     if (count === 0) throw new AppError("ALREADY_DONE");
-    const people = await tx.businessMember.findMany({ where: { businessId: id }, select: { userId: true } });
-    const userIds = people.map(({ userId }) => userId);
-    await tx.user.updateMany({ where: { id: { in: userIds } }, data: { status: "SUSPENDED" } });
-    await tx.session.deleteMany({ where: { userId: { in: userIds } } });
+    await setStatus(tx, id, "SUSPENDED");
     await tx.campaign.updateMany({ where: { businessId: id, status: "ACTIVE", settledAt: null }, data: { status: "PAUSED" } });
-    // Remembered devices, half-finished logins and reset links
-    await tx.verification.deleteMany({ where: { value: { in: userIds } } });
     await closeFlags(tx, id, { ending: "SUSPENDED", reason });
     await logActivity({ action: "customer.suspended", userId: admin.id, businessId: id, note: reason, visitor }, tx);
   });
@@ -139,7 +142,7 @@ async function allow(id: string, password: string, admin: Me, visitor: Visitor) 
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.business.updateMany({ where: { id, suspendedAt: { not: null } }, data: { suspendedAt: null } });
     if (count === 0) throw new AppError("ALREADY_DONE");
-    await tx.user.updateMany({ where: { memberships: { some: { businessId: id } } }, data: { status: "ACTIVE" } });
+    await setStatus(tx, id, "ACTIVE");
     await logActivity({ action: "customer.allowed", userId: admin.id, businessId: id, visitor }, tx);
   });
   inBackground("SMS about a suspension", () => sms.send(owner.phone, smsText.allowedAgain(owner.language)));
