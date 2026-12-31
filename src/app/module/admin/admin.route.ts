@@ -34,6 +34,11 @@ router.get("/voices/:id/sound", AdminController.voiceSound);
 router.post("/voices/:id/approve", AdminController.approveVoice);
 router.post("/voices/:id/refuse", validateRequest(AdminValidation.refuse), AdminController.refuseVoice);
 
+router.get("/areas", AdminController.areas);
+router.post("/areas/:id/offer", validateRequest(AdminValidation.areaOffer), AdminController.offerArea);
+router.post("/areas/:id/refuse", validateRequest(AdminValidation.refuse), AdminController.refuseArea);
+router.post("/areas/:id/finish", validateRequest(AdminValidation.areaFinish), AdminController.finishArea);
+
 router.get("/watch", AdminController.watched);
 router.post("/watch/:id/fine", validateRequest(AdminValidation.fine), AdminController.watchFine);
 router.post("/watch/:id/warn", validateRequest(AdminValidation.warn), AdminController.watchWarn);

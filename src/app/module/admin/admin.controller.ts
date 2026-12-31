@@ -6,6 +6,7 @@ import AppError from "../../errorHelpers/AppError.js";
 import catchAsync from "../../shared/catchAsync.js";
 import { metaOf, readFind, readId, readPaging, readTab, type Paging } from "../../shared/paging.js";
 import sendResponse from "../../shared/sendResponse.js";
+import { AREA_TABS, AreaReview } from "../area/area.review.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { ReviewService } from "../campaign/campaign.review.js";
 import { CHECK_TABS, KycReview } from "../kyc/kyc.review.js";
@@ -119,6 +120,27 @@ const setRules = catchAsync(async (req, res) => {
   answer(res, "Rules saved");
 });
 
+const areas = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { orders: data, total } = await AreaReview.list(readTab(req, AREA_TABS), paging);
+  answerPage(res, "Orders by area", data, paging, total);
+});
+
+const offerArea = catchAsync(async (req, res) => {
+  await AreaReview.offer(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Offer sent");
+});
+
+const refuseArea = catchAsync(async (req, res) => {
+  await AreaReview.refuse(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Order refused");
+});
+
+const finishArea = catchAsync(async (req, res) => {
+  await AreaReview.finish(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Order done");
+});
+
 /** The id is the one of the customer. */
 const watched = catchAsync(async (req, res) => {
   const paging = readPaging(req);
@@ -220,6 +242,10 @@ export const AdminController = {
   refuseVoice,
   rules,
   setRules,
+  areas,
+  offerArea,
+  refuseArea,
+  finishArea,
   watched,
   watchFine,
   watchWarn,

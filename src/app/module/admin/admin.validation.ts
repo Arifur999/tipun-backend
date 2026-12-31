@@ -70,6 +70,11 @@ export const AdminValidation = {
   /** Null goes back to the usual price */
   ownPrices: z.object({ SMS: taka(2).nullable(), BRAND_SMS: taka(2).nullable(), CALL_MINUTE: taka(2).nullable(), password }),
   prices: z.object({ SMS: rate, BRAND_SMS: rate, CALL_MINUTE: rate, password }),
+  /** What an order by area would cost the customer, and what the supplier takes from us for it */
+  areaOffer: z
+    .object({ people: z.int().min(1).max(1_000_000), total: taka(2), cost: taka(2), note: reason.nullable(), password })
+    .refine(({ total, cost }) => Number(total) > 0 && Number(total) >= Number(cost), { path: ["total"], message: "Must not be lower than what we pay" }),
+  areaFinish: z.object({ reached: z.int().min(0).max(1_000_000), password }),
   /** Null takes the name away */
   sender: z.object({ senderName, password }),
   rules: z.object({ off: z.array(z.enum(RULES)).max(RULES.length), password }),
@@ -78,4 +83,6 @@ export const AdminValidation = {
 export type BalanceInput = z.output<typeof AdminValidation.changeBalance>;
 export type OwnPricesInput = z.output<typeof AdminValidation.ownPrices>;
 export type SenderInput = z.output<typeof AdminValidation.sender>;
+export type AreaOfferInput = z.output<typeof AdminValidation.areaOffer>;
+export type AreaFinishInput = z.output<typeof AdminValidation.areaFinish>;
 export type PricesInput = z.output<typeof AdminValidation.prices>;
