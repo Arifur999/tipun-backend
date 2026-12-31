@@ -1,6 +1,7 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
+import { sendingDay } from "../../lib/daytime.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
@@ -39,7 +40,7 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
       await tx.sms.createMany({ data: messages.map((message) => ({ ...message, businessId, campaignId: id })) });
       await logActivity({ action: "campaign.started", userId: me.id, businessId, visitor }, tx);
       // Last, so the balance is locked for as short as possible
-      await payFor(tx, { businessId, price: total, reference: `campaign:${id}`, plannedFor: startAt });
+      await payFor(tx, { businessId, price: total, reference: `campaign:${id}`, plannedFor: sendingDay(startAt) });
     },
     { timeout: 30_000 },
   );
