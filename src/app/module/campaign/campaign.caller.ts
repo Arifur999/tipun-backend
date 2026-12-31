@@ -1,4 +1,4 @@
-import type { Call } from "../../../generated/prisma/client.js";
+import { Prisma, type Call } from "../../../generated/prisma/client.js";
 import { isDaytime } from "../../lib/daytime.js";
 import { prisma } from "../../lib/prisma.js";
 import { giveUpOnLost, placeCall, soundOf } from "../call/call.send.js";
@@ -13,6 +13,10 @@ interface Due {
   voiceId: string | null;
 }
 
+/** A call comes after its SMS, never before it. An SMS goes back in line when the supplier is busy, and gets a new time for the call when it leaves. */
+const isDue = (now: Date) => Prisma.sql`calls.status = 'QUEUED' AND "callAt" <= ${now}
+  AND NOT EXISTS (SELECT 1 FROM sms WHERE sms.id = calls."smsId" AND sms.status IN ('QUEUED', 'SENDING'))`;
+
 /** Like the SMS: one campaign for each customer, picked by chance, and nothing while someone has stopped the sending. */
 const findDue = (now: Date) => prisma.$queryRaw<Due[]>`
   SELECT * FROM (
@@ -20,14 +24,14 @@ const findDue = (now: Date) => prisma.$queryRaw<Due[]>`
     WHERE status = 'ACTIVE' AND "settledAt" IS NULL AND "callAfter" IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM platform WHERE "stoppedAt" IS NOT NULL)
       AND EXISTS (SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND "suspendedAt" IS NULL)
-      AND EXISTS (SELECT 1 FROM calls WHERE "campaignId" = campaigns.id AND calls.status = 'QUEUED' AND "callAt" <= ${now})
+      AND EXISTS (SELECT 1 FROM calls WHERE "campaignId" = campaigns.id AND ${isDue(now)})
     ORDER BY "businessId", random()
   ) due ORDER BY random() LIMIT ${CUSTOMERS}`;
 
 /** Takes the next calls of a campaign. Two servers never get the same one, because each skips what the other holds. */
 const claim = (campaignId: string, now: Date) => prisma.$queryRaw<Call[]>`
   UPDATE calls SET status = 'CALLING', "claimedAt" = now() WHERE id IN (
-    SELECT id FROM calls WHERE "campaignId" = ${campaignId}::uuid AND status = 'QUEUED' AND "callAt" <= ${now}
+    SELECT id FROM calls WHERE "campaignId" = ${campaignId}::uuid AND ${isDue(now)}
     ORDER BY "callAt", id LIMIT ${PER_CAMPAIGN} FOR UPDATE SKIP LOCKED
   ) RETURNING *`;
 

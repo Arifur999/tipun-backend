@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { wav } from "../../../test/sound.js";
 import { newVoice } from "../../../test/voice.js";
 import { balance, giveMoney } from "../../../test/wallet.js";
@@ -163,6 +163,35 @@ describe("a campaign with calls", () => {
     await sendDue(later);
     expect(await report(customer.browser, id)).toMatchObject({ spent: "1.80", counts: { REFUSED: 3 }, replies: { CONFIRMED: 3 }, unsent: 0, noReply: 0 });
     expect((await customer.browser.read(`/campaigns/${id}/people?tab=unsent`)).body.meta.total).toBe(0);
+  });
+
+  it("does not call before the SMS is out, and counts the hours from then", async () => {
+    const customer = await shop();
+    delivered.mockResolvedValue({ state: "BUSY" });
+    const id = await sent(customer);
+    await prisma.call.updateMany({ where: { campaignId: id }, data: { callAt: new Date(Date.now() - HOUR) } });
+    await callDue(later);
+    expect(called).not.toHaveBeenCalled();
+    delivered.mockResolvedValue({ state: "SENT", supplierRef: "test" });
+    await sendDue(later);
+    expect(new Date((await report(customer.browser, id)).nextCallAt ?? 0).getTime()).toBeGreaterThan(Date.now() + 1.9 * HOUR);
+    await callDue(later);
+    expect(called).toHaveBeenCalledTimes(3);
+  });
+
+  it("comes to an end when our server stopped while it was sending", async () => {
+    const customer = await shop();
+    const price = (await write(customer)).body.data as PriceView;
+    await start(customer.browser, price);
+    // The supplier gets the SMS and we never hear what became of it
+    delivered.mockReturnValue(new Promise(() => {}));
+    void sendDue(later);
+    await vi.waitFor(() => expect(delivered).toHaveBeenCalledTimes(3));
+    await prisma.sms.updateMany({ where: { campaignId: price.id }, data: { claimedAt: new Date(Date.now() - 11 * 60_000) } });
+    await sendDue(later);
+    await callDue(later);
+    await sendDue(later);
+    expect(await report(customer.browser, price.id)).toMatchObject({ state: "FINISHED", counts: { REFUSED: 3 }, calls: { MISSED: 3 }, spent: "0.00" });
   });
 
   it("calls nobody twice, whatever the supplier does", async () => {
