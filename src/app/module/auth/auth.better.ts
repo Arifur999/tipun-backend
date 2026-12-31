@@ -17,6 +17,8 @@ const REASONS: Record<string, ErrorCode> = {
   INVALID_TOKEN: "LINK_EXPIRED",
   PASSWORD_TOO_SHORT: "WEAK_PASSWORD",
   PASSWORD_TOO_LONG: "WEAK_PASSWORD",
+  // It has no code of its own for a backup code that someone else used up at the same moment
+  CONFLICT: "WRONG_CODE",
 };
 
 /** Runs one Better Auth call and gives back its answer and cookies, or one of our own errors. */
@@ -25,7 +27,7 @@ export async function callAuth<T>(call: () => Promise<{ headers: Headers; respon
     const { headers, response } = await call();
     return { response, cookies: headers.getSetCookie() };
   } catch (error) {
-    const code = isAPIError(error) ? REASONS[String(error.body?.code)] : undefined;
+    const code = isAPIError(error) ? REASONS[String(error.body?.code ?? error.status)] : undefined;
     throw code ? new AppError(code) : error;
   }
 }
