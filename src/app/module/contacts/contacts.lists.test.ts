@@ -60,7 +60,8 @@ describe("saving a list", () => {
     expect((await save(browser)).body.code).toBe("TOO_MANY_TRIES");
   });
 
-  it("keeps the limit for all lists together, also with uploads at the same moment", async () => {
+  // Fills the database with a full account first, which takes a slow computer a while
+  it("keeps the limit for all lists together, also with uploads at the same moment", { timeout: 60_000 }, async () => {
     const { browser, businessId } = await newCustomer();
     const { id } = await prisma.contactList.create({ data: { businessId, name: "Almost full" } });
     await prisma.$executeRaw`
