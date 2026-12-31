@@ -104,4 +104,14 @@ describe("a campaign that looks like spam", () => {
     await prisma.campaign.update({ where: { id: first }, data: { status: "FINISHED", settledAt: new Date() } });
     expect(await stateOf(mine.browser, await send(mine, "Your order is ready"))).toBe("LIVE");
   });
+
+  it("is held as well when the big one was cancelled after most of it went out", async () => {
+    const mine = await shop();
+    const first = await send(mine, "Your order is ready");
+    await mine.browser.write(`/campaigns/${first}/cancel`);
+    const { businessId } = mine;
+    const went = { businessId, campaignId: first, text: "Hi", parts: 1, price: "0.40", status: "SENT", claimedAt: new Date() } as const;
+    await prisma.sms.createMany({ data: Array.from({ length: 1000 }, (_, n) => ({ ...went, phone: `+88018110${String(n).padStart(5, "0")}` })) });
+    expect(await stateOf(mine.browser, await send(mine, "Your order is ready"))).toBe("REVIEW");
+  });
 });

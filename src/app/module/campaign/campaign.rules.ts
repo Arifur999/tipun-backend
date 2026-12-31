@@ -13,14 +13,17 @@ const DAY = 86_400_000;
 
 /** Everyone this customer writes to in a day counts, so cutting a big list into small ones does not help. */
 async function isFarMore(businessId: string, people: number) {
-  const [today, biggest] = await Promise.all([
+  const since = new Date(Date.now() - DAY);
+  const [today, cancelled, biggest] = await Promise.all([
     prisma.campaign.aggregate({
-      where: { businessId, startAt: { gte: new Date(Date.now() - DAY) }, status: { in: ["REVIEW", "ACTIVE", "PAUSED", "FINISHED"] } },
+      where: { businessId, startAt: { gte: since }, status: { in: ["REVIEW", "ACTIVE", "PAUSED", "FINISHED"] } },
       _sum: { people: true },
     }),
+    // Cancelling one just before its end does not make what went out unsent
+    prisma.sms.count({ where: { businessId, campaign: { status: "CANCELLED" }, status: "SENT", claimedAt: { gte: since } } }),
     prisma.campaign.aggregate({ where: { businessId, status: "FINISHED" }, _max: { people: true } }),
   ]);
-  const all = people + (today._sum.people ?? 0);
+  const all = people + (today._sum.people ?? 0) + cancelled;
   return all > USUAL && all > FAR_MORE * (biggest._max.people ?? 0);
 }
 
