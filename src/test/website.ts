@@ -13,6 +13,8 @@ export const PASSWORD = "rickshaw-mango-7-river";
 
 /** Catches every message instead of sending it. */
 export const smsSent = vi.spyOn(sms, "send").mockResolvedValue();
+/** SMS of customers, such as campaigns */
+export const delivered = vi.spyOn(sms, "deliver").mockResolvedValue({ state: "SENT", supplierRef: "test" });
 export const mailSent = vi.spyOn(mail, "send").mockResolvedValue();
 
 const smsTo = (phone: string) => smsSent.mock.calls.filter(([to]) => to === phone).map(([, text]) => text);
@@ -52,7 +54,7 @@ export class Browser {
 
   constructor(readonly ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`) {}
 
-  private async send(method: "get" | "post" | "delete", path: string, body?: object) {
+  private async send(method: "get" | "post" | "put" | "delete", path: string, body?: object) {
     const call = request(app)[method](`/api/v1${path}`).set("x-web-key", env.WEB_APP_KEY).set("x-client-ip", this.ip);
     if (this.cookies.size > 0) call.set("Cookie", [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "));
     const response = body ? await call.send(body) : await call;
@@ -71,6 +73,7 @@ export class Browser {
   /** The panel */
   read = (path: string) => this.send("get", path);
   write = (path: string, body: object = {}) => this.send("post", path, body);
+  change = (path: string, body: object) => this.send("put", path, body);
   remove = (path: string) => this.send("delete", path);
 }
 
@@ -105,7 +108,7 @@ export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "O
   const browser = new Browser();
   const signature = createHmac("sha256", env.AUTH_SECRET).update(token).digest("base64");
   browser.cookies.set("tipun.session_token", encodeURIComponent(`${token}.${signature}`));
-  return { browser, userId: user.id, businessId: user.memberships[0]?.businessId ?? "" };
+  return { browser, userId: user.id, businessId: user.memberships[0]?.businessId ?? "", phone: saved(phone) };
 }
 
 /** Signs up and opens the link in the mail, so the email works for login and password links too. */

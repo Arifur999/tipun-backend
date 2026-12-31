@@ -1,0 +1,347 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { balance } from "../../../test/wallet.js";
+import { delivered, fillUp, newCustomer, type Browser } from "../../../test/website.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { moveMoney } from "../wallet/wallet.money.js";
+import type { CampaignDetail, PriceView } from "./campaign.interface.js";
+import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
+import { sendDue } from "./campaign.sender.js";
+
+const DAY = 86_400_000;
+/** 11 AM in Bangladesh tomorrow, so the tests also pass at night */
+const daytime = new Date(Math.floor(Date.now() / DAY) * DAY + DAY + 5 * 3_600_000);
+const night = new Date(daytime.getTime() + 11 * 3_600_000);
+
+const three = [{ name: "রহিমা", phone: "01711000001" }, { name: "Karim", phone: "01711000002" }, { phone: "01711000003" }];
+type People = { name?: string; phone: string }[];
+
+async function customerWith(money: string, people: People = three) {
+  const customer = await newCustomer();
+  const { businessId, browser } = customer;
+  if (Number(money) > 0)
+    await prisma.$transaction((tx) => moveMoney(tx, { businessId, kind: "ADJUSTMENT", amount: new Prisma.Decimal(money), reference: `test:${businessId}` }));
+  const list = await browser.write("/contacts/lists", { name: "Winter offer", people });
+  return { ...customer, listId: list.body.data.id as string };
+}
+
+const draft = async (browser: Browser, form: object) =>
+  (await browser.write("/campaigns", { text: "Your order is ready", startAt: null, ...form })).body.data as PriceView;
+const start = (browser: Browser, { id, total }: PriceView) => browser.write(`/campaigns/${id}/start`, { maxCost: total });
+const report = async (browser: Browser, id: string) => (await browser.read(`/campaigns/${id}`)).body.data as CampaignDetail;
+const moves = async (businessId: string) =>
+  (await prisma.walletEntry.findMany({ where: { businessId }, orderBy: { createdAt: "asc" } })).map(({ kind, amount }) => `${kind} ${amount.toFixed(2)}`);
+const textsTo = (phone: string) => delivered.mock.calls.filter(([to]) => to === phone).map(([, text]) => text);
+
+beforeEach(async () => {
+  // A round sends every campaign that is due, also one an earlier test left behind
+  await prisma.campaign.updateMany({ where: { settledAt: null }, data: { status: "CANCELLED", settledAt: new Date() } });
+  delivered.mockReset().mockResolvedValue({ state: "SENT", supplierRef: "test" });
+});
+
+describe("the price of a draft", () => {
+  it("counts every person's own text", async () => {
+    // 65 Bangla letters and a name: short names fit into one SMS, a long one does not
+    const people = [
+      { name: "রহিমা", phone: "01711000001" },
+      { name: "মোহাম্মদ আবদুল করিম", phone: "01711000002" },
+    ];
+    const { browser, listId } = await customerWith("10", people);
+    expect(await draft(browser, { listId, text: `{name}${"ক".repeat(65)}` })).toMatchObject({
+      people: 2,
+      stopped: 0,
+      minParts: 1,
+      maxParts: 2,
+      total: "1.20",
+      balance: "10.00",
+    });
+  });
+
+  it("leaves out the people who asked to stop, and costs nothing yet", async () => {
+    const { browser, businessId, listId } = await customerWith("10");
+    await browser.write("/contacts/stopped", { phone: "01711000001" });
+    expect(await draft(browser, { listId })).toMatchObject({ people: 2, stopped: 1, total: "0.80" });
+    expect(await moves(businessId)).toEqual(["ADJUSTMENT 10.00"]);
+  });
+
+  it("refuses empty and odd texts, far away dates and someone else's list", async () => {
+    const { browser, listId } = await customerWith("0");
+    const other = await customerWith("0");
+    const save = async (form: object) => (await browser.write("/campaigns", { listId, text: "Hello", startAt: null, ...form })).body.code;
+    expect(await save({ text: "  " })).toBe("VALIDATION_FAILED");
+    expect(await save({ text: "a\u0000b" })).toBe("VALIDATION_FAILED");
+    expect(await save({ text: "a".repeat(601) })).toBe("VALIDATION_FAILED");
+    expect(await save({ startAt: new Date(Date.now() + 61 * DAY).toISOString() })).toBe("VALIDATION_FAILED");
+    expect(await save({ listId: other.listId })).toBe("NOT_FOUND");
+    expect(await save({ text: "Two\nlines" })).toBeUndefined();
+  });
+});
+
+describe("starting", () => {
+  it("takes the highest cost at once and sends each person their own text", async () => {
+    const { browser, businessId, listId } = await customerWith("10");
+    const price = await draft(browser, { listId, text: "Dear {name}, see {link}" });
+    expect((await start(browser, price)).status).toBe(200);
+    expect(await balance(browser)).toBe("8.80");
+    expect(delivered).not.toHaveBeenCalled();
+
+    await sendDue(daytime);
+    expect(textsTo("+8801711000002")[0]).toMatch(/^Dear Karim, see http:\/\/localhost:3000\/r\/[A-Za-z0-9]{8}$/);
+    expect(textsTo("+8801711000003")[0]).toMatch(/^Dear, see http/);
+    expect(await report(browser, price.id)).toMatchObject({ state: "FINISHED", people: 3, held: "1.20", spent: "1.20", counts: { SENT: 3, QUEUED: 0 } });
+    expect(await moves(businessId)).toEqual(["ADJUSTMENT 10.00", "SMS -1.20"]);
+
+    const lists = (await browser.read("/contacts/lists")).body.data;
+    expect(lists[0].usedAt).not.toBeNull();
+  });
+
+  it("starts once, however often the button is pressed", async () => {
+    const { browser, businessId, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    await Promise.all(Array.from({ length: 5 }, () => start(browser, price)));
+    await Promise.all([sendDue(daytime), sendDue(daytime), sendDue(daytime)]);
+    await sendDue(daytime);
+    expect(delivered).toHaveBeenCalledTimes(3);
+    expect(await moves(businessId)).toEqual(["ADJUSTMENT 10.00", "SMS -1.20"]);
+  });
+
+  it("needs enough balance, also when two campaigns start at the same moment", async () => {
+    const { browser, listId } = await customerWith("1.50");
+    const [one, two] = [await draft(browser, { listId }), await draft(browser, { listId })];
+    const codes = (await Promise.all([start(browser, one), start(browser, two)])).map(({ body }) => body.code);
+    expect(codes.sort()).toEqual(["NOT_ENOUGH_BALANCE", undefined]);
+    expect(await balance(browser)).toBe("0.30");
+    await sendDue(daytime);
+    expect(delivered).toHaveBeenCalledTimes(3);
+    const states = [await report(browser, one.id), await report(browser, two.id)].map(({ state }) => state);
+    expect(states.sort()).toEqual(["DRAFT", "FINISHED"]);
+  });
+
+  it("asks again when it became more expensive than the customer saw", async () => {
+    const { browser, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    await browser.write(`/contacts/lists/${listId}/people`, { name: "Late", phone: "01711000009" });
+    expect((await start(browser, price)).body.code).toBe("PRICE_CHANGED");
+    expect(await balance(browser)).toBe("10.00");
+  });
+
+  it("does not start for nobody", async () => {
+    const { browser, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    await browser.remove(`/contacts/lists/${listId}`);
+    expect((await start(browser, price)).body.code).toBe("NOBODY_LEFT");
+  });
+
+  it("does not let one customer touch another's campaign", async () => {
+    const { browser, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    const { browser: other, listId: otherList } = await customerWith("10");
+    const answers = [
+      await start(other, price),
+      await other.read(`/campaigns/${price.id}`),
+      await other.read(`/campaigns/${price.id}/people`),
+      await other.read(`/campaigns/${price.id}/everyone`),
+      await other.change(`/campaigns/${price.id}`, { listId: otherList, text: "Mine now", startAt: null }),
+      await other.write(`/campaigns/${price.id}/move`, { to: "PAUSED" }),
+      await other.write(`/campaigns/${price.id}/cancel`),
+      await other.write(`/campaigns/${price.id}/test`),
+      await other.remove(`/campaigns/${price.id}`),
+    ];
+    expect(answers.map(({ body }) => body.code)).toEqual(answers.map(() => "NOT_FOUND"));
+    expect((await other.read("/campaigns")).body.data).toEqual([]);
+  });
+
+  it("stops someone who starts campaign after campaign", async () => {
+    const { browser, businessId, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    await fillUp(CAMPAIGN_LIMITS.start, businessId);
+    expect((await start(browser, price)).body.code).toBe("TOO_MANY_TRIES");
+  });
+});
+
+describe("sending", () => {
+  it("waits for the start time and for the morning", async () => {
+    const { browser, listId } = await customerWith("10");
+    const startAt = new Date(daytime.getTime() + DAY);
+    const price = await draft(browser, { listId, startAt: startAt.toISOString() });
+    await start(browser, price);
+    await sendDue(daytime);
+    await sendDue(new Date(night.getTime() + DAY));
+    expect(delivered).not.toHaveBeenCalled();
+    expect((await report(browser, price.id)).state).toBe("NEXT");
+    await sendDue(startAt);
+    expect(delivered).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not reach someone who asked to stop after the start, and gives that money back", async () => {
+    const { browser, businessId, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    await browser.write("/contacts/stopped", { phone: "01711000002" });
+    await sendDue(daytime);
+    expect(textsTo("+8801711000002")).toEqual([]);
+    expect(await report(browser, price.id)).toMatchObject({ state: "FINISHED", spent: "0.80", counts: { SENT: 2, STOPPED: 1 } });
+    expect(await moves(businessId)).toEqual(["ADJUSTMENT 10.00", "SMS -1.20", "REFUND 0.40"]);
+  });
+
+  it("does not charge for what the supplier refused or never answered, and never sends those again", async () => {
+    const { browser, listId } = await customerWith("10");
+    delivered
+      .mockResolvedValueOnce({ state: "REFUSED", problem: "BAD_NUMBER" })
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce({ state: "SENT", supplierRef: "x" });
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    await sendDue(daytime);
+    await sendDue(daytime);
+    expect(delivered).toHaveBeenCalledTimes(3);
+    expect(await report(browser, price.id)).toMatchObject({ spent: "0.40", counts: { SENT: 1, REFUSED: 2 } });
+    expect(await balance(browser)).toBe("9.60");
+  });
+
+  it("tries again when the supplier was only busy", async () => {
+    const { browser, listId } = await customerWith("10");
+    delivered.mockResolvedValueOnce({ state: "BUSY" });
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    await sendDue(daytime);
+    expect(await report(browser, price.id)).toMatchObject({ state: "LIVE", counts: { SENT: 2, QUEUED: 1 } });
+    await sendDue(daytime);
+    expect(await report(browser, price.id)).toMatchObject({ state: "FINISHED", counts: { SENT: 3 } });
+  });
+
+  it("gives up on an SMS our server stopped in the middle of, without charging", async () => {
+    const { browser, listId } = await customerWith("10", three.slice(0, 1));
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    await prisma.sms.updateMany({ where: { campaignId: price.id }, data: { status: "SENDING", claimedAt: new Date() } });
+    await sendDue(new Date());
+    expect((await report(browser, price.id)).counts.SENDING).toBe(1);
+    await sendDue(new Date(Date.now() + 11 * 60_000));
+    expect(delivered).not.toHaveBeenCalled();
+    expect(await report(browser, price.id)).toMatchObject({ state: "FINISHED", spent: "0.00", counts: { REFUSED: 1 } });
+    expect(await balance(browser)).toBe("10.00");
+  });
+
+  it("pauses, goes on, and gives back the rest when it is cancelled", async () => {
+    const people = Array.from({ length: 60 }, (_, n) => ({ phone: `018${String(n).padStart(8, "0")}` }));
+    const { browser, businessId, listId } = await customerWith("100", people);
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    await browser.write(`/campaigns/${price.id}/move`, { to: "PAUSED" });
+    await sendDue(daytime);
+    expect(delivered).not.toHaveBeenCalled();
+
+    await browser.write(`/campaigns/${price.id}/move`, { to: "ACTIVE" });
+    await sendDue(daytime);
+    expect(delivered).toHaveBeenCalledTimes(50);
+
+    await Promise.all([browser.write(`/campaigns/${price.id}/cancel`), browser.write(`/campaigns/${price.id}/cancel`)]);
+    await sendDue(daytime);
+    expect(delivered).toHaveBeenCalledTimes(50);
+    expect(await report(browser, price.id)).toMatchObject({ state: "CANCELLED", held: "24.00", spent: "20.00", counts: { SENT: 50, CANCELLED: 10 } });
+    expect(await moves(businessId)).toEqual(["ADJUSTMENT 100.00", "SMS -24.00", "REFUND 4.00"]);
+    // Nothing brings a cancelled campaign back
+    await browser.write(`/campaigns/${price.id}/move`, { to: "ACTIVE" });
+    expect((await report(browser, price.id)).state).toBe("CANCELLED");
+  });
+
+  it("also ends a cancelled campaign whose last SMS came back from a busy supplier", async () => {
+    const { browser, listId } = await customerWith("10", three.slice(0, 1));
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    delivered.mockImplementationOnce(async () => {
+      await browser.write(`/campaigns/${price.id}/cancel`);
+      return { state: "BUSY" };
+    });
+    await sendDue(daytime);
+    expect(await report(browser, price.id)).toMatchObject({ state: "CANCELLED", spent: "0.00" });
+    expect(await balance(browser)).toBe("10.00");
+  });
+
+  it("keeps the report after the list is gone", async () => {
+    const { browser, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    await browser.remove(`/contacts/lists/${listId}`);
+    await sendDue(daytime);
+    expect(await report(browser, price.id)).toMatchObject({ name: "Winter offer", listId: null, state: "FINISHED", counts: { SENT: 3 } });
+  });
+});
+
+describe("a draft", () => {
+  it("can be changed and deleted, but not once it has started", async () => {
+    const { browser, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    const changed = await browser.change(`/campaigns/${price.id}`, { listId, text: "ক".repeat(71), startAt: null });
+    expect(changed.body.data).toMatchObject({ maxParts: 2, total: "2.40" });
+    await start(browser, changed.body.data);
+    expect((await browser.change(`/campaigns/${price.id}`, { listId, text: "Too late", startAt: null })).body.code).toBe("NOT_FOUND");
+    expect((await browser.remove(`/campaigns/${price.id}`)).body.code).toBe("NOT_FOUND");
+
+    const second = await draft(browser, { listId });
+    expect((await browser.remove(`/campaigns/${second.id}`)).status).toBe(200);
+  });
+
+  it("goes to the customer's own phone first, for the price of an SMS", async () => {
+    const { browser, businessId, listId, phone } = await customerWith("1");
+    const { id } = await draft(browser, { listId, text: "Dear {name}, hello" });
+    expect((await browser.write(`/campaigns/${id}/test`)).status).toBe(200);
+    expect(textsTo(phone)).toEqual(["Dear রহিমা, hello"]);
+
+    delivered.mockResolvedValueOnce({ state: "REFUSED", problem: "OFF" });
+    expect((await browser.write(`/campaigns/${id}/test`)).body.code).toBe("SMS_NOT_SENT");
+    expect(await moves(businessId)).toEqual(["ADJUSTMENT 1.00", "SMS -0.40", "SMS -0.40", "REFUND 0.40"]);
+
+    await browser.write(`/campaigns/${id}/test`);
+    expect((await browser.write(`/campaigns/${id}/test`)).body.code).toBe("NOT_ENOUGH_BALANCE");
+    expect(textsTo(phone)).toHaveLength(3);
+  });
+});
+
+describe("the link in an SMS", () => {
+  const codeIn = (text = "") => /\/r\/(\w{8})/.exec(text)?.[1] ?? "";
+
+  it("takes an answer, a change of mind and a stop that only the person can undo", async () => {
+    const { browser, listId } = await customerWith("10");
+    const price = await draft(browser, { listId, text: "Confirm your order: {link}" });
+    await start(browser, price);
+    const visitor = (await newCustomer()).browser;
+    const early = await prisma.sms.findFirstOrThrow({ where: { campaignId: price.id } });
+    expect((await visitor.read(`/replies/${early.linkCode}`)).body.code).toBe("LINK_EXPIRED");
+    await sendDue(daytime);
+
+    const code = codeIn(textsTo("+8801711000001")[0]);
+    const page = (await visitor.read(`/replies/${code}`)).body.data;
+    expect(page).toEqual({ business: "Nusrat Fashion", text: "Confirm your order:", reply: null, stopped: false });
+    await visitor.write(`/replies/${code}`, { answer: "CANCELLED" });
+    await visitor.write(`/replies/${code}`, { answer: "CONFIRMED" });
+    expect((await report(browser, price.id)).replies).toEqual({ CONFIRMED: 1, CANCELLED: 0 });
+
+    const tab = async (name: string) => (await browser.read(`/campaigns/${price.id}/people?tab=${name}`)).body.meta.total;
+    expect([await tab("all"), await tab("confirmed"), await tab("cancelled"), await tab("none")]).toEqual([3, 1, 0, 2]);
+
+    await visitor.write(`/replies/${code}`, { answer: "STOP" });
+    const [stopped] = (await browser.read("/contacts/stopped")).body.data;
+    expect(stopped).toMatchObject({ phone: "+8801711000001", byThemself: true });
+    expect((await browser.remove(`/contacts/stopped/${stopped.id}`)).body.code).toBe("NOT_ALLOWED");
+    expect(await draft(browser, { listId })).toMatchObject({ people: 2, stopped: 1 });
+
+    await visitor.write(`/replies/${code}`, { answer: "ALLOW" });
+    expect(await draft(browser, { listId })).toMatchObject({ people: 3, stopped: 0 });
+  });
+
+  it("gives nothing away for a wrong code and does not undo what the customer stopped by hand", async () => {
+    const { browser, listId } = await customerWith("10", three.slice(0, 1));
+    const price = await draft(browser, { listId, text: "{link}" });
+    await start(browser, price);
+    await sendDue(daytime);
+    const code = codeIn(textsTo("+8801711000001")[0]);
+    for (const wrong of ["aaaaaaaa", "short", "%27%20or%201"]) expect((await browser.read(`/replies/${wrong}`)).body.code).toBe("NOT_FOUND");
+    expect((await browser.write(`/replies/${code}`, { answer: "DELETE" })).body.code).toBe("VALIDATION_FAILED");
+
+    await browser.write("/contacts/stopped", { phone: "01711000001" });
+    await browser.write(`/replies/${code}`, { answer: "ALLOW" });
+    expect(await draft(browser, { listId })).toMatchObject({ people: 0, stopped: 1 });
+  });
+});
