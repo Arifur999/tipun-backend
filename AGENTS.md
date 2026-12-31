@@ -25,9 +25,16 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - Codes and tokens are stored as a keyed hash (`keyedHash`) and compared with `sameText`. API keys are long enough for `plainHash`. What we must read again later is encrypted with `seal`. No code, key or secret in a log, an SMS row or an error.
 - **`/v1` is a promise to customers.** Never rename or remove a field, an error word or an event there, only add. Their software reads it.
 - `req.ip` decides where an API key works, so `PROXY_HOPS` must be right on every server. Never read `X-Forwarded-For` yourself.
-- The price of an SMS is taken with `payFor()`, which also keeps the daily number of SMS of customers whose business papers are not checked.
+- The price of an SMS is taken with `payFor()`. It also refuses SMS while the customer has stopped all sending, over the daily limit they set, before their NID is checked, and over 1,000 a day before their business papers are.
+- An SMS counts for the day it went out, and while it waits for the day it is planned for. Campaigns ask `roomToday` in every round, because one that was paused may meet a full day.
+- "Stop all sending" (`Business.stoppedAt`) has to hold everywhere at once: live keys, new SMS, SMS in line and running campaigns. Stopping needs no password and has no limit, going on needs the password.
+- What a customer or a key spent today is changed only by `lib/dailySpend.ts`. What comes back goes through `unspendToday` and `giveBack` with the day it was spent.
 - What a customer may do depends on `Business.level`. Only `KycReview.decide` changes it. New things that cost money or reach strangers start with `requireVerified`.
 - NID numbers and papers never go into a log, an error, a mail or an answer to the website. `KycReview.open` is the only way to a file, and it writes down who looked.
+- Something important in an account changes only after `requirePassword`. Turning the authenticator app off, or making new backup codes, needs a code as well.
+- Someone with an authenticator app never gets a login code by SMS, or a stolen SIM card would be enough to get in.
+- A confirmed email stays in use until the new one is confirmed. `Me.email` is the one that works, `Me.newEmail` the one that waits.
+- Logging a device out also forgets the remembered devices (`trust-device-` rows), except the one that asks.
 - Every price a key pays goes through `spend` and `giveBack`, together with `moveMoney`.
 - Tell a customer's server something with `tell(tx, ...)`, in the transaction of the change itself. Requests to an address a customer typed go only through `bring`, which keeps us out of private networks.
 - Work that goes on after the answer runs in `inBackground`, so the server can finish it before it stops. It must also survive being cut off: leave a row that a round in `server.ts` picks up.

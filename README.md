@@ -97,6 +97,17 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 | `PUT /kyc/:step/files/:kind`                  | Saves one photo or PDF. The file is the whole body, up to 2.5 MB      |
 | `POST /kyc/:step`                             | Hands a step in to be checked: `IDENTITY` or `PAPERS`                 |
 | `POST /kyc/:step/back`                        | Takes it back to change something                                     |
+| `GET /account`                                | How this person logs in and on which devices                          |
+| `POST /account/password`                      | A new password. Logs every other device out                           |
+| `POST /account/email`                         | Another email. It works after its link was opened                     |
+| `DELETE /account/devices/:id`                 | Logs one other device out, without the id all of them                 |
+| `POST /account/app`                           | Makes a secret for an authenticator app, `/confirm` turns it on       |
+| `POST /account/app/off`                       | Back to login codes by SMS                                            |
+| `POST /account/app/backup-codes`              | Ten new codes for a lost phone                                        |
+| `GET /safety`                                 | Whether sending is stopped, and what may be spent in a day            |
+| `POST /safety/stop`                           | Stops everything at once. `/allow` lets it go on                      |
+| `PUT /safety/limit`                           | The most to spend in a day                                            |
+| `GET /safety/activity`                        | Who did what, and from where                                          |
 | `GET /replies/:code`                          | The page behind the link in an SMS                                    |
 | `POST /replies/:code`                         | Takes the answer of the person who got the SMS                        |
 
