@@ -4,7 +4,7 @@ import { logActivity } from "../../lib/activity.js";
 import { inBackground } from "../../lib/background.js";
 import { startOfDhakaMonth } from "../../lib/daytime.js";
 import { smsText } from "../../lib/messages.js";
-import { usualRate } from "../../lib/prices.js";
+import { lowestSmsPrice, usualRate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import { countTry } from "../../lib/throttle.js";
@@ -152,7 +152,7 @@ async function changeBalance(businessId: string, { id, way, amount, reason, pass
 async function setPrice(id: string, { smsPrice, password }: { smsPrice: string | null; password: string }, admin: Me, visitor: Visitor) {
   const { business } = await find(id);
   await countTry(ADMIN_LIMITS.change, admin.id);
-  if (smsPrice !== null && (await usualRate("SMS")).buy.greaterThan(smsPrice)) throw new AppError("PRICE_TOO_LOW");
+  if (smsPrice !== null && (await lowestSmsPrice()).greaterThan(smsPrice)) throw new AppError("PRICE_TOO_LOW");
   await requirePassword(password, admin, visitor);
   await prisma.$transaction(async (tx) => {
     await tx.business.update({ where: { id }, data: { smsPrice } });

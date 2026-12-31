@@ -1,4 +1,5 @@
 import { PaidService, Prisma } from "../../../generated/prisma/client.js";
+import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { startOfDhakaDay } from "../../lib/daytime.js";
 import { plannedRate, usualRate, type Rate } from "../../lib/prices.js";
@@ -29,6 +30,8 @@ const get = (): Promise<PriceView[]> =>
 async function save({ password, ...rates }: PricesInput, admin: Me, visitor: Visitor) {
   await countTry(ADMIN_LIMITS.change, admin.id);
   await requirePassword(password, admin, visitor);
+  // A price we agreed on with someone would stay as it is, and we would lose money on every SMS of theirs
+  if ((await prisma.business.count({ where: { smsPrice: { lt: rates.SMS.buy } } })) > 0) throw new AppError("OWN_PRICE_TOO_LOW");
   const startsAt = startOfDhakaDay(new Date(Date.now() + DAY));
   await prisma.$transaction(async (tx) => {
     await tx.price.deleteMany({ where: { startsAt: { gt: new Date() } } });

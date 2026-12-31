@@ -23,6 +23,12 @@ export async function usualRate(service: PaidService, at = new Date(), db: Tx = 
 export const plannedRate = (service: PaidService) =>
   prisma.price.findFirst({ where: { service, startsAt: { gt: new Date() } }, orderBy: [{ startsAt: "asc" }, { id: "desc" }] });
 
+/** The least we may sell an SMS for: what we pay for it now, or from the next change of prices on if that is more. */
+export async function lowestSmsPrice() {
+  const [now, next] = await Promise.all([usualRate("SMS"), plannedRate("SMS")]);
+  return next?.buy.greaterThan(now.buy) ? next.buy : now.buy;
+}
+
 /** What one SMS costs this customer now: the price we agreed on with them, or else the usual one. */
 export async function smsRate(businessId: string): Promise<Rate> {
   const [usual, { smsPrice }] = await Promise.all([

@@ -100,6 +100,19 @@ describe("prices", () => {
     expect(await agree("0.29")).toBeUndefined();
   });
 
+  it("cannot make us lose money on a customer with a price of their own", async () => {
+    const [{ browser: admin }, { businessId }] = [await newAdmin(), await newCustomer()];
+    const agree = async (smsPrice: string | null) => (await admin.change(`/admin/customers/${businessId}/price`, { smsPrice, password: PASSWORD })).body.code;
+    expect(await agree("0.20")).toBeUndefined();
+    expect(await save(admin)).toBe("OWN_PRICE_TOO_LOW");
+    await agree(null);
+    expect(await save(admin)).toBeUndefined();
+    // The new buying price only starts at midnight, but it counts from now on
+    expect(await agree("0.20")).toBe("PRICE_TOO_LOW");
+    expect(await agree("0.29")).toBeUndefined();
+    await agree(null);
+  });
+
   it("keep the old price for a draft the customer has seen, or ask again", async () => {
     const [{ browser: admin }, { start }] = [await newAdmin(), await campaign("Your order is ready")];
     await save(admin);
