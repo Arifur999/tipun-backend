@@ -14,7 +14,6 @@ app.use(requestId);
 app.use(securityHeaders);
 if (env.NODE_ENV !== "test") app.use(requestLogger);
 // No CORS: browsers talk to our website, and only servers talk to this API
-app.use(express.json({ limit: "20kb" }));
 
 app.use("/api/v1", indexRoute);
 
