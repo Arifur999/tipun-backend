@@ -1,6 +1,9 @@
+import { randomInt } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { Browser, countSms, lastCode, lastSms, newForm, saved, signUp, wrongCode } from "../../../test/website.js";
+import { Browser, countSms, lastCode, lastSms, newForm, saved, signUp, signUpConfirmed, wrongCode } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
+import { countTry } from "../../lib/throttle.js";
+import { LIMITS } from "./auth.limits.js";
 
 const start = async (form = newForm(), browser = new Browser()) => {
   const response = await browser.post("/signup", form);
@@ -13,12 +16,13 @@ describe("sign up", () => {
     const me = await browser.get("/me");
     expect(me.body.data).toMatchObject({
       email: form.email,
+      emailVerified: false,
       phone: saved(form.phone),
       role: "CUSTOMER",
       language: "en",
       business: { name: "Nusrat Fashion", kind: "OWN_BUSINESS", role: "OWNER" },
     });
-    const user = await prisma.user.findUniqueOrThrow({ where: { email: form.email }, include: { activity: true, accounts: true } });
+    const user = await prisma.user.findUniqueOrThrow({ where: { phone: saved(form.phone) }, include: { activity: true, accounts: true } });
     expect(user.activity.map((entry) => entry.action)).toEqual(["account.created"]);
     expect(user.accounts[0]?.password).not.toContain(form.password);
   });
@@ -43,7 +47,7 @@ describe("sign up", () => {
     const { browser, form, signupId } = await start();
     const code = lastCode(saved(form.phone));
     const both = await Promise.all([browser.post("/signup/verify", { signupId, code }), browser.post("/signup/verify", { signupId, code })]);
-    expect(both.map((response) => response.status).sort()).not.toEqual([200, 200]);
+    expect(both.filter((response) => response.status === 200)).toHaveLength(1);
     expect(await prisma.user.count({ where: { phone: saved(form.phone) } })).toBe(1);
   });
 
@@ -72,22 +76,49 @@ describe("sign up", () => {
     expect((await known.browser.post("/signup/verify", { signupId: known.signupId, code: "123456" })).body.code).toBe("WRONG_CODE");
   });
 
-  it("tells about a used email only after the phone is proven, and keeps the first account as it was", async () => {
-    const { form } = await signUp();
-    const second = await start({ ...newForm(), email: form.email.toUpperCase() });
-    expect(second.response.status).toBe(201);
-    const response = await second.browser.post("/signup/verify", { signupId: second.signupId, code: lastCode(saved(second.form.phone)) });
-    expect(response.body.code).toBe("EMAIL_TAKEN");
-    expect(await prisma.user.count({ where: { phone: saved(second.form.phone) } })).toBe(0);
+  it("never says that an email is taken, not even after the phone is proven", async () => {
+    const { form } = await signUpConfirmed();
+    const { browser } = await signUp({ ...newForm(), email: form.email.toUpperCase() });
+    expect((await browser.get("/me")).body.data).toMatchObject({ email: form.email, emailVerified: false });
   });
 
-  it("sends at most three codes to one number in 15 minutes, whoever asks", async () => {
+  it("sends one person at most three codes in 15 minutes", async () => {
     const form = newForm();
-    for (let i = 0; i < 3; i++) expect((await start(form)).response.status).toBe(201);
-    const fourth = await start(form);
+    const browser = new Browser();
+    for (let i = 0; i < 3; i++) expect((await start(form, browser)).response.status).toBe(201);
+    const fourth = await start(form, browser);
     expect(fourth.response.body.code).toBe("TOO_MANY_TRIES");
     expect(Number(fourth.response.headers["retry-after"])).toBeGreaterThan(0);
     expect(countSms(saved(form.phone))).toBe(3);
+  });
+
+  it("counts new codes against the network that asks, whatever number they are for", async () => {
+    const browser = new Browser();
+    const { signupId } = await start(newForm(), browser);
+    for (let i = 0; i < 2; i++) expect((await browser.post("/signup/resend", { signupId })).status).toBe(200);
+    for (let i = 0; i < 7; i++) expect((await start(newForm(), browser)).response.status).toBe(201);
+    expect((await start(newForm(), browser)).response.body.code).toBe("TOO_MANY_TRIES");
+  });
+
+  it("counts a whole IPv6 network as one visitor", async () => {
+    const network = `2001:db8:${randomInt(65536).toString(16)}:${randomInt(65536).toString(16)}`;
+    const answers = [];
+    for (let i = 1; i <= 11; i++) answers.push((await start(newForm(), new Browser(`${network}::${i.toString(16)}`))).response.status);
+    expect(answers).toEqual([...Array<number>(10).fill(201), 429]);
+  });
+
+  it("does not let a stranger use up someone else's codes from another network", async () => {
+    const form = newForm();
+    const stranger = new Browser();
+    for (let i = 0; i < 4; i++) await start(form, stranger);
+    expect((await start(form)).response.status).toBe(201);
+  });
+
+  it("stops when all strangers together have had enough SMS", async () => {
+    await prisma.throttle.deleteMany({ where: { key: { startsWith: "test:" } } });
+    const limit = { ...LIMITS.strangerSmsPerHour, name: `test:${randomInt(1e9)}`, max: 1 };
+    await countTry(limit, "all");
+    await expect(countTry(limit, "all")).rejects.toMatchObject({ code: "UNAVAILABLE" });
   });
 
   it.each([
@@ -108,6 +139,6 @@ describe("sign up", () => {
 
   it("never lets the form pick a role", async () => {
     const { form } = await signUp({ ...newForm(), role: "SUPER_ADMIN" } as ReturnType<typeof newForm>);
-    expect((await prisma.user.findUniqueOrThrow({ where: { email: form.email } })).role).toBe("CUSTOMER");
+    expect((await prisma.user.findUniqueOrThrow({ where: { phone: saved(form.phone) } })).role).toBe("CUSTOMER");
   });
 });
