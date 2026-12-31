@@ -259,6 +259,16 @@ describe("the recording of a campaign", () => {
     expect(await balance(customer.browser)).toBe("10.00");
   });
 
+  it("is not played any more once we take it back", async () => {
+    const customer = await shop();
+    const id = await sent(customer);
+    await prisma.voice.update({ where: { id: customer.voiceId }, data: { status: "REFUSED" } });
+    await callDue(later);
+    await sendDue(later);
+    expect(called).not.toHaveBeenCalled();
+    expect(await report(customer.browser, id)).toMatchObject({ state: "FINISHED", calls: { REFUSED: 3 }, spent: "1.20" });
+  });
+
   it("cannot be deleted before the campaign is over", async () => {
     const customer = await shop();
     const { browser, voiceId } = customer;
