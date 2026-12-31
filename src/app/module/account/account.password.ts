@@ -3,9 +3,9 @@ import { logActivity } from "../../lib/activity.js";
 import { auth } from "../../lib/auth.js";
 import { smsText } from "../../lib/messages.js";
 import { inBackground } from "../../lib/background.js";
-import { prisma } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import { clearTries, countTry } from "../../lib/throttle.js";
+import { endOldTrust } from "../../lib/trust.js";
 import { isGuessable } from "../../utils/password.js";
 import { authHeaders, callAuth } from "../auth/auth.better.js";
 import type { Me, Visitor, WithCookies } from "../auth/auth.interface.js";
@@ -25,8 +25,7 @@ export async function changePassword({ password, newPassword }: NewPasswordInput
   await requirePassword(password, me, visitor);
   const change = { currentPassword: password, newPassword, revokeOtherSessions: true };
   const { cookies } = await callAuth(() => auth.api.changePassword({ body: change, headers: authHeaders(visitor), returnHeaders: true }));
-  // Whatever was started with the old password ends here too: remembered devices, half-finished logins and reset links
-  await prisma.verification.deleteMany({ where: { value: me.id } });
+  await endOldTrust(me.id);
   await logActivity({ action: "password.changed", userId: me.id, businessId: me.business?.id, visitor });
   inBackground("Telling about a new password", () => sms.send(me.phone, smsText.passwordChanged(me.language)));
   return { data: null, cookies };

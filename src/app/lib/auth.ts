@@ -15,6 +15,7 @@ import { mail } from "./mail.js";
 import { resetMail, smsText } from "./messages.js";
 import { prisma } from "./prisma.js";
 import { sms } from "./sms.js";
+import { endOldTrust } from "./trust.js";
 
 const DAY = 24 * 60 * 60;
 
@@ -94,8 +95,7 @@ export const auth = betterAuth({
       void mail.send({ to: user.email, ...resetMail(language, url.toString()) }).catch((error) => logger.error("Reset mail was not sent", error));
     },
     onPasswordReset: async ({ user }) => {
-      // Whatever was started with the old password ends here: remembered devices, half-finished logins and older links
-      await prisma.verification.deleteMany({ where: { value: user.id } });
+      await endOldTrust(user.id);
       await prisma.session.deleteMany({ where: { userId: user.id } });
       const { phone, language } = user as unknown as { phone: string; language: Language };
       void sms.send(phone, smsText.passwordChanged(language)).catch((error) => logger.error("Password notice was not sent", error));
