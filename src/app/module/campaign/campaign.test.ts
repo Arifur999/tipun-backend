@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { balance, giveMoney } from "../../../test/wallet.js";
-import { delivered, fillUp, newCustomer, type Browser } from "../../../test/website.js";
+import { delivered, fillUp, newCustomer, PASSWORD, type Browser } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
 import type { CampaignDetail, PriceView } from "./campaign.interface.js";
+import { DAILY_SMS } from "../kyc/kyc.level.js";
 import { REPLY_LIMITS } from "../reply/reply.service.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
 import { sendDue } from "./campaign.sender.js";
@@ -397,5 +398,83 @@ describe("the link in an SMS", () => {
     await browser.write("/contacts/stopped", { phone: "01711000001" });
     await browser.write(`/replies/${code}`, { answer: "ALLOW" });
     expect(await draft(browser, { listId })).toMatchObject({ people: 0, stopped: 1 });
+  });
+});
+
+describe("a customer who stopped all sending", () => {
+  it("has campaigns that wait and go on later", async () => {
+    const { browser, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    await browser.write("/safety/stop");
+    await sendDue(daytime);
+    expect(delivered).not.toHaveBeenCalled();
+    await browser.write("/safety/allow", { password: PASSWORD });
+    await sendDue(daytime);
+    expect(delivered).toHaveBeenCalledTimes(3);
+    expect((await report(browser, price.id)).state).toBe("FINISHED");
+  });
+});
+
+describe("what a customer spends in a day", () => {
+  it("cannot be more than their own limit, and a campaign over it takes nothing", async () => {
+    const { browser, listId } = await customerWith("10");
+    await browser.change("/safety/limit", { dailyLimit: 2, password: PASSWORD });
+    const [first, second] = [await draft(browser, { listId }), await draft(browser, { listId })];
+    expect((await start(browser, first)).status).toBe(200);
+    expect((await start(browser, second)).body.code).toBe("SPEND_LIMIT");
+    expect(await balance(browser)).toBe("8.80");
+    expect((await report(browser, second.id)).state).toBe("DRAFT");
+  });
+
+  it("goes down again for the part of a campaign that never went out", async () => {
+    const { browser, listId } = await customerWith("10");
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    const spent = async () => (await browser.read("/safety")).body.data.spentToday;
+    expect(await spent()).toBe("1.20");
+    await browser.write(`/campaigns/${price.id}/cancel`);
+    expect(await spent()).toBe("0.00");
+  });
+});
+
+describe("before the business papers are checked", () => {
+  /** Someone with 1,000 SMS a day who already sent this many today */
+  async function sentToday(parts: number) {
+    const customer = await customerWith("10");
+    await prisma.business.update({ where: { id: customer.businessId }, data: { level: "VERIFIED" } });
+    const row = { businessId: customer.businessId, phone: "+8801711000009", text: "Earlier", price: "0.40", status: "SENT" } as const;
+    const { id } = await prisma.sms.create({ data: { ...row, parts, claimedAt: new Date() } });
+    /** As if the night has passed */
+    const nextDay = () => prisma.sms.update({ where: { id }, data: { claimedAt: new Date(Date.now() - DAY) } });
+    return { ...customer, nextDay };
+  }
+
+  it("a campaign counts for the day it is planned for", async () => {
+    const { browser, listId, businessId } = await sentToday(DAILY_SMS);
+    const on = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+    const plan = async (days: number) => (await start(browser, await draft(browser, { listId, startAt: on(days) }))).body.code;
+    expect(await plan(0)).toBe("SMS_LIMIT");
+    expect(await plan(2)).toBeUndefined();
+    // That day is full now, however long ago the first one was planned
+    await prisma.sms.updateMany({ where: { businessId, status: "QUEUED" }, data: { parts: 400, createdAt: new Date(Date.now() - 9 * DAY) } });
+    expect(await plan(2)).toBe("SMS_LIMIT");
+    expect(await plan(3)).toBeUndefined();
+  });
+
+  it("a campaign that meets a full day sends what fits and the rest the next day", async () => {
+    const { browser, listId, nextDay } = await sentToday(DAILY_SMS - 3);
+    const price = await draft(browser, { listId });
+    await start(browser, price);
+    // It was paused while other SMS filled the day
+    await prisma.sms.updateMany({ where: { business: { campaigns: { some: { id: price.id } } }, status: "SENT" }, data: { parts: DAILY_SMS - 2 } });
+    await sendDue(daytime);
+    await sendDue(daytime);
+    expect(delivered).toHaveBeenCalledTimes(2);
+    expect((await report(browser, price.id)).state).toBe("LIVE");
+    await nextDay();
+    await sendDue(daytime);
+    expect(delivered).toHaveBeenCalledTimes(3);
+    expect((await report(browser, price.id)).state).toBe("FINISHED");
   });
 });
