@@ -17,6 +17,7 @@ import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { openDetails } from "../kyc/kyc.details.js";
 import { moveMoney } from "../wallet/wallet.money.js";
+import { closeFlags } from "../watch/watch.flag.js";
 import type { CustomerDetail, CustomerView } from "./admin.interface.js";
 import { ADMIN_LIMITS } from "./admin.limits.js";
 import type { BalanceInput, OwnPricesInput, SenderInput } from "./admin.validation.js";
@@ -96,6 +97,7 @@ async function get(id: string): Promise<CustomerDetail> {
     prices,
     sender: { on: business.senderName, asked: openDetails<"PAPERS">(papers ?? undefined)?.senderName ?? null },
     stoppedAt: business.stoppedAt,
+    heldAt: business.heldAt,
     liveKeys,
     owner: {
       name: owner.name,
@@ -125,6 +127,7 @@ async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) 
     await tx.campaign.updateMany({ where: { businessId: id, status: "ACTIVE", settledAt: null }, data: { status: "PAUSED" } });
     // Remembered devices, half-finished logins and reset links
     await tx.verification.deleteMany({ where: { value: { in: userIds } } });
+    await closeFlags(tx, id, { ending: "SUSPENDED", reason });
     await logActivity({ action: "customer.suspended", userId: admin.id, businessId: id, note: reason, visitor }, tx);
   });
   inBackground("SMS about a suspension", () => sms.send(owner.phone, smsText.suspended(owner.language, reason)));

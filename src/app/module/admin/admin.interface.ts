@@ -24,7 +24,7 @@ export interface TodayView {
   costUnknown: boolean;
   /** Who spent the most today */
   top: { id: string; name: string; kind: BusinessKind; spent: Taka }[];
-  waiting: { kyc: number; oldestKyc: Date | null; campaigns: number; recharges: number; voices: number };
+  waiting: { kyc: number; oldestKyc: Date | null; campaigns: number; recharges: number; voices: number; watched: number };
 }
 
 export interface CustomerView {
@@ -46,6 +46,8 @@ export interface CustomerDetail extends CustomerView {
   /** The name their SMS may go out under, and the one they asked for with their papers */
   sender: { on: string | null; asked: string | null };
   stoppedAt: Date | null;
+  /** Nothing goes out, because they tried too often to send something that is not allowed */
+  heldAt: Date | null;
   liveKeys: number;
   owner: { name: string; phone: string; email: string; emailVerified: boolean; appOn: boolean };
   /** The last changes of the balance */
