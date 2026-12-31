@@ -6,6 +6,11 @@ export const smsText = {
     language === "bn"
       ? `Tipun কোড ${code}। মেয়াদ ৫ মিনিট। কাউকে বলবেন না।`
       : `Your Tipun code is ${code}. It works for 5 minutes. Do not share it with anyone.`,
+  /** From a customer to one of their own people */
+  otp: (language: Language, brand: string, code: string) =>
+    language === "bn"
+      ? `${brand} কোড ${code}। মেয়াদ ৫ মিনিট। কাউকে বলবেন না।`
+      : `Your ${brand} code is ${code}. It works for 5 minutes. Do not share it with anyone.`,
   alreadyHasAccount: (language: Language) =>
     language === "bn" ? "এই নম্বরে আগেই Tipun অ্যাকাউন্ট আছে। লগইন করুন।" : "This number already has a Tipun account. Please log in instead.",
   passwordChanged: (language: Language) =>
