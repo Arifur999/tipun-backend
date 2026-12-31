@@ -19,7 +19,11 @@ export type Action =
   | "key.off"
   | "webhook.changed"
   | "webhook.secret"
-  | "webhook.removed";
+  | "webhook.removed"
+  | "kyc.submitted"
+  | "kyc.opened"
+  | "kyc.approved"
+  | "kyc.sent_back";
 
 interface Entry {
   action: Action;
