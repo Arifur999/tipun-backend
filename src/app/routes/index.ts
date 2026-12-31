@@ -7,6 +7,7 @@ import { CampaignRoutes } from "../module/campaign/campaign.route.js";
 import { ContactRoutes } from "../module/contacts/contacts.route.js";
 import { HealthRoutes } from "../module/health/health.route.js";
 import { KycRoutes } from "../module/kyc/kyc.route.js";
+import { OverviewRoutes } from "../module/overview/overview.route.js";
 import { ReplyRoutes } from "../module/reply/reply.route.js";
 import { SafetyRoutes } from "../module/safety/safety.route.js";
 import { VoiceRoutes } from "../module/voice/voice.route.js";
@@ -22,6 +23,7 @@ const moduleRoutes = [
   { path: "/auth", route: AuthRoutes },
   { path: "/account", route: AccountRoutes },
   { path: "/safety", route: SafetyRoutes },
+  { path: "/overview", route: OverviewRoutes },
   { path: "/wallet", route: WalletRoutes },
   { path: "/campaigns", route: CampaignRoutes },
   { path: "/replies", route: ReplyRoutes },
