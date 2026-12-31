@@ -9,6 +9,7 @@ import { countTry } from "../../lib/throttle.js";
 import type { Customer } from "../auth/auth.interface.js";
 import { priceOf, sendOne, smsRate, totalOf } from "../sms/sms.send.js";
 import { countParts, fillIn, hasLink } from "../sms/sms.text.js";
+import { forbidHarm, forbidScam } from "../watch/watch.flag.js";
 import type { PriceView } from "./campaign.interface.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
 import type { CampaignInput } from "./campaign.validation.js";
@@ -114,6 +115,13 @@ async function remove(id: string, me: Customer) {
   if (count === 0) throw new AppError("NOT_FOUND");
 }
 
+/** What nobody may send. Texts we are not sure about are fine here, those wait for a Super Admin. */
+export async function forbidWrong(texts: string[], me: Customer) {
+  const who = { businessId: me.business.id, kind: "CAMPAIGN" as const, userId: me.id };
+  await forbidHarm(texts, who);
+  await forbidScam(texts, who);
+}
+
 /** Sends the draft to the customer's own phone, with the first person's name in it. It costs what any SMS costs. */
 async function test(id: string, me: Customer) {
   const draft = await findMine(id, me);
@@ -122,6 +130,7 @@ async function test(id: string, me: Customer) {
   await countTry(CAMPAIGN_LIMITS.test, me.business.id);
   const first = await prisma.contact.findFirst({ where: { list: { id: draft.listId ?? undefined, businessId: me.business.id } }, orderBy: { id: "asc" } });
   const { phone, name, text, linkCode } = writeFor({ phone: me.phone, name: first?.name ?? null }, draft.text, await smsRate(me.business.id));
+  await forbidWrong([text], me);
   await sendOne({ businessId: me.business.id, phone, name, text, sender: draft.sender, linkCode });
 }
 

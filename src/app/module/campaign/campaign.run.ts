@@ -11,7 +11,7 @@ import { payForCalls } from "../call/call.send.js";
 import { payFor, totalOf } from "../sms/sms.send.js";
 import { unspendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
-import { checkSender, findMine, writeAll } from "./campaign.draft.js";
+import { checkSender, findMine, forbidWrong, writeAll } from "./campaign.draft.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
 import { doubtsAbout } from "./campaign.rules.js";
 
@@ -45,6 +45,10 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
   // The list, the names or the price changed since the customer saw the cost
   if (total.greaterThan(maxCost)) throw new AppError("PRICE_CHANGED");
 
+  await forbidWrong(
+    messages.map(({ text }) => text),
+    me,
+  );
   const doubts = await doubtsAbout(businessId, messages);
   const now = new Date();
   const startAt = draft.startAt && draft.startAt > now ? draft.startAt : now;
