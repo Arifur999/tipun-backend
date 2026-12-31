@@ -6,6 +6,7 @@ import { type Browser, delivered, fillUp, lastSms, mailSent, newCustomer, PASSWO
 import type { KycStep } from "../../../generated/prisma/client.js";
 import { backgroundDone } from "../../lib/background.js";
 import { removeExpired } from "../../lib/cleanup.js";
+import { sendingDay } from "../../lib/daytime.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Me } from "../auth/auth.interface.js";
 import { DAILY_SMS } from "./kyc.level.js";
@@ -194,12 +195,12 @@ describe("before the NID is checked", () => {
 });
 
 describe("before the business papers are checked", () => {
-  /** A customer who has sent this many parts today */
-  async function sentToday(parts: number) {
+  /** A customer who has sent this many parts today, or on the day of `claimedAt` */
+  async function sentToday(parts: number, claimedAt = new Date()) {
     const customer = await newCustomer("SOFTWARE_COMPANY", "VERIFIED");
     await giveMoney(customer.businessId, "100");
     const row = { businessId: customer.businessId, phone: "+8801711000001", text: "Hello", price: "0.40" };
-    await prisma.sms.create({ data: { ...row, parts, status: "SENT" } });
+    await prisma.sms.create({ data: { ...row, parts, status: "SENT", claimedAt } });
     // None of these count
     await prisma.sms.createMany({
       data: [
@@ -225,7 +226,8 @@ describe("before the business papers are checked", () => {
   });
 
   it("a campaign counts too, and takes nothing when it does not fit", async () => {
-    const { browser } = await sentToday(DAILY_SMS - 1);
+    // After 9 PM a campaign belongs to the next day
+    const { browser } = await sentToday(DAILY_SMS - 1, sendingDay(new Date()));
     const people = [1, 2].map((n) => ({ phone: `0171100000${n}`, name: "" }));
     const listId = (await browser.write("/contacts/lists", { name: "Orders", people })).body.data.id;
     const { data } = (await browser.write("/campaigns", { name: "Orders", listId, text: "Hello", startAt: null })).body;
