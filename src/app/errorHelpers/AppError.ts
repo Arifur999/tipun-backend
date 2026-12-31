@@ -52,6 +52,8 @@ const REASONS = {
   ONCE_KEY_REUSED: [status.UNPROCESSABLE_ENTITY, "This Idempotency-Key was already used for a different request"],
   SMS_NOT_SENT: [status.BAD_GATEWAY, "The SMS could not be sent"],
   TEXT_NOT_ALLOWED: [status.UNPROCESSABLE_ENTITY, "This text looks like a scam. Shortened links, and prizes that ask for a link or a PIN, are not allowed"],
+  TEXT_HARMFUL: [status.UNPROCESSABLE_ENTITY, "This text threatens or abuses someone, so it does not go out. If it happens again, the account can be banned"],
+  SENDING_HELD: [status.FORBIDDEN, "Nothing can be sent from this account, because it tried several times to send texts that are not allowed"],
   ALREADY_DONE: [status.CONFLICT, "Someone has already taken care of this"],
   PAYMENT_USED: [status.CONFLICT, "This bank payment was already counted for another recharge"],
   PRICE_TOO_LOW: [status.BAD_REQUEST, "This price is lower than what the supplier takes"],
