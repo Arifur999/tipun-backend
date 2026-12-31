@@ -18,8 +18,14 @@ const LINK = "\\{(?:link|লিংক)\\}";
 
 export const hasLink = (text: string) => new RegExp(LINK).test(text);
 
+/** Takes the place of the name out, with the spaces in front of it. Not with one pattern, which gets slow on a text full of spaces. */
+function withoutName(text: string) {
+  const pieces = text.replace(new RegExp(`^\\s*${NAME}[\\s,!।:]*`), "").split(new RegExp(NAME));
+  const last = pieces.pop();
+  return [...pieces.map((piece) => piece.trimEnd()), last].join("");
+}
+
 /** Puts the person's name and link into the text. Someone without a name gets "Dear, your order" instead of "Dear , your order". */
 export function fillIn(text: string, { name, link }: { name: string | null; link: string }) {
-  const words = name ? text : text.replace(new RegExp(`^\\s*${NAME}[\\s,!।:]*`), "").replace(new RegExp(`\\s*${NAME}`, "g"), "");
-  return words.replace(new RegExp(`${NAME}|${LINK}`, "g"), (place) => (hasLink(place) ? link : (name ?? "")));
+  return (name ? text : withoutName(text)).replace(new RegExp(`${NAME}|${LINK}`, "g"), (place) => (hasLink(place) ? link : (name ?? "")));
 }
