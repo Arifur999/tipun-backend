@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { env } from "../../../config/env.js";
 import type { Campaign } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
+import { smsRate, type Rate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Customer } from "../auth/auth.interface.js";
@@ -15,11 +16,11 @@ import type { CampaignInput } from "./campaign.validation.js";
 const LINK_LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const makeLinkCode = () => Array.from({ length: 8 }, () => LINK_LETTERS[randomInt(LINK_LETTERS.length)]).join("");
 
-function writeFor(person: { name: string | null; phone: string }, text: string) {
+function writeFor(person: { name: string | null; phone: string }, text: string, rate: Rate) {
   const linkCode = hasLink(text) ? makeLinkCode() : null;
   const filled = fillIn(text, { name: person.name, link: `${env.WEB_URL}/r/${linkCode}` });
   const parts = countParts(filled);
-  return { phone: person.phone, name: person.name, text: filled, linkCode, parts, price: priceOf(parts) };
+  return { phone: person.phone, name: person.name, text: filled, linkCode, parts, ...priceOf(parts, rate) };
 }
 
 /** Every SMS a draft would send right now, without the people who asked to stop. */
@@ -30,7 +31,8 @@ export async function writeAll({ listId, text, businessId }: Pick<Campaign, "lis
     : [];
   const stopped = await prisma.stoppedNumber.findMany({ where: { businessId }, select: { phone: true } });
   const quiet = new Set(stopped.map(({ phone }) => phone));
-  const messages = people.filter(({ phone }) => !quiet.has(phone)).map((person) => writeFor(person, text));
+  const rate = await smsRate(businessId);
+  const messages = people.filter(({ phone }) => !quiet.has(phone)).map((person) => writeFor(person, text, rate));
   return { messages, stopped: people.length - messages.length, total: totalOf(messages.map(({ price }) => price)) };
 }
 
@@ -91,7 +93,7 @@ async function test(id: string, me: Customer) {
   if (draft.status !== "DRAFT") throw new AppError("NOT_FOUND");
   await countTry(CAMPAIGN_LIMITS.test, me.business.id);
   const first = await prisma.contact.findFirst({ where: { list: { id: draft.listId ?? undefined, businessId: me.business.id } }, orderBy: { id: "asc" } });
-  const { phone, name, text, linkCode } = writeFor({ phone: me.phone, name: first?.name ?? null }, draft.text);
+  const { phone, name, text, linkCode } = writeFor({ phone: me.phone, name: first?.name ?? null }, draft.text, await smsRate(me.business.id));
   await sendOne({ businessId: me.business.id, phone, name, text, linkCode });
 }
 
