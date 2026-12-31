@@ -3,6 +3,8 @@ import type { BusinessKind, Language, MemberRole, UserRole } from "../../../gene
 /** The person on the other side of the website */
 export interface Visitor {
   ip: string;
+  /** What the limits count: the address, or the /64 it belongs to */
+  network: string;
   userAgent: string;
   cookie: string;
 }
@@ -27,7 +29,9 @@ export interface LoginStep {
 export interface Me {
   id: string;
   name: string;
+  /** What they typed at sign up when it is not confirmed yet */
   email: string;
+  emailVerified: boolean;
   phone: string;
   role: UserRole;
   language: Language;

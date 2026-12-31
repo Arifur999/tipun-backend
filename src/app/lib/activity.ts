@@ -1,6 +1,6 @@
 import { prisma, type Tx } from "./prisma.js";
 
-export type Action = "account.created" | "login" | "logout" | "password.changed";
+export type Action = "account.created" | "login" | "logout" | "password.changed" | "email.confirmed";
 
 interface Entry {
   action: Action;
