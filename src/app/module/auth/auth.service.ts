@@ -142,7 +142,16 @@ async function whoIs(visitor: Visitor): Promise<Login | null> {
     role,
     language,
     appOn: twoFactor?.verified ?? false,
-    business: first ? { id: first.business.id, name: first.business.name, kind: first.business.kind, level: first.business.level, role: first.role } : null,
+    business: first
+      ? {
+          id: first.business.id,
+          name: first.business.name,
+          kind: first.business.kind,
+          level: first.business.level,
+          role: first.role,
+          senderName: first.business.senderName,
+        }
+      : null,
   };
   return { me, sessionId: session.session.id };
 }

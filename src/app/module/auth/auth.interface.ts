@@ -42,7 +42,15 @@ export interface Me {
   /** Login asks their authenticator app for a code, and never sends one by SMS */
   appOn: boolean;
   /** Empty for a Super Admin, who belongs to no customer */
-  business: { id: string; name: string; kind: BusinessKind; level: AccountLevel; role: MemberRole } | null;
+  business: {
+    id: string;
+    name: string;
+    kind: BusinessKind;
+    level: AccountLevel;
+    role: MemberRole;
+    /** The name their SMS may go out under, once we have turned it on */
+    senderName: string | null;
+  } | null;
 }
 
 /** A person and the login their browser holds */
