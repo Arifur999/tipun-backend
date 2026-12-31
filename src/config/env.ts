@@ -14,6 +14,10 @@ const envSchema = z
     WEB_URL: z.url().default("http://localhost:3000"),
     AUTH_SECRET: secret("AUTH_SECRET"),
     WEB_APP_KEY: secret("WEB_APP_KEY"),
+    // Encrypts what we have to read again later. Losing it means losing that data.
+    DATA_KEY: secret("DATA_KEY"),
+    // How many proxies stand in front of this server. API keys are tied to an IP address, and this says whose word on it counts.
+    PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     // A real supplier gets its own name here once one is chosen
     SMS_SUPPLIER: z.enum(["log"]).default("log"),
     MAIL_SUPPLIER: z.enum(["log"]).default("log"),
@@ -22,6 +26,7 @@ const envSchema = z
     BANK_ACCOUNT: z.string().trim().min(1).max(500).optional(),
   })
   .refine((e) => e.AUTH_SECRET !== e.WEB_APP_KEY, { path: ["WEB_APP_KEY"], message: "must not be the same as AUTH_SECRET" })
+  .refine((e) => ![e.AUTH_SECRET, e.WEB_APP_KEY].includes(e.DATA_KEY), { path: ["DATA_KEY"], message: "must not be the same as another secret" })
   .refine((e) => e.NODE_ENV !== "production" || e.WEB_URL.startsWith("https://"), { path: ["WEB_URL"], message: "must be https in production" })
   .refine((e) => e.NODE_ENV !== "production" || (e.SMS_SUPPLIER !== "log" && e.MAIL_SUPPLIER !== "log"), {
     path: ["SMS_SUPPLIER"],
