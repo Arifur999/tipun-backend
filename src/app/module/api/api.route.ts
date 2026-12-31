@@ -14,8 +14,10 @@ import { ApiValidation } from "./api.validation.js";
 
 const callerOf = (res: Response) => res.locals.caller as Caller;
 
-const limit = catchAsync(async (_req, res, next) => {
-  await countTry(API_LIMITS.requests, countedAs(callerOf(res)));
+const limit = catchAsync(async (req, res, next) => {
+  const caller = callerOf(res);
+  await countTry(API_LIMITS.requests, countedAs(caller));
+  if (caller.isTest && req.method === "POST") await countTry(API_LIMITS.testsPerDay, countedAs(caller));
   next();
 });
 

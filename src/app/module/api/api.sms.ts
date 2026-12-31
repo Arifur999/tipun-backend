@@ -2,11 +2,13 @@ import type { Sms } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { toAppError } from "../../errorHelpers/toAppError.js";
 import { prisma } from "../../lib/prisma.js";
+import { countTry, uncountTry } from "../../lib/throttle.js";
 import type { Caller } from "../../middleware/checkKey.js";
 import { readRef, refOf } from "../sms/sms.ref.js";
 import { isScam } from "../sms/sms.rules.js";
 import { queueOne } from "../sms/sms.send.js";
 import { forbidHarm, forbidScam } from "../watch/watch.flag.js";
+import { API_LIMITS, phoneOf } from "./api.limits.js";
 import type { SmsInput } from "./api.validation.js";
 
 /** What a developer sees of an SMS. Names are written the way most APIs do it. */
@@ -36,16 +38,19 @@ async function findSame({ to, text, sender }: SmsInput, apiKeyId: string, onceKe
   return sms;
 }
 
-async function send(input: SmsInput, onceKey: string | null, { keyId, isTest, business }: Caller): Promise<SmsAnswer> {
+async function send(input: SmsInput, onceKey: string | null, caller: Caller): Promise<SmsAnswer> {
+  const { keyId, isTest, business } = caller;
   const earlier = onceKey ? await findSame(input, keyId, onceKey) : null;
   if (earlier) return view(earlier);
   if (input.sender && input.sender !== business.senderName) throw new AppError("SENDER_NOT_ON");
   const who = { businessId: business.id, kind: "API" as const, apiKeyId: keyId, isTest };
   await forbidHarm([input.text], who);
   await forbidScam([input.text], who, isScam);
+  if (!isTest) await countTry(API_LIMITS.smsPerDay, phoneOf(caller, input.to));
   try {
     return view(await queueOne({ businessId: business.id, phone: input.to, text: input.text, sender: input.sender, apiKeyId: keyId, onceKey, isTest }));
   } catch (error) {
+    if (!isTest) await uncountTry(API_LIMITS.smsPerDay, phoneOf(caller, input.to));
     // Two of the same requests at the same moment: the database let only one through
     const winner = onceKey && toAppError(error).code === "ALREADY_EXISTS" ? await findSame(input, keyId, onceKey) : null;
     if (winner) return view(winner);

@@ -23,7 +23,12 @@ const sms = z.strictObject(
     to,
     text: smsText,
     /** The name phones show in place of a number */
-    sender: z.string(SENDER).max(11, SENDER).nullable().default(null),
+    sender: z
+      .string(SENDER)
+      .max(11, SENDER)
+      .transform((name) => name || null)
+      .nullable()
+      .default(null),
   },
   needsJson,
 );

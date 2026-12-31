@@ -6,7 +6,7 @@ import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
 import { readRef } from "../sms/sms.ref.js";
 import { giveUpOnStuck, sendWaiting } from "../sms/sms.send.js";
-import { API_LIMITS, countedAs } from "./api.limits.js";
+import { API_LIMITS, countedAs, phoneOf } from "./api.limits.js";
 
 const parcel = { to: "01712345678", text: "Your order is on its way." };
 const send = (software: Software, form: object = {}, once?: string) => software.send("/sms", { ...parcel, ...form }, once ? { "Idempotency-Key": once } : {});
@@ -67,6 +67,17 @@ describe("sending an SMS", () => {
     expect(new Set(ids).size).toBe(2);
     expect((await one.software.read(`/sms/${ids[1]}`)).status).toBe(404);
     await backgroundDone();
+  });
+
+  it("does not let software send to one phone all day long, and counts only what went in line", async () => {
+    const { software, businessId } = await newSoftware("LIVE", { money: "0.40" });
+    const caller = { keyId: "", isTest: false, business: { id: businessId, name: "", senderName: null } };
+    await fillUp({ ...API_LIMITS.smsPerDay, max: 49 }, phoneOf(caller, "+8801712345678"));
+    const answers = await Promise.all(Array.from({ length: 3 }, () => send(software, {}, "order-9")));
+    expect(answers.map(({ status }) => status)).toEqual(expect.arrayContaining([201]));
+    expect((await send(software, {}, "order-9")).status).toBe(201);
+    expect((await send(software)).status).toBe(429);
+    expect((await send(software, { to: "01712345679" })).body.error).toBe("not_enough_balance");
   });
 
   it("refuses when the balance is too low", async () => {
@@ -191,6 +202,15 @@ describe("a test key", () => {
     expect((await software.read(`/sms/${body.id}`)).body.status).toBe("sent");
     expect(delivered).not.toHaveBeenCalled();
     expect(await balance(browser)).toBe("0.00");
+  });
+
+  it("comes to an end for today, while a live key goes on", async () => {
+    const { software, browser, businessId } = await newSoftware();
+    const { key } = (await browser.write("/api-keys", { kind: "TEST", name: "Tests" })).body.data as { key: string };
+    await fillUp(API_LIMITS.testsPerDay, `test:${businessId}`);
+    expect((await send(new Software(key))).status).toBe(429);
+    expect((await new Software(key).read("/balance")).status).toBe(200);
+    expect((await send(software)).status).toBe(201);
   });
 
   it("fails for a number that ends in 0000, to try that too", async () => {
