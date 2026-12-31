@@ -38,3 +38,6 @@ export interface Me {
   /** Empty for a Super Admin, who belongs to no customer */
   business: { id: string; name: string; kind: BusinessKind; role: MemberRole } | null;
 }
+
+/** Someone who belongs to a customer, so there is a balance, a number list and so on to work with */
+export type Customer = Me & { business: NonNullable<Me["business"]> };
