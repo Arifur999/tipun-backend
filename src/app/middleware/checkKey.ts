@@ -46,6 +46,8 @@ export const checkKey = catchAsync(async (req, res, next) => {
   }
   if (!key.business.members.some(({ user }) => user.status === "ACTIVE")) throw new AppError("ACCOUNT_SUSPENDED");
   if (key.kind === "LIVE") requireVerified(key.business);
+  // Someone may have stolen the key, so it does not read anything either
+  if (key.kind === "LIVE" && key.business.stoppedAt) throw new AppError("SENDING_STOPPED");
   if (key.kind === "LIVE" && !isAllowed(ip, key.allowedIps))
     throw new AppError("IP_NOT_ALLOWED", undefined, `This key does not work from ${ip}. Add it to the key on the API keys page`);
 

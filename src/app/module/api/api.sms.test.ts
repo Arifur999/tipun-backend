@@ -143,6 +143,19 @@ describe("an SMS that does not go out", () => {
     expect(await balance(browser)).toBe("100.00");
   });
 
+  it("does not go out any more when the customer stopped all sending while it waited", async () => {
+    const { software, browser } = await newSoftware();
+    delivered.mockResolvedValue({ state: "BUSY" });
+    const { body } = await send(software, { text: "Stopped in time" });
+    await backgroundDone();
+    delivered.mockReset().mockResolvedValue({ state: "SENT", supplierRef: "test" });
+    await browser.write("/safety/stop");
+    await age(body.id, 1);
+    await sendWaiting();
+    expect(delivered.mock.calls.filter(([, text]) => text === "Stopped in time")).toHaveLength(0);
+    expect(await balance(browser)).toBe("100.00");
+  });
+
   it("is sent by the next round when our server stopped before handing it over", async () => {
     const { software } = await newSoftware();
     const { body } = await send(software);
