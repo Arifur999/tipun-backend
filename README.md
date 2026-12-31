@@ -20,6 +20,15 @@ pnpm dev
 
 Login codes show up in the terminal.
 
+A Super Admin is made on the server and nowhere else:
+
+```bash
+pnpm make-admin                      # asks for a name, a number, an email and a password
+node dist/scripts/makeAdmin.js       # the same on a server that only has the build
+```
+
+They log in like everyone else, and the panel first makes them set up an authenticator app.
+
 On Windows, Node 24.15.0 sometimes stops all by itself in the middle of `pnpm test`, without a failed test. Run it again, or use another version. On Linux it does not happen.
 
 ## Addresses for the software of customers
@@ -111,6 +120,31 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 | `GET /replies/:code`                          | The page behind the link in an SMS                                    |
 | `POST /replies/:code`                         | Takes the answer of the person who got the SMS                        |
 
+### For a Super Admin
+
+These need the role and an authenticator app. What moves money or opens something again also needs the password.
+
+| Address                             | What it does                                                        |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `GET /admin/today`                  | Sales, cost and profit of seven days, and what waits for a look     |
+| `POST /admin/stop`                  | Stops the sending of every customer at once. `/allow` lets it go on |
+| `GET /admin/kyc`                    | Papers to check, the oldest first. `/:id` shows one step            |
+| `POST /admin/kyc/:id/nid`           | The whole NID number                                                |
+| `GET /admin/kyc/:id/files/:kind`    | One photo or PDF                                                    |
+| `POST /admin/kyc/:id/decide`        | Approves, or sends back with a reason                               |
+| `GET /admin/recharges`              | Bank transfers, and payments of another amount                      |
+| `POST /admin/recharges/:id/accept`  | Adds what really arrived. `/close` when nothing did                 |
+| `GET /admin/campaigns`              | Campaigns that look like spam                                       |
+| `POST /admin/campaigns/:id/release` | Lets one go out. `/refuse` gives the money back                     |
+| `PUT /admin/rules`                  | Switches off what holds a campaign back                             |
+| `GET /admin/customers`              | Everyone, by name or number. `/:id` shows one                       |
+| `POST /admin/customers/:id/suspend` | Shuts a customer out at once. `/allow` lets them in again           |
+| `POST /admin/customers/:id/balance` | Adds or takes up to 10,000 taka by hand                             |
+| `PUT /admin/customers/:id/price`    | A price of their own for one SMS                                    |
+| `POST /admin/customers/:id/app-off` | For someone who lost their authenticator app                        |
+| `PUT /admin/prices`                 | New prices for everyone, from the next midnight in Bangladesh       |
+| `GET /admin/log`                    | Who did what, when and from where                                   |
+
 An answer looks like `{ "success": true, "message": "...", "data": { } }`, an error like `{ "success": false, "code": "WRONG_CODE", "message": "...", "errorSource": [], "requestId": "..." }`.
 
 ## How login is guarded
@@ -121,6 +155,7 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - An email works for login and password links only after the link in the mail was opened.
 - All strangers together can make us send at most 200 sign up SMS an hour, so nobody can run up the bill.
 - Sign up and "forgot password" answer the same for people who have an account and people who do not.
+- A Super Admin always needs an authenticator app, and their browser is never remembered.
 - Sessions live in the database. Logging out, a new password or a suspension ends them at once.
 
 ## How API keys are guarded
@@ -139,7 +174,8 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - NID numbers and files are encrypted with AES-256-GCM before they reach the database, with a key that is not in it.
 - Nobody can download a file again through the website, not even its owner. A stolen login does not give away an NID.
 - The API looks at the file itself. Only real JPG, PNG and PDF files are kept.
-- A Super Admin who opens a paper is written down first, with the time.
+- A Super Admin sees the last four digits of an NID. Whoever opens a paper or the whole number is written down first, and can do so 200 times an hour.
+- The admin sees which other customers gave the same NID.
 - Papers nobody handed in are deleted after 90 days.
 - Before the NID is approved there are no recharges, live keys or campaigns. Before the business papers are approved a day has 1,000 SMS.
 
@@ -149,6 +185,15 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - The database refuses a balance below zero, and refuses to change or delete such a line.
 - Money is added only when the payment company itself says so, for the exact amount, and only once per payment.
 - Payments nobody came back from are checked every five minutes, for a day.
+- A bank transfer is added by a Super Admin with the bank's own number, which works once. A payment of another amount counts with the amount the payment company says.
+- By hand a Super Admin can add or take at most 10,000 taka at a time, with a reason and the password.
+- The database refuses to change or delete a line of the activity log.
+
+## How spam is held back
+
+- A campaign that mentions a prize, a PIN or password, or a website we have not seen from this customer waits until a Super Admin has read it. So does one to far more people than the customer usually writes to.
+- SMS through the API are not read by anyone first, so texts that only a scam would have are refused: shortened links, or a prize together with a link or a PIN.
+- One button stops the sending of every customer. Login codes of our own still go out.
 
 ## Licence
 
