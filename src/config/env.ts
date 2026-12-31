@@ -7,7 +7,8 @@ const secret = (name: string) => z.string({ error: `${name} is required` }).min(
 
 const envSchema = z
   .object({
-    NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    // A server that forgets to say what it is gets the strict rules
+    NODE_ENV: z.enum(["development", "production", "test"]).default("production"),
     PORT: z.coerce.number().int().positive().default(5000),
     DATABASE_URL: z.string({ error: "DATABASE_URL is required" }).min(1, "DATABASE_URL is required"),
     WEB_URL: z.url().default("http://localhost:3000"),

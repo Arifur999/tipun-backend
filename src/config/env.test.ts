@@ -5,7 +5,7 @@ const good = { DATABASE_URL: "postgresql://x", AUTH_SECRET: "a".repeat(32), WEB_
 
 describe("parseEnv", () => {
   it("fills in what is safe to leave out", () => {
-    expect(parseEnv(good)).toMatchObject({ NODE_ENV: "development", PORT: 5000, SMS_SUPPLIER: "log" });
+    expect(parseEnv({ ...good, NODE_ENV: "development" })).toMatchObject({ PORT: 5000, SMS_SUPPLIER: "log" });
   });
 
   it("refuses short or shared secrets", () => {
@@ -19,5 +19,9 @@ describe("parseEnv", () => {
 
   it("refuses a production website without https", () => {
     expect(() => parseEnv({ ...good, NODE_ENV: "production", WEB_URL: "http://tipun.test" })).toThrow("WEB_URL");
+  });
+
+  it("treats a server that does not say what it is as production", () => {
+    expect(() => parseEnv(good)).toThrow("production needs a real SMS and mail supplier");
   });
 });
