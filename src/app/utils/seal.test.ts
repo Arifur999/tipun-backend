@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seal, unseal } from "./seal.js";
+import { seal, sealBytes, unseal, unsealBytes } from "./seal.js";
 
 describe("seal", () => {
   it("opens again to the same text, and never looks the same twice", () => {
@@ -15,5 +15,16 @@ describe("seal", () => {
     const [version, iv, tag, data = ""] = sealed.split(".");
     expect(() => unseal([version, iv, tag, `${data.startsWith("A") ? "B" : "A"}${data.slice(1)}`].join("."), "webhook:1")).toThrow();
     expect(() => unseal("secret", "webhook:1")).toThrow();
+  });
+
+  it("does the same for a file", () => {
+    const file = Buffer.from([0xff, 0xd8, 0, 1, 2, 3]);
+    const sealed = sealBytes(file, "kyc-file:1:SELFIE");
+    expect(sealed.includes(file)).toBe(false);
+    expect(unsealBytes(sealed, "kyc-file:1:SELFIE")).toEqual(file);
+    expect(() => unsealBytes(sealed, "kyc-file:2:SELFIE")).toThrow();
+    sealed[sealed.length - 1] = (sealed.at(-1) ?? 0) ^ 1;
+    expect(() => unsealBytes(sealed, "kyc-file:1:SELFIE")).toThrow();
+    expect(() => unsealBytes(file, "kyc-file:1:SELFIE")).toThrow();
   });
 });
