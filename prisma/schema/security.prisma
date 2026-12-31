@@ -28,18 +28,20 @@ model Throttle {
   @@map("throttles")
 }
 
-/// Who did what and when. Rows are only ever added.
+/// Who did what and when. The database refuses to change or delete a line.
 model ActivityLog {
   id         String   @id @default(uuid(7)) @db.Uuid
   businessId String?  @db.Uuid
   userId     String?  @db.Uuid
   action     String
+  /// What exactly, for our own list: an amount, a price or a reason. Never an NID, a password or a code.
+  note       String?
   ipAddress  String?
   userAgent  String?
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
-  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([businessId, createdAt])
   @@index([userId, createdAt])
