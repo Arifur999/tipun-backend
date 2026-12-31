@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { newSoftware, Software } from "../../../test/software.js";
+import { wav } from "../../../test/sound.js";
+import { newVoice } from "../../../test/voice.js";
+import { balance } from "../../../test/wallet.js";
+import { called } from "../../../test/website.js";
+import { backgroundDone } from "../../lib/background.js";
+import type { CallResult } from "../../lib/call.js";
+import { startOfDhakaDay } from "../../lib/daytime.js";
+import { prisma } from "../../lib/prisma.js";
+import { callWaiting } from "../call/call.send.js";
+import { readRef } from "../sms/sms.ref.js";
+
+const order = { to: "01712345678", voice: "Order confirm", keys: { "1": "confirm", "2": "cancel" } };
+const ring = (software: Software, form: object = {}, once?: string) => software.send("/calls", { ...order, ...form }, once ? { "Idempotency-Key": once } : {});
+const end = (pressed: string | null, answered = true): CallResult => ({
+  state: "TAKEN",
+  supplierRef: "test",
+  end: { answered, seconds: answered ? 21.4 : 0, pressed },
+});
+const atHour = (hour: number) => vi.setSystemTime(startOfDhakaDay().getTime() + hour * 3_600_000);
+
+/** A customer with money, a live key and an approved recording */
+async function shop(form: Parameters<typeof newSoftware>[1] = {}) {
+  const customer = await newSoftware("LIVE", form);
+  await newVoice(customer.businessId);
+  return customer;
+}
+
+beforeEach(() => {
+  // These calls depend on the time of the day
+  vi.useFakeTimers({ toFake: ["Date"] });
+  atHour(11);
+  called.mockReset().mockResolvedValue(end("1"));
+});
+afterEach(() => void vi.useRealTimers());
+
+describe("calling someone", () => {
+  it("answers at once, calls once and says which key was pressed", async () => {
+    const { software, browser, keyId } = await shop();
+    const { status, body } = await ring(software);
+    expect(status).toBe(201);
+    expect(body).toEqual({
+      ...{ id: expect.stringMatching(/^call_[0-9a-f]{32}$/), status: "queued", to: "01712345678" },
+      ...{ key: null, action: null, seconds: null, cost: "0.60" },
+    });
+    await backgroundDone();
+    expect(called.mock.calls).toEqual([[{ id: readRef("call", body.id), to: "+8801712345678", sound: wav(), keys: ["1", "2"] }]]);
+    expect((await software.read(`/calls/${body.id}`)).body).toEqual({ ...body, status: "answered", key: "1", action: "confirm", seconds: 21 });
+    expect(await balance(browser)).toBe("99.40");
+    expect((await prisma.apiKey.findUniqueOrThrow({ where: { id: keyId } })).spentToday.toFixed(2)).toBe("0.60");
+  });
+
+  it("gives the money back when nobody picks up or the number cannot be called", async () => {
+    const { software, browser, keyId } = await shop();
+    called.mockResolvedValueOnce(end(null, false)).mockResolvedValueOnce({ state: "REFUSED", problem: "OFF" }).mockRejectedValueOnce(new Error("timeout"));
+    const states = [];
+    for (const to of ["01712345671", "01712345672", "01712345673"]) {
+      const { body } = await ring(software, { to });
+      await backgroundDone();
+      states.push((await software.read(`/calls/${body.id}`)).body);
+    }
+    expect(states).toMatchObject([
+      { status: "no_answer", cost: "0.00" },
+      { status: "failed", cost: "0.00" },
+      { status: "failed", cost: "0.00" },
+    ]);
+    expect(await balance(browser)).toBe("100.00");
+    expect((await prisma.apiKey.findUniqueOrThrow({ where: { id: keyId } })).spentToday.toFixed(2)).toBe("0.00");
+  });
+
+  it("takes the same Idempotency-Key only once, also at the same moment", async () => {
+    const { software, browser } = await shop();
+    const answers = await Promise.all(Array.from({ length: 5 }, () => ring(software, {}, "order-7")));
+    await backgroundDone();
+    const later = await ring(software, { keys: { "2": "cancel", "1": "confirm" } }, "order-7");
+    expect(new Set([...answers, later].map(({ body }) => body.id)).size).toBe(1);
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(await balance(browser)).toBe("99.40");
+    for (const other of [{ to: "01712345679" }, { keys: { "1": "yes" } }, { voice: "Another one" }])
+      expect((await ring(software, other, "order-7")).body.error).toBe("once_key_reused");
+  });
+
+  it("plays only a recording we have approved", async () => {
+    const { software, businessId } = await shop();
+    await newVoice(businessId, { name: "New one", status: "WAITING" });
+    const other = await newSoftware();
+    await newVoice(other.businessId, { name: "Of someone else" });
+    for (const voice of ["New one", "Of someone else", "Nothing"]) expect((await ring(software, { voice })).body.error).toBe("voice_not_ready");
+    expect((await ring(software, { voice: "New one" })).body.message).toContain("not approved yet");
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("wakes nobody up, and says when to try again", async () => {
+    const { software, browser } = await shop();
+    for (const [hour, wait] of [
+      [8, 1],
+      [21, 12],
+    ] as const) {
+      atHour(hour);
+      const { status, body, headers } = await ring(software);
+      expect([status, body.error]).toEqual([403, "night"]);
+      expect(Number(headers["retry-after"])).toBe(wait * 3600);
+    }
+    expect(await balance(browser)).toBe("100.00");
+  });
+
+  it("does not call someone who asked to stop, or the same phone all day long", async () => {
+    const { software, browser } = await shop();
+    await browser.write("/contacts/stopped", { phone: "01712345670" });
+    expect((await ring(software, { to: "01712345670" })).body.error).toBe("person_stopped");
+    for (let i = 0; i < 10; i++) expect((await ring(software)).status).toBe(201);
+    expect((await ring(software)).status).toBe(429);
+    expect((await ring(software, { to: "01712345679" })).status).toBe(201);
+    await backgroundDone();
+    expect(called).toHaveBeenCalledTimes(11);
+  });
+
+  it("stops at the balance and at the daily limit", async () => {
+    const { software } = await shop({ money: "1" });
+    expect((await ring(software)).status).toBe(201);
+    expect((await ring(software)).body.error).toBe("not_enough_balance");
+    const limited = await shop({ dailyLimit: 50 });
+    await prisma.apiKey.updateMany({ where: { id: limited.keyId }, data: { dailyLimit: 1 } });
+    expect((await ring(limited.software)).status).toBe(201);
+    expect((await ring(limited.software)).body.error).toBe("daily_limit");
+    await backgroundDone();
+  });
+
+  it("says in plain words what is wrong with a request", async () => {
+    const { software } = await shop();
+    const refusal = async (form: object) => {
+      const { status, body } = await ring(software, form);
+      expect(status).toBe(422);
+      return body.message as string;
+    };
+    expect(await refusal({ to: "12345" })).toContain("to must be a Bangladeshi mobile number");
+    expect(await refusal({ voice: 5 })).toBe("voice must be the name of a recording");
+    for (const keys of [["confirm"], { "10": "confirm" }, { a: "confirm" }, { "1": 5 }, { "1": "" }])
+      expect(await refusal({ keys })).toContain("must look like");
+    expect(await refusal({ keys: { "1": "x".repeat(31) } })).toContain("30");
+  });
+});
+
+describe("a call that has to wait", () => {
+  const age = (ref: string, minutes: number) =>
+    prisma.call.update({ where: { id: readRef("call", ref) }, data: { createdAt: new Date(Date.now() - minutes * 60_000) } });
+
+  it("is made when a line is free again, but not much later", async () => {
+    const { software, browser } = await shop();
+    called.mockResolvedValue({ state: "BUSY" });
+    const [soon, late] = [(await ring(software)).body, (await ring(software, { to: "01712345679" })).body];
+    await backgroundDone();
+    expect((await software.read(`/calls/${soon.id}`)).body.status).toBe("queued");
+    await Promise.all([age(soon.id, 1), age(late.id, 6)]);
+    called.mockReset().mockResolvedValue(end("2"));
+    await Promise.all([callWaiting(), callWaiting()]);
+    expect(called).toHaveBeenCalledTimes(1);
+    expect((await software.read(`/calls/${soon.id}`)).body).toMatchObject({ status: "answered", action: "cancel" });
+    expect((await software.read(`/calls/${late.id}`)).body.status).toBe("failed");
+    expect(await balance(browser)).toBe("99.40");
+  });
+
+  it("is not made any more when the customer stops all sending", async () => {
+    const { software, browser } = await shop();
+    called.mockResolvedValue({ state: "BUSY" });
+    const { body } = await ring(software);
+    await backgroundDone();
+    await browser.write("/safety/stop");
+    await age(body.id, 1);
+    called.mockClear();
+    await callWaiting();
+    expect(called).not.toHaveBeenCalled();
+    expect(await balance(browser)).toBe("100.00");
+  });
+});
+
+describe("a test key", () => {
+  it("calls nobody, at any time, and the end of the number says what happens", async () => {
+    atHour(2);
+    const { software, browser } = await newSoftware("TEST", { money: "0" });
+    const becomes = async (to: string) => {
+      const { body } = await ring(software, { to, voice: "Any name" });
+      expect(body).toMatchObject({ id: expect.stringMatching(/^call_test_/), status: "queued", cost: "0.00" });
+      await backgroundDone();
+      const { status, action } = (await software.read(`/calls/${body.id}`)).body;
+      return [status, action];
+    };
+    expect(await becomes("01712345671")).toEqual(["answered", "confirm"]);
+    expect(await becomes("01712345672")).toEqual(["answered", "cancel"]);
+    expect(await becomes("01712345675")).toEqual(["answered", null]);
+    expect(await becomes("01712345670")).toEqual(["no_answer", null]);
+    expect(await becomes("01712340000")).toEqual(["failed", null]);
+    expect(called).not.toHaveBeenCalled();
+    expect(await balance(browser)).toBe("0.00");
+  });
+
+  it("cannot see what a live key did", async () => {
+    const { software, browser } = await shop();
+    const { key } = (await browser.write("/api-keys", { kind: "TEST", name: "Tests" })).body.data as { key: string };
+    const { body } = await ring(software);
+    await backgroundDone();
+    expect((await new Software(key).read(`/calls/${body.id}`)).status).toBe(404);
+    expect((await (await newSoftware()).software.read(`/calls/${body.id}`)).status).toBe(404);
+  });
+});
