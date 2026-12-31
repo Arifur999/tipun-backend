@@ -29,5 +29,8 @@ export function secondsToMorning(now = new Date()) {
   return Math.ceil((next - now.getTime()) / 1000);
 }
 
+/** The first moment from then on when a phone may ring */
+export const nextDaytime = (time: Date) => (isDaytime(time) ? time : new Date(time.getTime() + secondsToMorning(time) * 1000));
+
 /** Some moment on the day a campaign really goes out: one that starts after 9 PM belongs to the next day. */
 export const sendingDay = (startAt: Date) => new Date(startAt.getTime() + NIGHT * HOUR);
