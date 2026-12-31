@@ -1,7 +1,8 @@
-import { createHmac, randomBytes, randomInt } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import request from "supertest";
 import { vi } from "vitest";
 import app from "../app.js";
+import { auth } from "../app/lib/auth.js";
 import { mail } from "../app/lib/mail.js";
 import { prisma } from "../app/lib/prisma.js";
 import type { AccountLevel } from "../generated/prisma/client.js";
@@ -89,6 +90,10 @@ export async function signUp(form = newForm()) {
   return { browser, form };
 }
 
+/** Hashing is slow on purpose, so all test customers share one hash of PASSWORD. */
+let hashed: Promise<string> | undefined;
+const passwordHash = () => (hashed ??= auth.$context.then(({ password }) => password.hash(PASSWORD)));
+
 /**
  * A logged-in customer put straight into the database. Tests that are not about signing up use this one:
  * hashing passwords is slow on purpose, and hundreds of them would make every test run slow too.
@@ -97,12 +102,16 @@ export async function signUp(form = newForm()) {
 export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "OWN_BUSINESS", level: AccountLevel = "FULL") {
   const { phone, email, businessName } = newForm();
   const token = randomBytes(24).toString("base64url");
+  const id = randomUUID();
   const user = await prisma.user.create({
     data: {
+      id,
       name: businessName,
       email,
       emailVerified: true,
       phone: saved(phone),
+      accounts: { create: { accountId: id, providerId: "credential", password: await passwordHash() } },
+      twoFactor: { create: { secret: "none", backupCodes: "" } },
       sessions: { create: { token, expiresAt: new Date(Date.now() + 86_400_000) } },
       memberships: { create: { role: "OWNER", business: { create: { name: businessName, kind, level } } } },
     },
@@ -111,7 +120,7 @@ export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "O
   const browser = new Browser();
   const signature = createHmac("sha256", env.AUTH_SECRET).update(token).digest("base64");
   browser.cookies.set("tipun.session_token", encodeURIComponent(`${token}.${signature}`));
-  return { browser, userId: user.id, businessId: user.memberships[0]?.businessId ?? "", phone: saved(phone) };
+  return { browser, userId: user.id, businessId: user.memberships[0]?.businessId ?? "", phone: saved(phone), email };
 }
 
 /** Signs up and opens the link in the mail, so the email works for login and password links too. */
