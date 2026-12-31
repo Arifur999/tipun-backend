@@ -41,6 +41,7 @@ model User {
   recharges   Recharge[]
   campaigns   Campaign[]
   apiKeys     ApiKey[]
+  kycDecided  KycCheck[]
 
   @@map("users")
 }

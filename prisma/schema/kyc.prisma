@@ -1,0 +1,80 @@
+/// How far a customer has shown who they are. Changed only by a decision of a Super Admin.
+enum AccountLevel {
+  /// Mobile number confirmed: can look around and use test keys
+  STARTER
+  /// NID checked: can recharge, send, and use live keys, up to a number of SMS a day
+  VERIFIED
+  /// Business papers checked too: no such limit
+  FULL
+}
+
+enum KycStep {
+  /// NID and a photo of the person
+  IDENTITY
+  /// Trade license and the other papers of a business
+  PAPERS
+}
+
+enum KycStatus {
+  /// The customer is still adding files
+  OPEN
+  WAITING
+  APPROVED
+  /// Something is not right. `reason` says what, and the customer can hand it in again.
+  SENT_BACK
+}
+
+enum KycFileKind {
+  NID_FRONT
+  NID_BACK
+  SELFIE
+  TRADE_LICENSE
+  TIN
+  LETTER
+  /// Only when the owner of the business is somebody else
+  OWNER_NID
+}
+
+/// One step a customer hands in to be checked
+model KycCheck {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  businessId  String    @db.Uuid
+  step        KycStep
+  status      KycStatus @default(OPEN)
+  /// What was typed in, such as the NID number. Encrypted.
+  details     String?
+  /// Tells that two customers gave the same NID number, without knowing the number
+  nidHash     String?
+  /// Why it was sent back, exactly as the customer reads it
+  reason      String?
+  submittedAt DateTime? @db.Timestamptz(3)
+  decidedAt   DateTime? @db.Timestamptz(3)
+  decidedById String?   @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  business  Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  decidedBy User?     @relation(fields: [decidedById], references: [id], onDelete: SetNull)
+  files     KycFile[]
+
+  @@unique([businessId, step])
+  @@index([status, submittedAt])
+  @@index([nidHash])
+  @@map("kyc_checks")
+}
+
+/// A photo or PDF of a paper. A newer one of the same kind takes its place.
+model KycFile {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  checkId   String      @db.Uuid
+  kind      KycFileKind
+  type      String
+  /// Encrypted
+  data      Bytes
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+
+  check KycCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+  @@unique([checkId, kind])
+  @@map("kyc_files")
+}
