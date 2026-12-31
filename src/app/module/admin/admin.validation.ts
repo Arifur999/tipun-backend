@@ -37,8 +37,8 @@ export const AdminValidation = {
   /** Harmful puts the customer in the list of accounts to watch, and the SMS about it is a warning */
   refuse: z.object({ reason, harmful: z.boolean().default(false) }),
   /** What was on the screen, so a try that came in meanwhile stays open */
-  fine: z.object({ seenAt }),
-  warn: z.object({ seenAt, reason }),
+  fine: z.object({ seenAt, password }),
+  warn: z.object({ seenAt, reason, password }),
   /** Null approves. The time says which papers the admin looked at. */
   decide: z.object({ submittedAt: seenAt, reason: reason.nullable() }),
   acceptRecharge: z.object({

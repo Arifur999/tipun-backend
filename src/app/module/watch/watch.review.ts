@@ -6,6 +6,7 @@ import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import type { Paging } from "../../shared/paging.js";
+import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { closeFlags } from "./watch.flag.js";
 import type { FlagView, SentTextView, WatchedView } from "./watch.interface.js";
@@ -69,13 +70,21 @@ async function list(tab: keyof typeof tabs, { take, skip }: Paging) {
   return { watched: await Promise.all(groups.map(({ businessId, _sum }) => watched(tab, businessId, _sum.times ?? 0))), total };
 }
 
+interface Decision {
+  seenAt: Date;
+  reason: string | null;
+  password: string;
+}
+
 /**
  * Nothing wrong after all, or a warning with a reason. Counts only for what was on the screen, so a new try stays in the list.
+ * Both can turn the sending of this customer on again, so they need the password.
  * Shutting the customer out is CustomerService.suspend(), which closes everything.
  */
-async function decide(businessId: string, { seenAt, reason }: { seenAt: Date; reason: string | null }, admin: Me, visitor: Visitor) {
+async function decide(businessId: string, { seenAt, reason, password }: Decision, admin: Me, visitor: Visitor) {
   const owner = await prisma.businessMember.findFirst({ where: { businessId, role: "OWNER" }, include: { user: true } });
   if (!owner) throw new AppError("NOT_FOUND");
+  await requirePassword(password, admin, visitor);
   await prisma.$transaction(async (tx) => {
     const count = await closeFlags(tx, businessId, { ending: reason === null ? "FINE" : "WARNED", reason, until: seenAt });
     if (count === 0) throw new AppError("ALREADY_DONE");

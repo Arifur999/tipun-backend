@@ -149,7 +149,7 @@ const watched = catchAsync(async (req, res) => {
 });
 
 const watchFine = catchAsync(async (req, res) => {
-  await WatchReview.decide(readId(req), { seenAt: req.body.seenAt, reason: null }, adminOf(res), visitorOf(res));
+  await WatchReview.decide(readId(req), { ...req.body, reason: null }, adminOf(res), visitorOf(res));
   answer(res, "Nothing wrong after all");
 });
 

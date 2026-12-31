@@ -3,7 +3,7 @@ import { everyPage } from "../../../test/admin.js";
 import { newSoftware } from "../../../test/software.js";
 import { newVoice } from "../../../test/voice.js";
 import { balance, giveMoney } from "../../../test/wallet.js";
-import { countSms, delivered, lastSms, newAdmin, newCustomer, type Browser } from "../../../test/website.js";
+import { countSms, delivered, lastSms, newAdmin, newCustomer, PASSWORD, type Browser } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
 import type { SentTextView, WarningView, WatchedView } from "./watch.interface.js";
@@ -34,7 +34,7 @@ async function shop() {
 }
 
 /** What the newest try looks like for the website of an admin */
-const seen = (watched: WatchedView | undefined) => ({ seenAt: watched?.flags[0]?.lastAt });
+const seen = (watched: WatchedView | undefined, password = PASSWORD) => ({ seenAt: watched?.flags[0]?.lastAt, password });
 
 describe("a text that threatens someone", () => {
   it("does not go out in a campaign, costs nothing, and the owner gets a warning that says nothing about us looking", async () => {
@@ -146,7 +146,9 @@ describe("what a Super Admin can do about it", () => {
     const [{ browser: admin }, mine] = [await newAdmin(), await shop()];
     await mine.start(THREAT);
     const url = `/admin/watch/${mine.businessId}/fine`;
-    const form = seen(await find(admin, mine.businessId));
+    const watched = await find(admin, mine.businessId);
+    expect((await admin.write(url, seen(watched, "not-the-password-9"))).body.code).toBe("WRONG_PASSWORD");
+    const form = seen(watched);
     expect((await admin.write(url, form)).status).toBe(200);
     expect((await admin.write(url, form)).body.code).toBe("ALREADY_DONE");
     expect(await warningOf(mine.browser)).toEqual({ held: false, warning: null });
