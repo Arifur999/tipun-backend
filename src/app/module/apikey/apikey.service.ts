@@ -6,6 +6,7 @@ import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import { plainHash, randomText } from "../../utils/secrets.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
+import { requireVerified } from "../kyc/kyc.level.js";
 import type { KeyView, NewKey } from "./apikey.interface.js";
 import { KEY_LIMITS, MAX_KEYS } from "./apikey.limits.js";
 import type { ChangeKeyInput, NewKeyInput } from "./apikey.validation.js";
@@ -39,6 +40,7 @@ const get = async (id: string, me: Customer) => view(await find(id, me));
 
 async function create(input: NewKeyInput, me: Customer, visitor: Visitor): Promise<NewKey> {
   const businessId = me.business.id;
+  if (input.kind === "LIVE") requireVerified(me.business);
   await countTry(KEY_LIMITS.create, businessId);
   if ((await prisma.apiKey.count({ where: { businessId } })) >= MAX_KEYS) throw new AppError("KEYS_FULL");
   const key = PREFIX[input.kind] + randomText(40);
