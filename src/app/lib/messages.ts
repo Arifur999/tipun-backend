@@ -36,6 +36,11 @@ export const smsText = {
   },
   campaignRefused: (language: Language, reason: string) =>
     language === "bn" ? `Tipun: আপনার ক্যাম্পেইন পাঠানো হয়নি, টাকা ফেরত গেছে। ${reason}` : `Tipun: your campaign was not sent and the money is back. ${reason}`,
+  /** With a reason we did not take the recording */
+  voice: (language: Language, reason: string | null) => {
+    if (language === "bn") return reason ? `Tipun: আপনার অডিওটা নেওয়া গেল না। ${reason}` : "Tipun: আপনার অডিও ঠিক আছে। এখন কলে ব্যবহার করতে পারবেন।";
+    return reason ? `Tipun: we could not take your recording. ${reason}` : "Tipun: your recording is approved. You can use it in calls now.";
+  },
   recharged: (language: Language, taka: string) =>
     language === "bn" ? `Tipun: আপনার ব্যালেন্সে ৳${taka} যোগ হয়েছে।` : `Tipun: BDT ${taka} was added to your balance.`,
   suspended: (language: Language, reason: string) =>
