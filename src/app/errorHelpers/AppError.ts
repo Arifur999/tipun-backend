@@ -41,6 +41,8 @@ const REASONS = {
   APP_ALREADY_ON: [status.CONFLICT, "An authenticator app is already set up"],
   NOT_ENOUGH_BALANCE: [status.PAYMENT_REQUIRED, "The balance is too low"],
   PRICE_CHANGED: [status.CONFLICT, "The campaign costs more now, look at the price again"],
+  OFFER_CHANGED: [status.CONFLICT, "This offer is over or has changed, look at the order again"],
+  TOO_MANY_REACHED: [status.BAD_REQUEST, "These are more people than the customer paid for"],
   NOBODY_LEFT: [status.CONFLICT, "Nobody in this list can get the SMS"],
   SENDER_NOT_ON: [status.FORBIDDEN, "This sender name is not turned on for your account"],
   LISTS_FULL: [status.CONFLICT, "There is no room for more people, delete an old list first"],
