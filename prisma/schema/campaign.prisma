@@ -59,11 +59,16 @@ model Campaign {
   @@map("campaigns")
 }
 
-/// One SMS to one person. It keeps its own text and price, so a later change of either changes nothing here.
+/// One SMS to one person, from a campaign or from a customer's own software. It keeps its own text and price, so a later change of either changes nothing here.
 model Sms {
   id          String    @id @default(uuid(7)) @db.Uuid
   businessId  String    @db.Uuid
   campaignId  String?   @db.Uuid
+  apiKeyId    String?   @db.Uuid
+  /// The Idempotency-Key of the request. A second request with the same one sends nothing.
+  onceKey     String?
+  /// Sent with a test key: it never leaves our server and costs nothing
+  isTest      Boolean   @default(false)
   phone       String
   name        String?
   text        String
@@ -84,7 +89,9 @@ model Sms {
 
   business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  apiKey   ApiKey?   @relation(fields: [apiKeyId], references: [id], onDelete: Restrict)
 
+  @@unique([apiKeyId, onceKey])
   @@index([campaignId, status])
   @@index([businessId, createdAt])
   @@index([status, claimedAt])

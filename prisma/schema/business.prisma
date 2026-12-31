@@ -26,6 +26,9 @@ model Business {
   stopped   StoppedNumber[]
   campaigns Campaign[]
   sms       Sms[]
+  apiKeys   ApiKey[]
+  otps      Otp[]
+  webhook   Webhook?
 
   @@map("businesses")
 }

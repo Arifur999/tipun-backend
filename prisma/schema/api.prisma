@@ -1,0 +1,102 @@
+enum ApiKeyKind {
+  LIVE
+  /// Nothing really goes out and nothing is charged
+  TEST
+}
+
+/// How a customer's own software proves who it is. We keep only a hash, so the full key can be seen once.
+model ApiKey {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  businessId String     @db.Uuid
+  userId     String?    @db.Uuid
+  name       String
+  kind       ApiKeyKind
+  hash       String     @unique
+  /// The last four letters, to tell keys apart
+  ending     String
+  /// A live key works only from these servers. Empty for a test key, which works from anywhere.
+  allowedIps String[]
+  /// The most it may spend on one day in Bangladesh. Empty for a test key, which spends nothing.
+  dailyLimit Decimal?   @db.Decimal(12, 2)
+  /// Changed only by spend() and giveBack()
+  spentToday Decimal    @default(0) @db.Decimal(12, 2)
+  /// The day `spentToday` is about
+  spentOn    DateTime?  @db.Date
+  enabled    Boolean    @default(true)
+  lastUsedAt DateTime?  @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sms      Sms[]
+
+  @@index([businessId, createdAt])
+  @@map("api_keys")
+}
+
+/// A code we made, sent and check for a customer. The code itself is never stored.
+model Otp {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  businessId String    @db.Uuid
+  phone      String
+  codeHash   String
+  attempts   Int       @default(0)
+  isTest     Boolean
+  expiresAt  DateTime  @db.Timestamptz(3)
+  /// A code works once
+  usedAt     DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([expiresAt])
+  @@map("otps")
+}
+
+/// Where a customer wants to hear about their SMS
+model Webhook {
+  businessId     String    @id @db.Uuid
+  url            String
+  /// Encrypted, because we need it again to sign every message
+  secret         String
+  /// Still signs along for a day after a change, so nothing is missed while the customer's software gets the new one
+  oldSecret      String?
+  oldSecretUntil DateTime? @db.Timestamptz(3)
+  /// What the customer's server answered last. Empty with a `lastAt` means it did not answer.
+  lastStatus     Int?
+  lastAt         DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  events   WebhookEvent[]
+
+  @@map("webhooks")
+}
+
+enum WebhookEventStatus {
+  WAITING
+  DELIVERED
+  /// The customer's server did not take it for a whole day
+  FAILED
+}
+
+model WebhookEvent {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  businessId String             @db.Uuid
+  /// Exactly the text that is sent and signed
+  body       String
+  status     WebhookEventStatus @default(WAITING)
+  attempts   Int                @default(0)
+  nextAt     DateTime           @default(now()) @db.Timestamptz(3)
+  createdAt  DateTime           @default(now()) @db.Timestamptz(3)
+
+  webhook Webhook @relation(fields: [businessId], references: [businessId], onDelete: Cascade)
+
+  @@index([status, nextAt])
+  @@index([businessId, status, nextAt])
+  @@index([createdAt])
+  @@map("webhook_events")
+}
