@@ -23,6 +23,8 @@ pnpm test         # uses the database tipun_test, which it makes itself
 - Anything a stranger can repeat needs `countTry` with a limit in the module's `*.limits.ts`. Count `visitor.network`, not `visitor.ip`: one IPv6 visitor has billions of addresses.
 - Codes, tokens and keys are stored as a keyed hash (`keyedHash`) and compared with `sameText`.
 - Everything a customer owns has a `businessId`, and every query filters on it. Another customer's record is `NOT_FOUND`, never `NOT_ALLOWED`.
+- **Money moves only through `moveMoney()`**, inside the transaction it belongs to and with a `reference` that can exist once. Never write `Business.balance` yourself. Amounts travel as text (`toFixed(2)`).
+- Only `payment.check` decides whether something was paid, never what comes back through a browser.
 - Ids are `uuid(7)`, times are `Timestamptz(3)`, money is `Decimal`, tables are snake_case and plural.
 - Migrations only add. Never edit one that is on `main`, never `db push` or reset a shared database.
 - This repo is public. No password, API key, `.env` file or customer data in a commit.

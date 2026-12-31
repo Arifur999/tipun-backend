@@ -4,7 +4,7 @@ The API behind [Tipun](https://github.com/Arifur999/tipun): accounts, login and,
 
 Express 5, TypeScript, Prisma 7, PostgreSQL 18 and Better Auth.
 
-> Work in progress. No SMS or mail supplier is connected yet: messages are written to the terminal, and production refuses to start that way.
+> Work in progress. No SMS, mail or payment company is connected yet: messages are written to the terminal, payments are a test page, and production refuses to start that way.
 
 ## Run it locally
 
@@ -22,7 +22,7 @@ Login codes show up in the terminal.
 
 ## Addresses
 
-All under `/api/v1`. Everything in `/auth` needs the header `x-web-key`, which only the website knows.
+All under `/api/v1`. Everything in `/auth` and `/wallet` needs the header `x-web-key`, which only the website knows.
 
 | Address                      | What it does                                         |
 | ---------------------------- | ---------------------------------------------------- |
@@ -39,6 +39,11 @@ All under `/api/v1`. Everything in `/auth` needs the header `x-web-key`, which o
 | `POST /auth/email/resend`    | Sends that mail again                                |
 | `POST /auth/password/forgot` | Mails a link that works for 15 minutes               |
 | `POST /auth/password/reset`  | Sets a new password and logs every device out        |
+| `GET /wallet`                | The balance and the ways to pay                      |
+| `GET /wallet/entries`        | Every change of the balance, in pages                |
+| `GET /wallet/recharges`      | Past recharges, in pages                             |
+| `POST /wallet/recharges`     | Starts a recharge and says where to pay              |
+| `GET /wallet/recharges/:id`  | One recharge, checked with the payment company       |
 
 An answer looks like `{ "success": true, "message": "...", "data": { } }`, an error like `{ "success": false, "code": "WRONG_CODE", "message": "...", "errorSource": [], "requestId": "..." }`.
 
@@ -51,6 +56,13 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - All strangers together can make us send at most 200 sign up SMS an hour, so nobody can run up the bill.
 - Sign up and "forgot password" answer the same for people who have an account and people who do not.
 - Sessions live in the database. Logging out, a new password or a suspension ends them at once.
+
+## How money is guarded
+
+- A balance changes in one place, `moveMoney()`, in one database statement, together with a line that says why.
+- The database refuses a balance below zero, and refuses to change or delete such a line.
+- Money is added only when the payment company itself says so, for the exact amount, and only once per payment.
+- Payments nobody came back from are checked every five minutes, for a day.
 
 ## Licence
 
