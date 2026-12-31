@@ -1,0 +1,70 @@
+import { randomInt } from "node:crypto";
+import request from "supertest";
+import { vi } from "vitest";
+import app from "../app.js";
+import { mail } from "../app/lib/mail.js";
+import { sms } from "../app/lib/sms.js";
+import { env } from "../config/env.js";
+
+export const PASSWORD = "rickshaw-mango-7-river";
+
+/** Catches every message instead of sending it. */
+export const smsSent = vi.spyOn(sms, "send").mockResolvedValue();
+export const mailSent = vi.spyOn(mail, "send").mockResolvedValue();
+
+const smsTo = (phone: string) => smsSent.mock.calls.filter(([to]) => to === phone).map(([, text]) => text);
+
+export const lastSms = (phone: string) => smsTo(phone).at(-1) ?? "";
+export const countSms = (phone: string) => smsTo(phone).length;
+export const lastCode = (phone: string) => /\d{6}/.exec(lastSms(phone))?.[0] ?? "";
+export const wrongCode = (right: string) => (right === "000000" ? "000001" : "000000");
+
+const digits = (count: number) => Array.from({ length: count }, () => randomInt(10)).join("");
+
+/** A form with a number and email nobody used before. */
+export function newForm() {
+  const tail = digits(8);
+  return {
+    kind: "OWN_BUSINESS",
+    businessName: "Nusrat Fashion",
+    phone: `017${tail}`,
+    email: `shop${tail}@example.com`,
+    password: PASSWORD,
+    acceptedTerms: true,
+    language: "en",
+  };
+}
+
+export const saved = (phone: string) => `+88${phone}`;
+
+/** One browser behind our website: it has its own address and keeps the cookies it is given. */
+export class Browser {
+  readonly ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
+  readonly cookies = new Map<string, string>();
+
+  private async send(method: "get" | "post", path: string, body?: object) {
+    const call = request(app)[method](`/api/v1/auth${path}`).set("x-web-key", env.WEB_APP_KEY).set("x-client-ip", this.ip);
+    if (this.cookies.size > 0) call.set("Cookie", [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "));
+    const response = body ? await call.send(body) : await call;
+    for (const cookie of (response.headers["set-cookie"] as unknown as string[] | undefined) ?? []) {
+      const [pair = "", ...attributes] = cookie.split(";");
+      const [name = "", ...value] = pair.split("=");
+      if (attributes.some((attribute) => /max-age=0$/i.test(attribute.trim()))) this.cookies.delete(name);
+      else this.cookies.set(name, value.join("="));
+    }
+    return response;
+  }
+
+  get = (path: string) => this.send("get", path);
+  post = (path: string, body?: object) => this.send("post", path, body);
+}
+
+/** Signs up a new customer all the way and gives back the logged-in browser. */
+export async function signUp(form = newForm()) {
+  const browser = new Browser();
+  const started = await browser.post("/signup", form);
+  const signupId: string = started.body.data.signupId;
+  const finished = await browser.post("/signup/verify", { signupId, code: lastCode(saved(form.phone)) });
+  if (finished.status !== 200) throw new Error(`Sign up failed: ${JSON.stringify(finished.body)}`);
+  return { browser, form };
+}
