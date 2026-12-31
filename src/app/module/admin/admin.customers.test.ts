@@ -64,6 +64,22 @@ describe("suspending a customer", () => {
     expect((await software.send("/sms", parcel)).status).toBe(201);
     expect((await new Browser().post("/login", { identifier: phone, password: PASSWORD })).body.data.step).toBe("code");
   });
+
+  it("pauses their campaigns, and those stay paused when they are let back in", async () => {
+    const [{ browser: admin }, { businessId }] = [await newAdmin(), await newCustomer()];
+    const form = { businessId, name: "Winter", text: "Hello", startAt: new Date() };
+    const [running, held] = await Promise.all([
+      prisma.campaign.create({ data: { ...form, status: "ACTIVE" } }),
+      prisma.campaign.create({ data: { ...form, status: "REVIEW" } }),
+    ]);
+    const stateOf = async ({ id }: { id: string }) => (await prisma.campaign.findUniqueOrThrow({ where: { id } })).status;
+    await admin.write(`/admin/customers/${businessId}/suspend`, { reason });
+    expect(await stateOf(running)).toBe("PAUSED");
+    expect((await admin.write(`/admin/campaigns/${held.id}/release`)).status).toBe(200);
+    expect(await stateOf(held)).toBe("PAUSED");
+    await admin.write(`/admin/customers/${businessId}/allow`, { password: PASSWORD });
+    expect(await stateOf(running)).toBe("PAUSED");
+  });
 });
 
 describe("a price of their own", () => {

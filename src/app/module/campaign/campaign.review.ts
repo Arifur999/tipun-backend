@@ -57,13 +57,14 @@ async function waiting({ take, skip }: Paging) {
 
 const decide = (id: string, data: Partial<Campaign>) => ({ where: { id, status: "REVIEW" as const }, data });
 
-/** Lets it go out. The websites in it are known for this customer from now on. */
+/** Lets it go out. The websites in it are known for this customer from now on. For someone who is suspended it stays paused. */
 async function release(id: string, admin: Me, visitor: Visitor) {
   await prisma.$transaction(async (tx) => {
     const [campaign] = await tx.campaign.updateManyAndReturn(decide(id, { status: "ACTIVE" }));
     if (!campaign) throw new AppError("ALREADY_DONE");
     const { businessId, name, text } = campaign;
-    const { knownLinks } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { knownLinks: true } });
+    const { knownLinks, suspendedAt } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { knownLinks: true, suspendedAt: true } });
+    if (suspendedAt) await tx.campaign.update({ where: { id }, data: { status: "PAUSED" } });
     await tx.business.update({ where: { id: businessId }, data: { knownLinks: [...new Set([...knownLinks, ...rememberable(text)])] } });
     await logActivity({ action: "campaign.released", userId: admin.id, businessId, note: name, visitor }, tx);
   });

@@ -107,7 +107,7 @@ async function get(id: string): Promise<CustomerDetail> {
   };
 }
 
-/** Shuts a customer out: their logins end, their keys and campaigns stop at once. No password, because this can be urgent. */
+/** Shuts a customer out: their logins end, their keys stop and their campaigns pause at once. They stay paused until the customer lets them go on. No password, because this can be urgent. */
 async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) {
   const { owner } = await find(id);
   await prisma.$transaction(async (tx) => {
@@ -118,6 +118,7 @@ async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) 
     await tx.user.updateMany({ where: { id: { in: userIds } }, data: { status: "SUSPENDED" } });
     await tx.session.deleteMany({ where: { userId: { in: userIds } } });
     // Remembered devices, half-finished logins and reset links
+    await tx.campaign.updateMany({ where: { businessId: id, status: "ACTIVE", settledAt: null }, data: { status: "PAUSED" } });
     await tx.verification.deleteMany({ where: { value: { in: userIds } } });
     await logActivity({ action: "customer.suspended", userId: admin.id, businessId: id, note: reason, visitor }, tx);
   });
