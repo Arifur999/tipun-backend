@@ -1,22 +1,12 @@
-import request from "supertest";
 import { describe, expect, it } from "vitest";
-import app from "../../../app.js";
-import { Browser, countSms, lastCode, mailSent, PASSWORD, saved, signUp, wrongCode } from "../../../test/website.js";
-import { prisma } from "../../lib/prisma.js";
+import { Browser, countSms, fillUp, idOf, lastCode, logIn, PASSWORD, saved, signUp, signUpConfirmed, smsSent, wrongCode } from "../../../test/website.js";
+import { LIMITS } from "./auth.limits.js";
 
 const login = (browser: Browser, identifier: string, password = PASSWORD) => browser.post("/login", { identifier, password });
 
-/** Password and code, on a browser that has never been here. */
-async function logIn(phone: string, rememberDevice = false) {
-  const browser = new Browser();
-  await login(browser, phone);
-  const response = await browser.post("/login/verify", { code: lastCode(saved(phone)), rememberDevice });
-  return { browser, response };
-}
-
 describe("login", () => {
   it.each(["phone", "email"] as const)("asks for a code after the right password, with the %s", async (field) => {
-    const { form } = await signUp();
+    const { form } = await signUpConfirmed();
     const browser = new Browser();
     const first = await login(browser, form[field]);
     expect(first.body.data).toEqual({ step: "code", phone: `017•••••${form.phone.slice(-3)}` });
@@ -43,16 +33,52 @@ describe("login", () => {
     expect((await login(new Browser(), form.phone)).body.data.step).toBe("code");
   });
 
-  it("locks the second step after five wrong codes, even with a new code", async () => {
+  it("counts the number and the email of one account together", async () => {
+    const { form } = await signUpConfirmed();
+    const attacker = new Browser();
+    for (const identifier of [form.phone, form.email, form.phone, form.email, form.phone]) await login(attacker, identifier, "wrong-password-1");
+    expect((await login(attacker, form.email)).body.code).toBe("TOO_MANY_TRIES");
+  });
+
+  it("lets a remembered device in while strangers guess from everywhere", async () => {
+    const { form } = await signUp();
+    const { browser } = await logIn(form.phone, true);
+    await browser.post("/logout");
+    await fillUp(LIMITS.loginAnywhere, await idOf(form.phone));
+
+    expect((await login(new Browser(), form.phone)).body.code).toBe("TOO_MANY_TRIES");
+    expect((await login(browser, form.phone)).body.data).toEqual({ step: "done" });
+  });
+
+  it("checks no more than five codes, also when many arrive at the same moment", async () => {
+    const { form } = await signUp();
+    const browser = new Browser();
+    await login(browser, form.phone);
+    const code = wrongCode(lastCode(saved(form.phone)));
+    const guesses = await Promise.all(Array.from({ length: 9 }, () => browser.post("/login/verify", { code, rememberDevice: false })));
+    expect(guesses.filter((guess) => guess.body.code === "WRONG_CODE").length).toBeLessThanOrEqual(5);
+    expect((await browser.post("/login/verify", { code: lastCode(saved(form.phone)), rememberDevice: false })).status).toBe(429);
+  });
+
+  it("says so when the SMS could not be sent", async () => {
+    const { form } = await signUp();
+    smsSent.mockRejectedValueOnce(new Error("supplier is down"));
+    expect((await login(new Browser(), form.phone)).body.code).toBe("SMS_NOT_SENT");
+  });
+
+  it("locks the second step after five wrong codes and sends no more of them", async () => {
     const { form } = await signUp();
     const browser = new Browser();
     await login(browser, form.phone);
     const wrong = wrongCode(lastCode(saved(form.phone)));
     for (let i = 0; i < 5; i++) expect((await browser.post("/login/verify", { code: wrong, rememberDevice: false })).body.code).toBe("WRONG_CODE");
 
-    expect((await browser.post("/login/resend")).status).toBe(200);
-    const right = { code: lastCode(saved(form.phone)), rememberDevice: false };
-    expect((await browser.post("/login/verify", right)).body.code).toBe("ACCOUNT_LOCKED");
+    // A code would be useless now, so none is sent
+    const sent = countSms(saved(form.phone));
+    expect((await browser.post("/login/resend")).body.code).toBe("ACCOUNT_LOCKED");
+    expect((await login(new Browser(), form.phone)).body.code).toBe("ACCOUNT_LOCKED");
+    expect(countSms(saved(form.phone))).toBe(sent);
+    expect((await browser.post("/login/verify", { code: lastCode(saved(form.phone)), rememberDevice: false })).body.code).toBe("ACCOUNT_LOCKED");
   });
 
   it("needs the password step first", async () => {
@@ -89,92 +115,5 @@ describe("login", () => {
     await login(browser, form.phone);
     expect((await browser.post("/login/verify", { code: lastCode(saved(form.phone)), rememberDevice: false })).status).toBe(200);
     expect((await browser.get("/me")).body.data.email).toBe(form.email);
-  });
-});
-
-describe("session", () => {
-  it("ends on the server at logout, so a copied cookie stops working too", async () => {
-    const { browser } = await signUp();
-    const copy = new Browser();
-    for (const [name, value] of browser.cookies) copy.cookies.set(name, value);
-    expect((await copy.get("/me")).status).toBe(200);
-    expect((await browser.post("/logout")).status).toBe(200);
-    expect((await copy.get("/me")).status).toBe(401);
-  });
-
-  it("shuts a suspended person out at once and keeps them out", async () => {
-    const { browser, form } = await signUp();
-    await prisma.user.update({ where: { email: form.email }, data: { status: "SUSPENDED" } });
-    expect((await browser.get("/me")).status).toBe(401);
-    expect((await login(new Browser(), form.phone)).body.code).toBe("ACCOUNT_SUSPENDED");
-    expect((await login(new Browser(), form.phone, "not-the-password-9")).body.code).toBe("WRONG_LOGIN");
-  });
-
-  it("hides the cookies from scripts on the page", async () => {
-    const { form } = await signUp();
-    const response = await login(new Browser(), form.phone);
-    const cookies = response.headers["set-cookie"] as unknown as string[];
-    expect(cookies.length).toBeGreaterThan(0);
-    for (const cookie of cookies) expect(cookie).toMatch(/HttpOnly/i);
-    for (const cookie of cookies) expect(cookie).toMatch(/SameSite=Lax/i);
-  });
-});
-
-describe("password reset", () => {
-  const linkFor = (email: string) =>
-    new URL(/http\S+/.exec(mailSent.mock.calls.filter(([message]) => message.to === email).at(-1)?.[0].text ?? "")?.[0] ?? "http://none");
-
-  it("changes the password, logs every device out and forgets remembered ones", async () => {
-    const { browser, form } = await signUp();
-    const { browser: remembered } = await logIn(form.phone, true);
-    const visitor = new Browser();
-    expect((await visitor.post("/password/forgot", { email: form.email })).status).toBe(200);
-
-    const link = linkFor(form.email);
-    expect(link.pathname).toBe("/en/reset-password");
-    const token = link.searchParams.get("token");
-    const password = "boat-lantern-42-tea";
-    expect((await visitor.post("/password/reset", { token, password })).status).toBe(200);
-
-    expect((await browser.get("/me")).status).toBe(401);
-    expect((await login(new Browser(), form.phone)).body.code).toBe("WRONG_LOGIN");
-    expect((await login(remembered, form.phone, password)).body.data.step).toBe("code");
-    expect((await visitor.post("/password/reset", { token, password })).body.code).toBe("LINK_EXPIRED");
-  });
-
-  it("says the same for an email without an account, and mails nothing", async () => {
-    const { form } = await signUp();
-    const known = await new Browser().post("/password/forgot", { email: form.email });
-    const unknown = await new Browser().post("/password/forgot", { email: "nobody-here@example.com" });
-    expect([unknown.status, unknown.body]).toEqual([known.status, known.body]);
-    expect(mailSent.mock.calls.some(([message]) => message.to === "nobody-here@example.com")).toBe(false);
-  });
-
-  it("keeps the link when the new password is too easy", async () => {
-    const { form } = await signUp();
-    const visitor = new Browser();
-    await visitor.post("/password/forgot", { email: form.email });
-    const token = linkFor(form.email).searchParams.get("token");
-    expect((await visitor.post("/password/reset", { token, password: "password1234" })).body.code).toBe("WEAK_PASSWORD");
-    expect((await visitor.post("/password/reset", { token, password: "boat-lantern-42-tea" })).status).toBe(200);
-  });
-});
-
-describe("who may call", () => {
-  it("answers only our website", async () => {
-    const body = { identifier: "01712345678", password: PASSWORD };
-    expect((await request(app).post("/api/v1/auth/login").send(body)).body.code).toBe("WEBSITE_ONLY");
-    expect((await request(app).post("/api/v1/auth/login").set("x-web-key", "wrong").send(body)).body.code).toBe("WEBSITE_ONLY");
-  });
-
-  it("does not open Better Auth's own addresses", async () => {
-    for (const path of ["/api/auth/sign-in/email", "/api/auth/sign-up/email", "/api/v1/auth/sign-up/email", "/api/auth/two-factor/disable"])
-      expect((await request(app).post(path).send({})).status).toBeGreaterThanOrEqual(401);
-  });
-
-  it("hides what went wrong inside", async () => {
-    const broken = await request(app).post("/api/v1/auth/login").set("Content-Type", "application/json").send("{ not json");
-    expect(broken.body).toMatchObject({ success: false, code: "BAD_REQUEST" });
-    expect(JSON.stringify(broken.body)).not.toContain("JSON at position");
   });
 });
