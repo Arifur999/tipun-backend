@@ -1,10 +1,10 @@
 # Tipun API
 
-The API behind [Tipun](https://github.com/Arifur999/tipun): accounts, login, SMS campaigns, an SMS and OTP API for the software of customers and, later, voice calls.
+The API behind [Tipun](https://github.com/Arifur999/tipun): accounts, login, SMS campaigns that call whoever does not answer, and an SMS, OTP and call API for the software of customers.
 
 Express 5, TypeScript, Prisma 7, PostgreSQL 18 and Better Auth.
 
-> Work in progress. No SMS, mail or payment company is connected yet: messages are written to the terminal, payments are a test page, and production refuses to start that way.
+> Work in progress. No SMS, call, mail or payment company is connected yet: messages and calls are written to the terminal, payments are a test page, and production refuses to start that way.
 
 ## Run it locally
 
@@ -40,17 +40,19 @@ On Windows, Node 24.15.0 sometimes stops all by itself in the middle of `pnpm te
 
 All under `/v1`, with the header `Authorization: Bearer sk_live_...` or `sk_test_...`. The website explains them at `/docs`.
 
-| Address               | What it does                                                                  |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `POST /v1/sms`        | Sends one SMS. The header `Idempotency-Key` keeps a repeat from sending twice |
-| `GET /v1/sms/:id`     | What became of it                                                             |
-| `POST /v1/otp`        | Makes a code and sends it                                                     |
-| `POST /v1/otp/verify` | Says whether a code is right                                                  |
-| `GET /v1/balance`     | The balance. With a test key always 100.00                                    |
+| Address               | What it does                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `POST /v1/sms`        | Sends one SMS. The header `Idempotency-Key` keeps a repeat from sending twice           |
+| `GET /v1/sms/:id`     | What became of it                                                                       |
+| `POST /v1/otp`        | Makes a code and sends it                                                               |
+| `POST /v1/otp/verify` | Says whether a code is right                                                            |
+| `POST /v1/calls`      | Plays an approved recording to one person and listens for a key. Only from 9 AM to 9 PM |
+| `GET /v1/calls/:id`   | Whether somebody picked up, and which key they pressed                                  |
+| `GET /v1/balance`     | The balance. With a test key always 100.00                                              |
 
 An error looks like `{ "error": "not_enough_balance", "message": "...", "request_id": "..." }`.
 
-We tell a customer's own server about `sms.sent`, `sms.failed` and `sms.reply`, signed with `X-Signature: t=<seconds>,v1=<HMAC SHA-256 of "<seconds>.<body>">`. Without a 2xx answer we try again after 1, 5, 30, 120, 360 and 720 minutes.
+We tell a customer's own server about `sms.sent`, `sms.failed`, `sms.reply` and `call.ended`, signed with `X-Signature: t=<seconds>,v1=<HMAC SHA-256 of "<seconds>.<body>">`. Without a 2xx answer we try again after 1, 5, 30, 120, 360 and 720 minutes.
 
 ## Addresses for the website
 
@@ -86,6 +88,10 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 | `GET /contacts/stopped`                       | Numbers that asked to stop                                            |
 | `POST /contacts/stopped`                      | Stops a number for every list                                         |
 | `DELETE /contacts/stopped/:id`                | Allows a number again                                                 |
+| `GET /voices`                                 | The recordings for calls                                              |
+| `POST /voices?name=`                          | Saves a recording: the body is a WAV file of phone quality            |
+| `GET /voices/:id/sound`                       | Plays one                                                             |
+| `DELETE /voices/:id`                          | Deletes one that nothing needs any more                               |
 | `GET /campaigns`                              | The campaigns, in pages. `?tab=` is `live`, `next`, `done` or `draft` |
 | `POST /campaigns`                             | Saves a draft and says exactly what it costs                          |
 | `PUT /campaigns/:id`                          | Changes a draft                                                       |
@@ -141,6 +147,8 @@ These need the role and an authenticator app. What moves money or opens somethin
 | `POST /admin/recharges/:id/accept`  | Adds what really arrived. `/close` when nothing did                 |
 | `GET /admin/campaigns`              | Campaigns that look like spam                                       |
 | `POST /admin/campaigns/:id/release` | Lets one go out. `/refuse` gives the money back                     |
+| `GET /admin/voices`                 | Recordings nobody has listened to yet. `/:id/sound` plays one       |
+| `POST /admin/voices/:id/approve`    | Lets it be used in calls. `/refuse` sends the reason                |
 | `PUT /admin/rules`                  | Switches off what holds a campaign back                             |
 | `GET /admin/customers`              | Everyone, by name or number. `/:id` shows one                       |
 | `POST /admin/customers/:id/suspend` | Shuts a customer out at once. `/allow` lets them in again           |
