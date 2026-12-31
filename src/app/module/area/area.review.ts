@@ -11,7 +11,7 @@ import { requirePassword } from "../account/account.password.js";
 import { ADMIN_LIMITS } from "../admin/admin.limits.js";
 import type { AreaFinishInput, AreaOfferInput } from "../admin/admin.validation.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
-import { requireRoom } from "../kyc/kyc.level.js";
+import { checkDailyArea } from "../kyc/kyc.level.js";
 import { unspendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { raiseFlag, type Refusal } from "../watch/watch.flag.js";
@@ -65,7 +65,7 @@ async function offer(id: string, { people, total, cost, note, password }: AreaOf
   const { businessId } = await prisma.$transaction(async (tx) => {
     const offerUntil = new Date(Date.now() + OFFER_DAYS * DAY);
     const order = await change(tx, id, ["ASKED", "PRICED"], { status: "PRICED", offerPeople: people, offerTotal: total, offerNote: note, offerUntil, cost });
-    requireRoom(people, await tx.business.findUniqueOrThrow({ where: { id: order.businessId }, select: { level: true } }));
+    await checkDailyArea(tx, order);
     await logActivity({ action: "area.priced", userId: admin.id, businessId: order.businessId, note: `৳${Number(total).toFixed(2)}`, visitor }, tx);
     return order;
   });

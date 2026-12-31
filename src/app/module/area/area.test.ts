@@ -129,10 +129,11 @@ describe("what someone asks for", () => {
     expect((await browser.write("/areas", SMS)).body.code).toBe("KYC_NEEDED");
   });
 
-  it("is for no more than 1,000 people until the business papers are checked", async () => {
+  it("is for no more than 1,000 people a day until the business papers are checked", async () => {
     const [{ browser: admin }, { browser }] = [await newAdmin(), await newCustomer("OWN_BUSINESS", "VERIFIED")];
     expect((await browser.write("/areas", { ...SMS, people: 1001 })).body.code).toBe("SMS_LIMIT");
-    const { id } = (await browser.write("/areas", { ...SMS, people: 1000 })).body.data as AreaView;
+    const { id } = (await browser.write("/areas", { ...SMS, people: 900 })).body.data as AreaView;
+    expect((await browser.write("/areas", { ...SMS, people: 200 })).body.code).toBe("SMS_LIMIT");
     expect((await admin.write(`/admin/areas/${id}/offer`, { ...OFFER, people: 1001 })).body.code).toBe("SMS_LIMIT");
     expect((await admin.write(`/admin/areas/${id}/offer`, { ...OFFER, people: 1000 })).status).toBe(200);
   });

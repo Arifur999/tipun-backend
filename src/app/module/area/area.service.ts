@@ -4,7 +4,7 @@ import { prisma, type Tx } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
-import { requireRoom, requireVerified } from "../kyc/kyc.level.js";
+import { checkDailyArea, requireVerified } from "../kyc/kyc.level.js";
 import { spendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { forbidHarm, forbidScam } from "../watch/watch.flag.js";
@@ -33,7 +33,6 @@ async function requireVoice(tx: Tx, voiceId: string | null, businessId: string) 
 async function ask(input: AskInput, me: Customer, visitor: Visitor): Promise<AreaView> {
   const businessId = me.business.id;
   requireVerified(me.business);
-  requireRoom(input.people, me.business);
   const written = [input.channel === "SMS" ? input.text : null, input.places, input.note].filter((text) => text !== null);
   const who = { businessId, kind: "AREA" as const, userId: me.id };
   await forbidHarm(written, who);
@@ -42,6 +41,7 @@ async function ask(input: AskInput, me: Customer, visitor: Visitor): Promise<Are
   return prisma.$transaction(async (tx) => {
     if (input.channel === "CALL") await requireVoice(tx, input.voiceId, businessId);
     const order = await tx.areaOrder.create({ data: { ...input, businessId, userId: me.id }, include: withVoice });
+    await checkDailyArea(tx, order);
     await logActivity({ action: "area.asked", userId: me.id, businessId, note: order.district, visitor }, tx);
     return viewOf(order);
   });
