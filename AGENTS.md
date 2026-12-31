@@ -8,7 +8,7 @@ pnpm migrate      # applies migrations and makes a new one when the schema chang
 pnpm dev          # http://localhost:5000
 pnpm lint
 pnpm typecheck
-pnpm test         # uses the database tipun_test, which it makes itself
+pnpm test         # uses the database tipun_test, which it makes itself and empties every time
 ```
 
 ## Rules
@@ -22,11 +22,16 @@ pnpm test         # uses the database tipun_test, which it makes itself
 - `User.email` holds only a confirmed address. A typed one waits in `pendingEmail`, and nothing may be sent to it except the confirm link. Super Admin included, every user needs a `TwoFactor` row, or the lock after five wrong codes does not work for them.
 - Suspending someone also deletes their sessions and `trust-device-` rows, or the old ones work again after the suspension.
 - Anything a stranger can repeat needs `countTry` with a limit in the module's `*.limits.ts`. Count `visitor.network`, not `visitor.ip`: one IPv6 visitor has billions of addresses.
-- Codes, tokens and keys are stored as a keyed hash (`keyedHash`) and compared with `sameText`.
+- Codes and tokens are stored as a keyed hash (`keyedHash`) and compared with `sameText`. API keys are long enough for `plainHash`. What we must read again later is encrypted with `seal`. No code, key or secret in a log, an SMS row or an error.
+- **`/v1` is a promise to customers.** Never rename or remove a field, an error word or an event there, only add. Their software reads it.
+- `req.ip` decides where an API key works, so `PROXY_HOPS` must be right on every server. Never read `X-Forwarded-For` yourself.
+- Every price a key pays goes through `spend` and `giveBack`, together with `moveMoney`.
+- Tell a customer's server something with `tell(tx, ...)`, in the transaction of the change itself. Requests to an address a customer typed go only through `bring`, which keeps us out of private networks.
+- Work that goes on after the answer runs in `inBackground`, so the server can finish it before it stops. It must also survive being cut off: leave a row that a round in `server.ts` picks up.
 - Everything a customer owns has a `businessId`, and every query filters on it. Another customer's record is `NOT_FOUND`, never `NOT_ALLOWED`.
 - **Money moves only through `moveMoney()`**, inside the transaction it belongs to and with a `reference` that can exist once. Never write `Business.balance` yourself. Amounts travel as text (`toFixed(2)`).
 - A `StoppedNumber` gets nothing from that customer's campaigns, whatever list it is in. Check it when sending, not when saving a list.
-- **An SMS goes out at most once.** It is claimed (`SENDING`) before the supplier gets it, and one without an answer is never sent again and never charged. Campaigns send only through `sendDue`, from 9 AM to 9 PM.
+- **An SMS goes out at most once.** It is claimed (`SENDING`) before the supplier gets it, and one without an answer is never sent again and never charged. Campaigns send only through `sendDue`, from 9 AM to 9 PM and one campaign per customer in a round. SMS and codes through `/v1` may go out at any hour and also to stopped numbers, because someone is waiting for them.
 - A campaign takes the most it can cost when it starts and gives back the rest in `settle`, once.
 - Bodies are at most 20 kB. A module that needs more reads its own body after the login check, like `module/contacts`.
 - Only `payment.check` decides whether something was paid, never what comes back through a browser.
