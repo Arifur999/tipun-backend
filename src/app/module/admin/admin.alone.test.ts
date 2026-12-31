@@ -133,10 +133,14 @@ describe("prices", () => {
 it("today counts what went out, what it cost us and what is left", async () => {
   const { browser: admin } = await newAdmin();
   await prisma.price.create({ data: { service: "SMS", sell: "0.40", buy: "0.25", startsAt: new Date(Date.now() - 1000) } });
-  // Earlier tests sent SMS, made calls and turned names on as well
+  // Earlier tests sent SMS, made calls, finished orders by area and turned names on as well
   await prisma.business.updateMany({ data: { senderName: null } });
-  const longAgo = { data: { claimedAt: new Date(Date.now() - 30 * DAY) } };
-  await Promise.all([prisma.sms.updateMany(longAgo), prisma.call.updateMany(longAgo)]);
+  const longAgo = new Date(Date.now() - 30 * DAY);
+  await Promise.all([
+    prisma.sms.updateMany({ data: { claimedAt: longAgo } }),
+    prisma.call.updateMany({ data: { claimedAt: longAgo } }),
+    prisma.areaOrder.updateMany({ where: { status: "DONE" }, data: { settledAt: longAgo } }),
+  ]);
   const [{ software, businessId, phone }, test] = [await newSoftware(), await newSoftware("TEST")];
   await software.send("/sms", parcel);
   await software.send("/sms", { ...parcel, text: "ক".repeat(100) });
