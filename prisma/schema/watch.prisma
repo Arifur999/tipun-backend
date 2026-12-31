@@ -5,6 +5,8 @@ enum FlagKind {
   API
   /// A recording for calls
   VOICE
+  /// An SMS to people in one area
+  AREA
 }
 
 /// What a Super Admin made of it

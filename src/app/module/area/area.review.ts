@@ -87,7 +87,7 @@ async function refuse(id: string, { reason, harmful }: Refusal, admin: Me, visit
   });
   if (harmful) {
     const voice = voiceId && (await prisma.voice.findUnique({ where: { id: voiceId }, select: { name: true } }));
-    await raiseFlag({ businessId, kind: voice ? "VOICE" : "CAMPAIGN", rule: "MARKED", text: text ?? (voice ? voice.name : "-"), reason, userId });
+    await raiseFlag({ businessId, kind: voice ? "VOICE" : "AREA", rule: "MARKED", text: text ?? (voice ? voice.name : "-"), reason, userId });
   }
   await tellOwner(businessId, (language) => (harmful ? smsText.warned : smsText.areaRefused)(language, reason));
 }

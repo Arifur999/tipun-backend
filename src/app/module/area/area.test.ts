@@ -115,6 +115,14 @@ describe("SMS to people in one area", () => {
   });
 });
 
+it("warns the customer when we call an order harmful", async () => {
+  const [{ browser: admin }, { browser, phone, id }] = [await newAdmin(), await order()];
+  expect((await admin.write(`/admin/areas/${id}/refuse`, { reason: "It scares people", harmful: true })).status).toBe(200);
+  await backgroundDone();
+  expect(lastSms(phone)).toContain("It scares people");
+  expect((await browser.read("/safety/warning")).body.data).toMatchObject({ warning: { kind: "AREA", text: SMS.text, reason: "It scares people" } });
+});
+
 describe("what someone asks for", () => {
   it("needs a checked NID", async () => {
     const { browser } = await newCustomer("OWN_BUSINESS", "STARTER");
@@ -125,6 +133,7 @@ describe("what someone asks for", () => {
     const { browser } = await newCustomer();
     expect((await browser.write("/areas", { ...SMS, text: "I will kill you" })).body.code).toBe("TEXT_HARMFUL");
     expect((await browser.write("/areas", { ...SMS, note: "I will kill you" })).body.code).toBe("TEXT_HARMFUL");
+    expect((await browser.read("/safety/warning")).body.data).toMatchObject({ warning: { kind: "AREA", text: "I will kill you" } });
   });
 
   it.each([

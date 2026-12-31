@@ -34,7 +34,7 @@ async function ask(input: AskInput, me: Customer, visitor: Visitor): Promise<Are
   const businessId = me.business.id;
   requireVerified(me.business);
   const written = [input.channel === "SMS" ? input.text : null, input.places, input.note].filter((text) => text !== null);
-  const who = { businessId, kind: "CAMPAIGN" as const, userId: me.id };
+  const who = { businessId, kind: "AREA" as const, userId: me.id };
   await forbidHarm(written, who);
   await forbidScam(written, who);
   await countTry(AREA_LIMITS.ask, businessId);
