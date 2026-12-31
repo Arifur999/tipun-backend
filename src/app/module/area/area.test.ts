@@ -130,12 +130,31 @@ describe("what someone asks for", () => {
   });
 
   it("is for no more than 1,000 people a day until the business papers are checked", async () => {
-    const [{ browser: admin }, { browser }] = [await newAdmin(), await newCustomer("OWN_BUSINESS", "VERIFIED")];
+    const [{ browser: admin }, { browser, businessId }] = [await newAdmin(), await newCustomer("OWN_BUSINESS", "VERIFIED")];
+    await giveMoney(businessId, "3000");
     expect((await browser.write("/areas", { ...SMS, people: 1001 })).body.code).toBe("SMS_LIMIT");
-    const { id } = (await browser.write("/areas", { ...SMS, people: 900 })).body.data as AreaView;
-    expect((await browser.write("/areas", { ...SMS, people: 200 })).body.code).toBe("SMS_LIMIT");
-    expect((await admin.write(`/admin/areas/${id}/offer`, { ...OFFER, people: 1001 })).body.code).toBe("SMS_LIMIT");
-    expect((await admin.write(`/admin/areas/${id}/offer`, { ...OFFER, people: 1000 })).status).toBe(200);
+    const [small, large] = [
+      { ...OFFER, people: 400, total: "200", cost: "100" },
+      { ...OFFER, people: 1000, total: "500", cost: "100" },
+    ];
+    const ids: string[] = [];
+    for (const offer of [small, small, large]) {
+      const { id } = (await browser.write("/areas", { ...SMS, people: 900 })).body.data as AreaView;
+      expect((await admin.write(`/admin/areas/${id}/offer`, { ...OFFER, people: 1001 })).body.code).toBe("SMS_LIMIT");
+      expect((await admin.write(`/admin/areas/${id}/offer`, offer)).status).toBe(200);
+      ids.push(id);
+    }
+    // The two small ones fit into one day, and the large one only without them
+    const yes = (index: number, { people, total }: typeof OFFER) => accept(browser, ids[index] ?? "", { people, total: `${total}.00` });
+    const answers = await Promise.all([yes(0, small), yes(2, large), yes(1, small)]);
+    expect(answers.filter(({ body }) => body.code === "SMS_LIMIT").length).toBeGreaterThan(0);
+    const { _sum } = await prisma.areaOrder.aggregate({ where: { businessId, status: "ACCEPTED" }, _sum: { offerPeople: true, offerTotal: true } });
+    expect([800, 1000]).toContain(_sum.offerPeople);
+    expect(await balance(browser)).toBe((3000 - Number(_sum.offerTotal)).toFixed(2));
+    // Tomorrow there is room again
+    await prisma.areaOrder.updateMany({ where: { businessId, status: "ACCEPTED" }, data: { acceptedAt: new Date(Date.now() - 86_400_000) } });
+    const rest = answers[1]?.status === 200 ? yes(0, small) : yes(2, large);
+    expect((await rest).status).toBe(200);
   });
 
   it("may not threaten anyone, also not in the note", async () => {
