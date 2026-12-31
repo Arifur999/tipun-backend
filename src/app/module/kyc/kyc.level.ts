@@ -1,6 +1,6 @@
 import type { AccountLevel, SmsStatus } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
-import { startOfDhakaDay } from "../../lib/daytime.js";
+import { NIGHT, startOfDhakaDay } from "../../lib/daytime.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 
 /** Until the business papers are checked. Long SMS count for every part. */
@@ -26,7 +26,8 @@ export async function checkDailySms(tx: Tx, businessId: string, plannedFor = new
   const [row] = await tx.$queryRaw<{ parts: number }[]>`
     SELECT COALESCE(SUM(parts), 0)::int AS parts FROM sms LEFT JOIN campaigns ON campaigns.id = sms."campaignId"
     WHERE sms."businessId" = ${businessId}::uuid AND NOT "isTest" AND sms.status NOT IN ('REFUSED', 'STOPPED', 'CANCELLED')
-      AND COALESCE("claimedAt", "startAt", sms."createdAt") >= ${from} AND COALESCE("claimedAt", "startAt", sms."createdAt") < ${until}`;
+      AND COALESCE("claimedAt", "startAt" + ${NIGHT}::int * interval '1 hour', sms."createdAt") >= ${from}
+      AND COALESCE("claimedAt", "startAt" + ${NIGHT}::int * interval '1 hour', sms."createdAt") < ${until}`;
   if ((row?.parts ?? 0) > DAILY_SMS) throw new AppError("SMS_LIMIT");
 }
 
@@ -36,10 +37,10 @@ const LEFT_US: SmsStatus[] = ["SENDING", "SENT"];
  * How many more this customer may send today, or null when there is no such limit. Campaigns ask for it in every round: one that
  * was paused, or did not get done yesterday, may meet a day that is full already. The rest of it then waits for tomorrow.
  */
-export async function roomToday(businessId: string) {
-  const { level } = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { level: true } });
+export async function roomToday(businessId: string, db: Tx = prisma) {
+  const { level } = await db.business.findUniqueOrThrow({ where: { id: businessId }, select: { level: true } });
   if (level === "FULL") return null;
-  const { _sum } = await prisma.sms.aggregate({
+  const { _sum } = await db.sms.aggregate({
     where: { businessId, isTest: false, claimedAt: { gte: startOfDhakaDay() }, status: { in: LEFT_US } },
     _sum: { parts: true },
   });
