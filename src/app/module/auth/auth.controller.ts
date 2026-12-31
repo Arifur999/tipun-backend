@@ -3,6 +3,7 @@ import status from "http-status";
 import catchAsync from "../../shared/catchAsync.js";
 import sendResponse from "../../shared/sendResponse.js";
 import type { Me, Visitor, WithCookies } from "./auth.interface.js";
+import { EmailService } from "./auth.email.js";
 import { AuthService } from "./auth.service.js";
 import { SignupService } from "./auth.signup.js";
 
@@ -21,7 +22,7 @@ const startSignup = catchAsync(async (req, res) => {
 });
 
 const resendSignupCode = catchAsync(async (req, res) => {
-  await SignupService.resend(req.body.signupId);
+  await SignupService.resend(req.body.signupId, visitorOf(res));
   send(res, "New code sent");
 });
 
@@ -60,6 +61,16 @@ const resetPassword = catchAsync(async (req, res) => {
   send(res, "Password changed");
 });
 
+const resendConfirmMail = catchAsync(async (_req, res) => {
+  await EmailService.resend(res.locals.me as Me);
+  send(res, "Mail sent");
+});
+
+const confirmEmail = catchAsync(async (req, res) => {
+  await EmailService.confirm(req.body.token, visitorOf(res));
+  send(res, "Email confirmed");
+});
+
 export const AuthController = {
   startSignup,
   resendSignupCode,
@@ -69,6 +80,8 @@ export const AuthController = {
   finishLogin,
   me,
   logout,
+  resendConfirmMail,
+  confirmEmail,
   forgotPassword,
   resetPassword,
 };

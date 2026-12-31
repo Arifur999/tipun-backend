@@ -20,6 +20,9 @@ router.post("/login/verify", validateRequest(AuthValidation.loginCode), AuthCont
 router.get("/me", checkAuth(), AuthController.me);
 router.post("/logout", AuthController.logout);
 
+router.post("/email/resend", checkAuth(), AuthController.resendConfirmMail);
+router.post("/email/confirm", validateRequest(AuthValidation.confirmEmail), AuthController.confirmEmail);
+
 router.post("/password/forgot", validateRequest(AuthValidation.forgotPassword), AuthController.forgotPassword);
 router.post("/password/reset", validateRequest(AuthValidation.resetPassword), AuthController.resetPassword);
 
