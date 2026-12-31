@@ -119,6 +119,19 @@ describe("a text that threatens someone", () => {
     expect(await warningOf(mine.browser)).toMatchObject({ held: true });
   });
 
+  it("is seen behind many scams, because each rule has its own room", async () => {
+    const mine = await newSoftware();
+    await prisma.flag.createMany({
+      data: Array.from({ length: 50 }, (_, i) => ({ businessId: mine.businessId, kind: "API" as const, rule: "SCAM" as const, text: `${i}` })),
+    });
+    expect((await mine.software.send("/sms", { to: "01711000001", text: "I will kill you" })).status).toBe(422);
+    expect((await mine.software.send("/sms", { to: "01711000001", text: "You won a prize, send your PIN" })).status).toBe(422);
+    expect(await prisma.flag.groupBy({ by: ["rule"], where: { businessId: mine.businessId }, _count: true, orderBy: { rule: "asc" } })).toEqual([
+      { rule: "HARM", _count: 1 },
+      { rule: "SCAM", _count: 50 },
+    ]);
+  });
+
   it("keeps campaigns that already run from going on", async () => {
     const mine = await shop();
     expect((await mine.start(KIND)).status).toBe(200);

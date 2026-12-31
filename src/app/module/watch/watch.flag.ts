@@ -10,7 +10,7 @@ import { isHarmful } from "./watch.words.js";
 const DAY = 86_400_000;
 /** So many different harmful texts, or so many tries together, and nothing of this customer goes out until a Super Admin has looked */
 const HOLD_AFTER = { texts: 3, tries: 10 };
-/** A list longer than this says nothing new */
+/** So many open ones for each rule. A longer list says nothing new. */
 const MAX_OPEN = 50;
 const MAX_TEXT = 1000;
 
@@ -38,9 +38,10 @@ const lock = (tx: Tx, businessId: string) => tx.$queryRaw`SELECT 1 FROM business
 async function write(tx: Tx, { text, ...about }: Try) {
   const { businessId, rule, kind } = about;
   await lock(tx, businessId);
-  const open = { businessId, closedAt: null };
+  // Each rule has its own room, so many scams do not hide a threat
+  const open = { businessId, rule, closedAt: null };
   const recently = await tx.flag.count({ where: { businessId, rule: { not: "MARKED" }, lastAt: { gte: new Date(Date.now() - DAY) } } });
-  const { count: again } = await tx.flag.updateMany({ where: { ...open, kind, rule, text }, data: { times: { increment: 1 }, lastAt: new Date() } });
+  const { count: again } = await tx.flag.updateMany({ where: { ...open, kind, text }, data: { times: { increment: 1 }, lastAt: new Date() } });
   if (again === 0 && (await tx.flag.count({ where: open })) < MAX_OPEN) await tx.flag.create({ data: { ...about, text } });
   const { _count, _sum } = await tx.flag.aggregate({ where: { ...open, rule: "HARM" }, _count: true, _sum: { times: true } });
   const isTooMuch = _count >= HOLD_AFTER.texts || (_sum.times ?? 0) >= HOLD_AFTER.tries;
