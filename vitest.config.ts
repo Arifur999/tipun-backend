@@ -3,7 +3,11 @@ import { TEST_DATABASE_URL } from "./src/test/database.js";
 
 export default defineConfig({
   test: {
-    include: ["src/**/*.test.ts"],
+    // Files run next to each other, all in one database. The ones that turn a switch for everybody have to wait until the others are done.
+    projects: [
+      { extends: true, test: { name: "all", include: ["src/**/*.test.ts"], exclude: ["src/**/*.alone.test.ts"], sequence: { groupOrder: 0 } } },
+      { extends: true, test: { name: "alone", include: ["src/**/*.alone.test.ts"], fileParallelism: false, sequence: { groupOrder: 1 } } },
+    ],
     environment: "node",
     // Real sign ups hash passwords, which a busy computer needs a while for
     testTimeout: 20_000,
