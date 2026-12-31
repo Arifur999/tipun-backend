@@ -4,6 +4,7 @@ import { toAppError } from "../../errorHelpers/toAppError.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Caller } from "../../middleware/checkKey.js";
 import { readRef, refOf } from "../sms/sms.ref.js";
+import { isScam } from "../sms/sms.rules.js";
 import { queueOne } from "../sms/sms.send.js";
 import type { SmsInput } from "./api.validation.js";
 
@@ -37,6 +38,7 @@ async function findSame({ to, text }: SmsInput, apiKeyId: string, onceKey: strin
 async function send(input: SmsInput, onceKey: string | null, { keyId, isTest, business }: Caller): Promise<SmsAnswer> {
   const earlier = onceKey ? await findSame(input, keyId, onceKey) : null;
   if (earlier) return view(earlier);
+  if (isScam(input.text)) throw new AppError("TEXT_NOT_ALLOWED");
   try {
     return view(await queueOne({ businessId: business.id, phone: input.to, text: input.text, apiKeyId: keyId, onceKey, isTest }));
   } catch (error) {
