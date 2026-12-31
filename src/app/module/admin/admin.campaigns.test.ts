@@ -30,6 +30,16 @@ const stateOf = async (browser: Browser, id: string) => (await report(browser, i
 const inReview = async (admin: Browser, id: string) => (await everyPage<ReviewView>(admin, "/admin/campaigns")).find((campaign) => campaign.id === id);
 
 describe("a campaign that looks like spam", () => {
+  it("shows us the SMS that met a rule, however far down in the list", async () => {
+    const [{ browser: admin }, mine] = [await newAdmin(), await shop()];
+    const people = Array.from({ length: 9 }, (_, n) => ({ name: `Person ${n}`, phone: `0181200000${n}` }));
+    people[7] = { name: "lottery at evil-login.xyz", phone: "01812000007" };
+    people[8] = { name: "other.xyz", phone: "01812000008" };
+    const list = await mine.browser.write("/contacts/lists", { name: "Names", people });
+    const id = await send({ ...mine, listId: list.body.data.id }, "Hello {name}");
+    expect(await inReview(admin, id)).toMatchObject({ doubts: ["PRIZE", "LINK"], examples: ["Hello lottery at evil-login.xyz", "Hello other.xyz"] });
+  });
+
   it("waits for us, and goes out once it is released", async () => {
     const [{ browser: admin }, mine] = [await newAdmin(), await shop()];
     const id = await send(mine, "Dear {name}, see www.nusrat-fashion.com");

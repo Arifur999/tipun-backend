@@ -61,7 +61,7 @@ export interface ReviewView {
   id: string;
   business: { id: string; name: string; kind: BusinessKind; createdAt: Date };
   text: string;
-  /** The first few SMS exactly as people would get them */
+  /** A few SMS exactly as people would get them, the ones that met a rule first */
   examples: string[];
   people: number;
   held: Taka;
