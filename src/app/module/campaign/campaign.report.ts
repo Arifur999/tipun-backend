@@ -3,6 +3,7 @@ import { isDaytime } from "../../lib/daytime.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer } from "../auth/auth.interface.js";
+import { roomToday } from "../kyc/kyc.level.js";
 import { hasLink } from "../sms/sms.text.js";
 import { findMine } from "./campaign.draft.js";
 import type { CampaignDetail, CampaignSmsView, CampaignState, CampaignView } from "./campaign.interface.js";
@@ -44,6 +45,16 @@ async function all(tab: keyof typeof tabs, me: Customer, { take, skip }: Paging)
 
 const zeros = <T extends string>(names: T[]) => Object.fromEntries(names.map((name) => [name, 0])) as Record<T, number>;
 
+/** Why a running campaign does not move: it is night, or this customer sent all they may today. */
+async function waitsFor({ id, businessId }: Campaign) {
+  if (!isDaytime(new Date())) return "MORNING";
+  const [room, next] = await Promise.all([
+    roomToday(businessId),
+    prisma.sms.findFirst({ where: { campaignId: id, status: "QUEUED" }, orderBy: { id: "asc" }, select: { parts: true } }),
+  ]);
+  return next && room !== null && next.parts > room ? "TOMORROW" : null;
+}
+
 /** One campaign with what came of it so far. */
 async function get(id: string, me: Customer): Promise<CampaignDetail> {
   const campaign = await findMine(id, me);
@@ -62,7 +73,7 @@ async function get(id: string, me: Customer): Promise<CampaignDetail> {
     text: campaign.text,
     hasLink: hasLink(campaign.text),
     settledAt: campaign.settledAt,
-    sleeping: !isDaytime(new Date()),
+    waitsFor: stateOf(campaign) === "LIVE" ? await waitsFor(campaign) : null,
     spentSoFar: spentSoFar.toFixed(2),
     counts,
     replies,

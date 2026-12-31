@@ -36,8 +36,8 @@ export interface CampaignDetail extends CampaignView {
   text: string;
   hasLink: boolean;
   settledAt: Date | null;
-  /** Night in Bangladesh: it goes on at 9 AM */
-  sleeping: boolean;
+  /** Why it does not move right now: it goes on at 9 AM, or tomorrow when this customer sent all they may today */
+  waitsFor: "MORNING" | "TOMORROW" | null;
   /** What went out so far costs this much */
   spentSoFar: Taka;
   counts: Record<SmsStatus, number>;
