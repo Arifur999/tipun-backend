@@ -71,9 +71,9 @@ async function deliverTo(businessId: string) {
 
 /** One round: starts bringing what is due and does not wait for the answers. */
 export async function deliverDue() {
-  const due = await prisma.webhookEvent.findMany({
-    where: { status: "WAITING", nextAt: { lte: new Date() }, businessId: { notIn: [...busy] } },
-    distinct: ["businessId"],
+  // One look per customer, however many messages wait there
+  const due = await prisma.webhook.findMany({
+    where: { businessId: { notIn: [...busy] }, events: { some: { status: "WAITING", nextAt: { lte: new Date() } } } },
     select: { businessId: true },
     take: CUSTOMERS,
   });
