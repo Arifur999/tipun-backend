@@ -1,0 +1,178 @@
+import { Prisma, type Business } from "../../../generated/prisma/client.js";
+import AppError from "../../errorHelpers/AppError.js";
+import { logActivity } from "../../lib/activity.js";
+import { inBackground } from "../../lib/background.js";
+import { startOfDhakaMonth } from "../../lib/daytime.js";
+import { smsText } from "../../lib/messages.js";
+import { usualRate } from "../../lib/prices.js";
+import { prisma } from "../../lib/prisma.js";
+import { sms } from "../../lib/sms.js";
+import { countTry } from "../../lib/throttle.js";
+import { asTyped, type Paging } from "../../shared/paging.js";
+import { toEnglishDigits } from "../../utils/phone.js";
+import { forgetApp } from "../account/account.app.js";
+import { requirePassword } from "../account/account.password.js";
+import type { Me, Visitor } from "../auth/auth.interface.js";
+import { moveMoney } from "../wallet/wallet.money.js";
+import type { CustomerDetail, CustomerView } from "./admin.interface.js";
+import { ADMIN_LIMITS } from "./admin.limits.js";
+import type { BalanceInput } from "./admin.validation.js";
+
+const tabs = {
+  all: {},
+  shops: { kind: "OWN_BUSINESS" },
+  companies: { kind: "SOFTWARE_COMPANY" },
+  suspended: { suspendedAt: { not: null } },
+} satisfies Record<string, Prisma.BusinessWhereInput>;
+export const CUSTOMER_TABS = Object.keys(tabs) as [keyof typeof tabs];
+
+/** By name, or by any part of the owner's number */
+function matching(find: string): Prisma.BusinessWhereInput {
+  if (!find) return {};
+  const digits = toEnglishDigits(find).replace(/\D/g, "");
+  const byPhone = digits.length >= 4 ? [{ members: { some: { user: { phone: { contains: digits } } } } }] : [];
+  return { OR: [{ name: { contains: asTyped(find), mode: "insensitive" } }, ...byPhone] };
+}
+
+const spentSince = async (businessIds: string[], from: Date) => {
+  const rows = await prisma.sms.groupBy({
+    by: ["businessId"],
+    where: { businessId: { in: businessIds }, status: "SENT", isTest: false, createdAt: { gte: from } },
+    _sum: { price: true },
+  });
+  return new Map(rows.map(({ businessId, _sum }) => [businessId, _sum.price]));
+};
+
+async function viewsOf(businesses: Business[]): Promise<CustomerView[]> {
+  const [usual, spent] = await Promise.all([
+    usualRate("SMS"),
+    spentSince(
+      businesses.map(({ id }) => id),
+      startOfDhakaMonth(),
+    ),
+  ]);
+  return businesses.map(({ id, name, kind, level, balance, smsPrice, suspendedAt }) => ({
+    ...{ id, name, kind, level, suspendedAt },
+    balance: balance.toFixed(2),
+    spentThisMonth: (spent.get(id) ?? new Prisma.Decimal(0)).toFixed(2),
+    smsPrice: (smsPrice ?? usual.sell).toFixed(2),
+  }));
+}
+
+async function list(tab: keyof typeof tabs, find: string, { take, skip }: Paging) {
+  const where = { AND: [tabs[tab], matching(find)] };
+  const [rows, total] = await Promise.all([
+    prisma.business.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take, skip }),
+    prisma.business.count({ where }),
+  ]);
+  return { customers: await viewsOf(rows), total };
+}
+
+const OWNER = { where: { role: "OWNER" }, include: { user: { include: { twoFactor: { select: { verified: true } } } } } } as const;
+
+/** The customer with their owner */
+async function find(id: string) {
+  const business = await prisma.business.findUnique({ where: { id }, include: { members: OWNER } });
+  const owner = business?.members[0]?.user;
+  if (!business || !owner) throw new AppError("NOT_FOUND");
+  return { business, owner };
+}
+
+async function get(id: string): Promise<CustomerDetail> {
+  const { business, owner } = await find(id);
+  const [[view], liveKeys, entries] = await Promise.all([
+    viewsOf([business]),
+    prisma.apiKey.count({ where: { businessId: id, kind: "LIVE", enabled: true } }),
+    prisma.walletEntry.findMany({ where: { businessId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 10 }),
+  ]);
+  return {
+    ...(view as CustomerView),
+    createdAt: business.createdAt,
+    hasOwnPrice: business.smsPrice !== null,
+    stoppedAt: business.stoppedAt,
+    liveKeys,
+    owner: {
+      name: owner.name,
+      phone: owner.phone,
+      email: owner.emailVerified ? owner.email : (owner.pendingEmail ?? ""),
+      emailVerified: owner.emailVerified,
+      appOn: owner.twoFactor?.verified ?? false,
+    },
+    entries: entries.map(({ id: entryId, kind, amount, balanceAfter, createdAt }) => ({
+      ...{ id: entryId, kind, createdAt },
+      amount: amount.toFixed(2),
+      balanceAfter: balanceAfter.toFixed(2),
+    })),
+  };
+}
+
+/** Shuts a customer out: their logins end, their keys and campaigns stop at once. No password, because this can be urgent. */
+async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) {
+  const { owner } = await find(id);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.business.updateMany({ where: { id, suspendedAt: null }, data: { suspendedAt: new Date() } });
+    if (count === 0) throw new AppError("ALREADY_DONE");
+    const people = await tx.businessMember.findMany({ where: { businessId: id }, select: { userId: true } });
+    const userIds = people.map(({ userId }) => userId);
+    await tx.user.updateMany({ where: { id: { in: userIds } }, data: { status: "SUSPENDED" } });
+    await tx.session.deleteMany({ where: { userId: { in: userIds } } });
+    // Remembered devices, half-finished logins and reset links
+    await tx.verification.deleteMany({ where: { value: { in: userIds } } });
+    await logActivity({ action: "customer.suspended", userId: admin.id, businessId: id, note: reason, visitor }, tx);
+  });
+  inBackground("SMS about a suspension", () => sms.send(owner.phone, smsText.suspended(owner.language, reason)));
+}
+
+async function allow(id: string, password: string, admin: Me, visitor: Visitor) {
+  const { owner } = await find(id);
+  await requirePassword(password, admin, visitor);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.business.updateMany({ where: { id, suspendedAt: { not: null } }, data: { suspendedAt: null } });
+    if (count === 0) throw new AppError("ALREADY_DONE");
+    await tx.user.updateMany({ where: { memberships: { some: { businessId: id } } }, data: { status: "ACTIVE" } });
+    await logActivity({ action: "customer.allowed", userId: admin.id, businessId: id, visitor }, tx);
+  });
+  inBackground("SMS about a suspension", () => sms.send(owner.phone, smsText.allowedAgain(owner.language)));
+}
+
+/** Adds or takes money by hand, for example to make up for a mistake of ours. */
+async function changeBalance(businessId: string, { id, way, amount, reason, password }: BalanceInput, admin: Me, visitor: Visitor) {
+  await find(businessId);
+  await countTry(ADMIN_LIMITS.money, admin.id);
+  await requirePassword(password, admin, visitor);
+  const change = way === "ADD" ? new Prisma.Decimal(amount) : new Prisma.Decimal(amount).negated();
+  await prisma.$transaction(async (tx) => {
+    // The same form sent twice has the same id, and the database takes a reference only once
+    await moveMoney(tx, { businessId, kind: "ADJUSTMENT", amount: change, reference: `adjustment:${id}` });
+    await logActivity({ action: "balance.changed", userId: admin.id, businessId, note: `${change.toFixed(2)}: ${reason}`, visitor }, tx);
+  });
+}
+
+/** A price we agreed on with this customer. Null goes back to the usual one. SMS that are already in line keep their old price. */
+async function setPrice(id: string, { smsPrice, password }: { smsPrice: string | null; password: string }, admin: Me, visitor: Visitor) {
+  const { business } = await find(id);
+  await countTry(ADMIN_LIMITS.change, admin.id);
+  if (smsPrice !== null && (await usualRate("SMS")).buy.greaterThan(smsPrice)) throw new AppError("PRICE_TOO_LOW");
+  await requirePassword(password, admin, visitor);
+  await prisma.$transaction(async (tx) => {
+    await tx.business.update({ where: { id }, data: { smsPrice } });
+    await logActivity(
+      { action: "price.agreed", userId: admin.id, businessId: id, note: `SMS ${business.smsPrice?.toFixed(2) ?? "-"} > ${smsPrice ?? "-"}`, visitor },
+      tx,
+    );
+  });
+}
+
+/** For someone who lost their phone and their backup codes. Login then sends codes by SMS again. */
+async function turnOffApp(id: string, password: string, admin: Me, visitor: Visitor) {
+  const { owner } = await find(id);
+  if (!owner.twoFactor?.verified) throw new AppError("ALREADY_DONE");
+  await requirePassword(password, admin, visitor);
+  await prisma.$transaction(async (tx) => {
+    await forgetApp(owner.id, tx);
+    await logActivity({ action: "app.off", userId: admin.id, businessId: id, visitor }, tx);
+  });
+  inBackground("Telling about the app", () => sms.send(owner.phone, smsText.appOff(owner.language)));
+}
+
+export const CustomerService = { list, get, suspend, allow, changeBalance, setPrice, turnOffApp };
