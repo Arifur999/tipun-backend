@@ -3,6 +3,7 @@ import { newSoftware, Software } from "../../../test/software.js";
 import { balance } from "../../../test/wallet.js";
 import { delivered, wrongCode } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
+import { giveUpOnStuck } from "../sms/sms.send.js";
 import { API_LIMITS } from "./api.limits.js";
 
 const to = "01712345678";
@@ -43,6 +44,17 @@ describe("sending a code", () => {
     expect(await balance(browser)).toBe("100.00");
     expect((await browser.read(`/api-keys/${keyId}`)).body.data.spentToday).toBe("0.00");
     expect(await prisma.otp.count({ where: { businessId } })).toBe(0);
+  });
+
+  it("gives everything back when our server stopped in the middle, and tells no webhook", async () => {
+    const { software, browser, keyId, businessId } = await newSoftware();
+    await browser.change("/webhook", { url: "http://127.0.0.1:1/" });
+    await start(software);
+    await prisma.sms.updateMany({ where: { businessId }, data: { status: "SENDING", sentAt: null, claimedAt: new Date(Date.now() - 11 * 60_000) } });
+    await giveUpOnStuck();
+    expect(await balance(browser)).toBe("100.00");
+    expect((await browser.read(`/api-keys/${keyId}`)).body.data.spentToday).toBe("0.00");
+    expect(await prisma.webhookEvent.count({ where: { businessId } })).toBe(0);
   });
 
   it("does not let anyone bother one phone with codes", async () => {

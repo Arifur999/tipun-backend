@@ -17,12 +17,13 @@ const MAX_WAIT = 5 * MINUTE;
 
 export const priceOf = (parts: number) => RATES.sms.times(parts);
 
-/** Tells the customer's server what became of an SMS their software sent */
+/** The customer's server hears what became of an SMS their software sent. A code has no id they know. */
+const isReported = (sms: Sms) => sms.apiKeyId !== null && !sms.isCode;
 const report = (tx: Tx, sms: Sms, event: "sms.sent" | "sms.failed") => tell(tx, sms.businessId, event, { id: refOf("sms", sms), to: sms.phone.slice(3) });
 
 async function markSent(sms: Sms, supplierRef: string) {
   const change = { where: { id: sms.id, status: "SENDING" as const }, data: { status: "SENT" as const, supplierRef, sentAt: new Date() } };
-  if (!sms.apiKeyId) return prisma.sms.updateMany(change);
+  if (!isReported(sms)) return prisma.sms.updateMany(change);
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.sms.updateMany(change);
     if (count > 0) await report(tx, sms, "sms.sent");
@@ -38,7 +39,7 @@ async function refuse(sms: Sms, problem: string) {
     if (count === 0) return;
     if (sms.apiKeyId) await giveBack(tx, sms.apiKeyId, sms);
     if (sms.price.gt(0)) await moveMoney(tx, { businessId: sms.businessId, kind: "REFUND", amount: sms.price, reference: `refund:sms:${sms.id}` });
-    if (sms.apiKeyId) await report(tx, sms, "sms.failed");
+    if (isReported(sms)) await report(tx, sms, "sms.failed");
   });
 }
 
@@ -71,20 +72,20 @@ interface OneSms {
 }
 
 /**
- * Sends one SMS right now, charges for it and waits for the supplier. `keyId` is the API key it counts for.
- * `kept` is what we store instead of the text, for one that holds a code.
+ * Sends one SMS right now, charges for it and waits for the supplier. With a `code` in it, it counts for that API key,
+ * and we store `kept` instead of the text.
  */
-export async function sendOne(sms: OneSms, { keyId, kept = sms.text }: { keyId?: string; kept?: string } = {}) {
+export async function sendOne(sms: OneSms, code?: { keyId: string; kept: string }) {
   const parts = countParts(sms.text);
   const price = priceOf(parts);
   const row = await prisma.$transaction(async (tx) => {
-    const created = await tx.sms.create({ data: { ...sms, text: kept, parts, price, status: "SENDING", claimedAt: new Date() } });
-    if (keyId) await spend(tx, keyId, price);
+    const about = { text: code?.kept ?? sms.text, apiKeyId: code?.keyId, isCode: Boolean(code) };
+    const created = await tx.sms.create({ data: { ...sms, ...about, parts, price, status: "SENDING", claimedAt: new Date() } });
+    if (code) await spend(tx, code.keyId, price);
     await moveMoney(tx, { businessId: sms.businessId, kind: "SMS", amount: price.negated(), reference: `sms:${created.id}` });
     return created;
   });
   if ((await handOver({ ...row, text: sms.text }, { mayWait: false })) === "SENT") return row;
-  if (keyId) await giveBack(prisma, keyId, row);
   throw new AppError("SMS_NOT_SENT");
 }
 

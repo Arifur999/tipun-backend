@@ -69,6 +69,8 @@ model Sms {
   onceKey     String?
   /// Sent with a test key: it never leaves our server and costs nothing
   isTest      Boolean   @default(false)
+  /// Holds a code: `text` has dots in its place, and no webhook tells about it
+  isCode      Boolean   @default(false)
   phone       String
   name        String?
   text        String
