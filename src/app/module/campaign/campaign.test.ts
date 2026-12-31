@@ -369,6 +369,8 @@ describe("the link in an SMS", () => {
     expect((await browser.write(`/replies/${code}`, { answer: "CONFIRMED" })).status).toBe(200);
     await fillUp(REPLY_LIMITS.answer, code);
     expect((await browser.write(`/replies/${code}`, { answer: "CANCELLED" })).status).toBe(429);
+    await fillUp(REPLY_LIMITS.guessing, browser.ip);
+    expect((await browser.read(`/replies/${code}`)).status).toBe(429);
   });
 
   it("works when the supplier never said whether the SMS went out, and closes after 30 days", async () => {

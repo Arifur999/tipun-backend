@@ -2,7 +2,7 @@ import { env } from "../../../config/env.js";
 import type { SmsReply } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { prisma } from "../../lib/prisma.js";
-import { countTry, type Limit } from "../../lib/throttle.js";
+import { countTry, refuseIfFull, type Limit } from "../../lib/throttle.js";
 import type { Visitor } from "../auth/auth.interface.js";
 import { refOf } from "../sms/sms.ref.js";
 import { tell } from "../webhook/webhook.events.js";
@@ -10,6 +10,8 @@ import { tell } from "../webhook/webhook.events.js";
 export const REPLY_LIMITS = {
   /** Links that do not exist, counted per network. Right ones are not counted: a phone company puts thousands of people behind one address. */
   wrong: { name: "reply:wrong", max: 60, minutes: 10 },
+  /** So many wrong ones that it can only be a program that guesses. From then on right ones do not open either. */
+  guessing: { name: "reply:wrong", max: 1000, minutes: 10 },
   /** Answers through one link */
   answer: { name: "reply:answer", max: 30, minutes: 10 },
 } satisfies Record<string, Limit>;
@@ -26,6 +28,7 @@ export interface ReplyPage {
 
 /** The SMS behind a link. One the supplier never told us about may have arrived all the same, so its link works too. */
 async function find(linkCode: string, visitor: Visitor) {
+  await refuseIfFull(REPLY_LIMITS.guessing, visitor.network);
   const sms = await prisma.sms.findUnique({ where: { linkCode }, include: { business: { select: { name: true } } } });
   if (!sms) {
     await countTry(REPLY_LIMITS.wrong, visitor.network);

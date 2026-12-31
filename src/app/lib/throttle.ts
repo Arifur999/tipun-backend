@@ -29,6 +29,13 @@ export async function countTry(limit: Limit, who: string) {
   if (row && row.count > limit.max) throw new AppError(limit.reason ?? "TOO_MANY_TRIES", Math.max(1, Math.ceil((row.resetAt.getTime() - Date.now()) / 1000)));
 }
 
+/** Refuses who is already over the limit, without counting this one. For what only becomes a try when it turns out wrong. */
+export async function refuseIfFull(limit: Limit, who: string) {
+  const row = await prisma.throttle.findUnique({ where: { key: keyOf(limit, who) } });
+  const left = row ? row.resetAt.getTime() - Date.now() : 0;
+  if (row && left > 0 && row.count >= limit.max) throw new AppError(limit.reason ?? "TOO_MANY_TRIES", Math.ceil(left / 1000));
+}
+
 /** One connection owns a whole /64 of IPv6 addresses, so those count as one visitor. */
 export function networkOf(ip: string) {
   if (!isIPv6(ip)) return ip;
