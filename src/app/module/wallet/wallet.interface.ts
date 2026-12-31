@@ -7,6 +7,8 @@ export interface WalletView {
   balance: Taka;
   /** What one SMS and one minute of calling cost */
   prices: { sms: Taka; callMinute: Taka };
+  /** A price for one SMS that starts later */
+  nextPrice: { sms: Taka; from: Date } | null;
   minRecharge: number;
   maxRecharge: number;
   /** The ways to pay that work right now */
@@ -19,6 +21,8 @@ export interface RechargeView {
   amount: Taka;
   method: PaymentMethod;
   status: RechargeStatus;
+  /** What really arrived, when that is not `amount`. While it is unpaid we still have to look at it, once it is paid this is what was added. */
+  paidAmount: Taka | null;
   createdAt: Date;
   settledAt: Date | null;
 }
@@ -26,8 +30,6 @@ export interface RechargeView {
 export interface RechargeDetail extends RechargeView {
   /** Where to send the money. Only for a bank transfer that has not arrived yet. */
   bankAccount: string | null;
-  /** What arrived, when that is not the amount of this recharge. We look at it before adding anything. */
-  paidAmount: Taka | null;
   /** True when the page itself shows "pay" and "cancel", because no payment company is connected */
   testPayment: boolean;
 }
@@ -38,4 +40,11 @@ export interface WalletEntryView {
   amount: Taka;
   balanceAfter: Taka;
   createdAt: Date;
+}
+
+/** A recharge a Super Admin has to look at */
+export interface RechargeReviewView extends RechargeView {
+  business: { id: string; name: string };
+  /** The payment company's or the bank's own number for it */
+  supplierRef: string | null;
 }

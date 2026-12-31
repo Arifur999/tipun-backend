@@ -25,12 +25,13 @@ const makeRechargeCode = () => Array.from({ length: 8 }, () => CODE_LETTERS[rand
 
 const pageOf = (id: string, language: Language) => `${env.WEB_URL}${language === "en" ? "/en" : ""}/dashboard/recharge/${id}`;
 
-const viewOf = ({ id, code, amount, method, status, createdAt, settledAt }: Recharge): RechargeView => ({
+export const viewOf = ({ id, code, amount, method, status, paidAmount, createdAt, settledAt }: Recharge): RechargeView => ({
   id,
   code,
   amount: amount.toFixed(2),
   method,
   status,
+  paidAmount: paidAmount?.toFixed(2) ?? null,
   createdAt,
   settledAt,
 });
@@ -54,7 +55,11 @@ async function start({ amount, method, language }: RechargeInput, me: Customer, 
 async function settle(recharge: Recharge, result: PaymentResult) {
   if (result.state === "PENDING") return;
   if (result.state === "PAID" && !result.amount.equals(recharge.amount)) {
-    const { count } = await prisma.recharge.updateMany({ where: { id: recharge.id, paidAmount: null }, data: { paidAmount: result.amount } });
+    const { count } = await prisma.recharge.updateMany({
+      // A late one may be closed already. It opens again, or nobody would ever look at this money.
+      where: { id: recharge.id, paidAmount: null, status: { not: "PAID" } },
+      data: { paidAmount: result.amount, supplierRef: result.supplierRef, status: "PENDING", settledAt: null },
+    });
     if (count > 0)
       logger.error(`Recharge ${recharge.id} is for ${recharge.amount.toFixed(2)} but ${result.amount.toFixed(2)} was paid. Someone has to look at it.`);
     return;
@@ -107,7 +112,6 @@ async function get(id: string, me: Customer): Promise<RechargeDetail> {
   return {
     ...viewOf(recharge),
     bankAccount: waiting && recharge.method === "BANK" ? (env.BANK_ACCOUNT ?? null) : null,
-    paidAmount: waiting ? (recharge.paidAmount?.toFixed(2) ?? null) : null,
     testPayment: waiting && recharge.method !== "BANK" && isTestPayment,
   };
 }
@@ -132,13 +136,15 @@ async function pressTestButton(id: string, state: "PAID" | "FAILED" | "CANCELLED
 /**
  * Asks about payments nobody came back from: people pay and then close the browser.
  * After a day without money we stop waiting, but a late payment is still looked for once an hour until the third day.
- * Bank transfers wait for a person instead.
+ * Bank transfers wait for a person instead, see wallet.review.ts.
  */
 async function checkUnfinished(now = Date.now()) {
   const before = (time: number) => ({ lt: new Date(now - time) });
   const unfinished = await prisma.recharge.findMany({
     where: {
       method: { not: "BANK" },
+      // One with another amount waits for a person
+      paidAmount: null,
       createdAt: before(5 * MINUTE),
       OR: [
         { status: "PENDING" },
