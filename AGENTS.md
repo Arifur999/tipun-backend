@@ -38,9 +38,12 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - A call supplier goes in `lib/call.ts`: hang up after a minute, and tell the result once through `endCall`. We wait ten minutes for a result. One that comes later changes no money, but somebody who pressed 9 still has to be stopped.
 - "Stop all sending" for everyone (`lib/platform.ts`) and a suspension hold in the same places as `Business.stoppedAt`.
 - Every campaign goes through `doubtsAbout` when it starts. New spam rules belong in `sms.rules.ts`, with examples in its test of what must and must not be held.
+- Threats, abuse and clear scams are refused at once with `forbidHarm` and `forbidScam`, wherever a customer writes something people will read. Each try is kept as a `Flag`. New words go in `watch.words.ts`, with examples of what must and must not be stopped. The customer is warned, but no answer, SMS or error may say that somebody looks at it.
+- After three harmful texts or ten tries, `Business.heldAt` stops the customer's sending in the same places as `stoppedAt`. Only an admin turns it on again. Scams alone never do this.
+- A supplier who reaches an area has no API, so orders by area (`module/area`) are done by hand. The customer pays only after a yes to exactly the price on the screen, and `AreaReview` gives back what was not used, once. Never show a customer `cost`, and never a number of someone in the area.
 - An SMS counts for the day it went out, and while it waits for the day it is planned for. Campaigns ask `roomToday` in every round, because one that was paused may meet a full day.
 - "Stop all sending" (`Business.stoppedAt`) has to hold everywhere at once: live keys, new SMS, SMS in line and running campaigns. Stopping needs no password and has no limit, going on needs the password.
-- What was sold in a day or a month is counted in one place, `lib/sales.ts`, for the admin, the customer and one key. SMS are counted in parts, the way they are charged.
+- What was sold in a day or a month is counted in one place, `lib/sales.ts`, for the admin, the customer and one key, orders by area included. SMS are counted in parts, the way they are charged.
 - What a customer or a key spent today is changed only by `lib/dailySpend.ts`. What comes back goes through `unspendToday` and `giveBack` with the day it was spent.
 - What a customer may do depends on `Business.level`. Only `KycReview.decide` changes it. New things that cost money or reach strangers start with `requireVerified`.
 - NID numbers and papers never go into a log, an error, a mail or an answer to the website. `KycReview.open` is the only way to a file, and it writes down who looked.
