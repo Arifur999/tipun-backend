@@ -5,6 +5,9 @@ const DHAKA = 6 * HOUR;
 /** The day it is in Bangladesh, written the way a DATE column wants it: 2027-01-31 */
 export const dhakaDay = (time = new Date()) => new Date(time.getTime() + DHAKA).toISOString().slice(0, 10);
 
+/** The moment this month began in Bangladesh */
+export const startOfDhakaMonth = (time = new Date()) => new Date(`${dhakaDay(time).slice(0, 7)}-01T00:00:00+06:00`);
+
 /** The moment that day began */
 export const startOfDhakaDay = (time = new Date()) => new Date(`${dhakaDay(time)}T00:00:00+06:00`);
 
