@@ -44,6 +44,19 @@ export const smsText = {
   /** Their SMS can now show their own name */
   senderOn: (language: Language, name: string) =>
     language === "bn" ? `Tipun: এখন ${name} নামে SMS পাঠাতে পারবেন।` : `Tipun: you can now send SMS under the name ${name}.`,
+  /** To the owner, when something they or their software tried to send is not allowed */
+  notAllowed: (language: Language) =>
+    language === "bn"
+      ? "Tipun: নিষেধ করা লেখা আটকেছি। আবার হলে অ্যাকাউন্ট ব্যান হতে পারে।"
+      : "Tipun warning: we stopped a text that is not allowed. If it happens again, your account can be banned.",
+  sendingHeld: (language: Language) =>
+    language === "bn"
+      ? "Tipun: বারবার নিষেধ করা লেখা দেওয়ায় আপনার পাঠানো বন্ধ করা হয়েছে।"
+      : "Tipun: there were several tries to send texts that are not allowed, so sending is turned off for your account.",
+  warned: (language: Language, reason: string) =>
+    language === "bn"
+      ? `Tipun সতর্কতা: ${reason} আবার হলে অ্যাকাউন্ট ব্যান হতে পারে।`
+      : `Tipun warning: ${reason} If it happens again, your account can be banned.`,
   recharged: (language: Language, taka: string) =>
     language === "bn" ? `Tipun: আপনার ব্যালেন্সে ৳${taka} যোগ হয়েছে।` : `Tipun: BDT ${taka} was added to your balance.`,
   suspended: (language: Language, reason: string) =>
