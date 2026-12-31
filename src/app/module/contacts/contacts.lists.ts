@@ -1,6 +1,7 @@
+import type { Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Tx } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Paging } from "../../shared/paging.js";
 import { normalizePhone } from "../../utils/phone.js";
@@ -9,10 +10,18 @@ import type { ListView, SavedList } from "./contacts.interface.js";
 import { CONTACT_LIMITS } from "./contacts.limits.js";
 import { MAX_STORED, type ListInput } from "./contacts.validation.js";
 
-const shown = { id: true, name: true, createdAt: true, _count: { select: { people: true } } } as const;
-const viewOf = ({ _count, ...list }: { id: string; name: string; createdAt: Date; _count: { people: number } }): ListView => ({
+const shown = {
+  id: true,
+  name: true,
+  createdAt: true,
+  _count: { select: { people: true } },
+  campaigns: { where: { status: { not: "DRAFT" } }, select: { startAt: true }, orderBy: { startAt: "desc" }, take: 1 },
+} satisfies Prisma.ContactListSelect;
+
+const viewOf = ({ _count, campaigns, ...list }: Prisma.ContactListGetPayload<{ select: typeof shown }>): ListView => ({
   ...list,
   people: _count.people,
+  usedAt: campaigns[0]?.startAt ?? null,
 });
 
 /** Each number once, with the first name that came with it. */
@@ -31,16 +40,21 @@ function sortOut(people: ListInput["people"]) {
   return { unique: [...names].map(([phone, name]) => ({ phone, name })), wrong, repeated };
 }
 
+/** Checks that this many more people fit. It holds the business until the end of the transaction, so uploads at the same moment wait for each other. */
+export async function makeRoom(tx: Tx, businessId: string, more: number) {
+  await tx.$queryRaw`SELECT id FROM businesses WHERE id = ${businessId}::uuid FOR NO KEY UPDATE`;
+  if ((await tx.contact.count({ where: { list: { businessId } } })) + more > MAX_STORED) throw new AppError("LISTS_FULL");
+}
+
 /** Saves an uploaded list. Wrong and repeated numbers are left out and counted. */
 async function save({ name, people }: ListInput, me: Customer, visitor: Visitor): Promise<SavedList> {
   const businessId = me.business.id;
   await countTry(CONTACT_LIMITS.saveList, businessId);
   const { unique, wrong, repeated } = sortOut(people);
   if (unique.length === 0) throw new AppError("VALIDATION_FAILED");
-  const stored = await prisma.contact.count({ where: { list: { businessId } } });
-  if (stored + unique.length > MAX_STORED) throw new AppError("LISTS_FULL");
 
   const id = await prisma.$transaction(async (tx) => {
+    await makeRoom(tx, businessId, unique.length);
     const list = await tx.contactList.create({ data: { businessId, name, people: { createMany: { data: unique } } }, select: { id: true } });
     await logActivity({ action: "list.saved", userId: me.id, businessId, visitor }, tx);
     return list.id;

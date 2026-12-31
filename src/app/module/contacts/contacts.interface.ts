@@ -2,6 +2,8 @@ export interface ListView {
   id: string;
   name: string;
   people: number;
+  /** When the last campaign with it started, or will start */
+  usedAt: Date | null;
   createdAt: Date;
 }
 
@@ -25,5 +27,7 @@ export interface PersonView {
 export interface StoppedView {
   id: string;
   phone: string;
+  /** They pressed "stop" on the page behind a link, so only they can undo it */
+  byThemself: boolean;
   createdAt: Date;
 }
