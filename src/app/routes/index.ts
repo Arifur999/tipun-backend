@@ -1,7 +1,9 @@
 import express, { Router } from "express";
 import { AuthRoutes } from "../module/auth/auth.route.js";
+import { CampaignRoutes } from "../module/campaign/campaign.route.js";
 import { ContactRoutes } from "../module/contacts/contacts.route.js";
 import { HealthRoutes } from "../module/health/health.route.js";
+import { ReplyRoutes } from "../module/reply/reply.route.js";
 import { WalletRoutes } from "../module/wallet/wallet.route.js";
 
 const router = Router();
@@ -12,6 +14,8 @@ const moduleRoutes = [
   { path: "/health", route: HealthRoutes },
   { path: "/auth", route: AuthRoutes },
   { path: "/wallet", route: WalletRoutes },
+  { path: "/campaigns", route: CampaignRoutes },
+  { path: "/replies", route: ReplyRoutes },
 ];
 
 moduleRoutes.forEach(({ path, route }) => router.use(path, smallBody, route));
