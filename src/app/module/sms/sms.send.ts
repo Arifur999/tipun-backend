@@ -2,7 +2,7 @@ import { Prisma, type Sms } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { inBackground } from "../../lib/background.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
-import { smsRate, type Rate } from "../../lib/prices.js";
+import { rateFor, type Rate } from "../../lib/prices.js";
 import { sms as supplier, type SmsResult } from "../../lib/sms.js";
 import { logger } from "../../shared/logger.js";
 import { giveBack, spend } from "../apikey/apikey.spend.js";
@@ -20,6 +20,9 @@ const MAX_WAIT = 5 * MINUTE;
 
 /** What an SMS of so many parts costs the customer, and what it costs us */
 export const priceOf = (parts: number, { sell, buy }: Rate) => ({ price: sell.times(parts), cost: buy.times(parts) });
+
+/** An SMS under the name of the business has a price of its own. */
+export const smsRate = (businessId: string, sender?: string | null) => rateFor(businessId, sender ? "BRAND_SMS" : "SMS");
 
 /** The customer's server hears what became of an SMS their software sent. A code has no id they know. */
 const isReported = (sms: Sms) => sms.apiKeyId !== null && !sms.isCode;
@@ -58,7 +61,7 @@ async function refuse(sms: Sms, problem: string) {
 export async function handOver(sms: Sms, { mayWait }: { mayWait: boolean }) {
   let result: SmsResult;
   try {
-    result = await (sms.isTest ? supplier.pretend : supplier.deliver)(sms.phone, sms.text);
+    result = await (sms.isTest ? supplier.pretend : supplier.deliver)(sms.phone, sms.text, sms.sender);
   } catch (error) {
     logger.error(`No answer from the supplier for SMS ${sms.id}`, error);
     result = { state: "REFUSED", problem: "NO_ANSWER" };
@@ -95,6 +98,8 @@ interface OneSms {
   businessId: string;
   phone: string;
   text: string;
+  /** The name it goes out under, if not our usual number */
+  sender?: string | null;
   name?: string | null;
   linkCode?: string | null;
 }
@@ -105,7 +110,7 @@ interface OneSms {
  */
 export async function sendOne(sms: OneSms, code?: { keyId: string; kept: string }) {
   const parts = countParts(sms.text);
-  const { price, cost } = priceOf(parts, await smsRate(sms.businessId));
+  const { price, cost } = priceOf(parts, await smsRate(sms.businessId, sms.sender));
   const row = await prisma.$transaction(async (tx) => {
     const about = { text: code?.kept ?? sms.text, apiKeyId: code?.keyId, isCode: Boolean(code) };
     const created = await tx.sms.create({ data: { ...sms, ...about, parts, price, cost, status: "SENDING", claimedAt: new Date() } });
@@ -126,7 +131,7 @@ async function sendNow(id: string) {
 /** Puts one SMS of a customer's software in line and charges for it. It leaves right after, without the customer waiting for our supplier. */
 export async function queueOne(sms: OneSms & { apiKeyId: string; onceKey: string | null; isTest: boolean }) {
   const parts = countParts(sms.text);
-  const { price, cost } = sms.isTest ? FREE : priceOf(parts, await smsRate(sms.businessId));
+  const { price, cost } = sms.isTest ? FREE : priceOf(parts, await smsRate(sms.businessId, sms.sender));
   const row = await prisma.$transaction(async (tx) => {
     const created = await tx.sms.create({ data: { ...sms, parts, price, cost } });
     if (sms.isTest) return created;

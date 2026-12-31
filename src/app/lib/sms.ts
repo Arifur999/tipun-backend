@@ -5,7 +5,8 @@ import { logger } from "../shared/logger.js";
 /** What the supplier did with one SMS. BUSY means it surely did not go out and may be tried again. */
 export type SmsResult = { state: "SENT"; supplierRef: string } | { state: "REFUSED"; problem: string } | { state: "BUSY" };
 
-type Supplier = (to: string, text: string) => Promise<SmsResult>;
+/** `sender` is the name phones show. Null means our usual number. */
+type Supplier = (to: string, text: string, sender: string | null) => Promise<SmsResult>;
 
 /** Nobody gets anything. A number ending in 0000 is refused, so that can be tried too. */
 const pretend = async (to: string): Promise<SmsResult> =>
@@ -13,18 +14,18 @@ const pretend = async (to: string): Promise<SmsResult> =>
 
 /** One entry per supplier. "log" is for development: the text shows up in the terminal and nobody gets an SMS. */
 const suppliers: Record<typeof env.SMS_SUPPLIER, Supplier> = {
-  log: async (to, text) => {
-    logger.info(`SMS to ${to}: ${text}`);
+  log: async (to, text, sender) => {
+    logger.info(`SMS to ${to}${sender ? ` from ${sender}` : ""}: ${text}`);
     return pretend(to);
   },
 };
 
 /** Hands an SMS of a customer to the supplier. */
-const deliver = (to: string, text: string) => suppliers[env.SMS_SUPPLIER](to, text);
+const deliver: Supplier = (...message) => suppliers[env.SMS_SUPPLIER](...message);
 
 /** Sends an SMS from Tipun itself, such as a login code. Throws when it did not go out. */
 async function send(to: string, text: string) {
-  const result = await suppliers[env.SMS_SUPPLIER](to, text);
+  const result = await suppliers[env.SMS_SUPPLIER](to, text, null);
   if (result.state !== "SENT") throw new Error(`The supplier did not take the SMS: ${result.state === "REFUSED" ? result.problem : result.state}`);
 }
 

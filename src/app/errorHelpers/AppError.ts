@@ -42,6 +42,7 @@ const REASONS = {
   NOT_ENOUGH_BALANCE: [status.PAYMENT_REQUIRED, "The balance is too low"],
   PRICE_CHANGED: [status.CONFLICT, "The campaign costs more now, look at the price again"],
   NOBODY_LEFT: [status.CONFLICT, "Nobody in this list can get the SMS"],
+  SENDER_NOT_ON: [status.FORBIDDEN, "This sender name is not turned on for your account"],
   LISTS_FULL: [status.CONFLICT, "There is no room for more people, delete an old list first"],
   KEYS_FULL: [status.CONFLICT, "There are too many API keys"],
   SECRET_JUST_CHANGED: [status.CONFLICT, "The old webhook secret still works, change it again tomorrow"],
