@@ -1,14 +1,18 @@
-import type { PaymentMethod, RechargeStatus, WalletEntryKind } from "../../../generated/prisma/client.js";
+import type { PaidService, PaymentMethod, RechargeStatus, WalletEntryKind } from "../../../generated/prisma/client.js";
 
 /** Taka travels as text with both paisa digits, such as "1000.00", because numbers in JSON can lose a paisa. */
 type Taka = string;
 
+export interface ServicePrice {
+  now: Taka;
+  /** One that starts later */
+  next: { price: Taka; from: Date } | null;
+}
+
 export interface WalletView {
   balance: Taka;
-  /** What one SMS and one minute of calling cost */
-  prices: { sms: Taka; callMinute: Taka };
-  /** A price for one SMS that starts later */
-  nextPrice: { sms: Taka; from: Date } | null;
+  /** What one SMS part and one minute of calling cost this customer */
+  prices: Record<PaidService, ServicePrice>;
   minRecharge: number;
   maxRecharge: number;
   /** The ways to pay that work right now */

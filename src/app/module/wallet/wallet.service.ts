@@ -1,25 +1,32 @@
 import { env } from "../../../config/env.js";
+import type { PaidService, Prisma } from "../../../generated/prisma/client.js";
 import { plannedRate, usualRate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer } from "../auth/auth.interface.js";
-import type { WalletEntryView, WalletView } from "./wallet.interface.js";
+import type { ServicePrice, WalletEntryView, WalletView } from "./wallet.interface.js";
 import { MAX_RECHARGE, MIN_RECHARGE } from "./wallet.validation.js";
 
+/** What a service costs this customer. Someone with a price of their own keeps it when the usual one changes. */
+async function priceOf(service: PaidService, own: Prisma.Decimal | null): Promise<ServicePrice> {
+  const [usual, planned] = await Promise.all([usualRate(service), plannedRate(service)]);
+  const next = own || !planned || planned.sell.equals(usual.sell) ? null : { price: planned.sell.toFixed(2), from: planned.startsAt };
+  return { now: (own ?? usual.sell).toFixed(2), next };
+}
+
 async function get(me: Customer): Promise<WalletView> {
-  const [{ balance, smsPrice }, sms, callMinute, planned] = await Promise.all([
-    prisma.business.findUniqueOrThrow({ where: { id: me.business.id }, select: { balance: true, smsPrice: true } }),
-    usualRate("SMS"),
-    usualRate("CALL_MINUTE"),
-    plannedRate("SMS"),
+  const { balance, ...own } = await prisma.business.findUniqueOrThrow({
+    where: { id: me.business.id },
+    select: { balance: true, smsPrice: true, brandPrice: true, callPrice: true },
+  });
+  const [SMS, BRAND_SMS, CALL_MINUTE] = await Promise.all([
+    priceOf("SMS", own.smsPrice),
+    priceOf("BRAND_SMS", own.brandPrice),
+    priceOf("CALL_MINUTE", own.callPrice),
   ]);
-  const smsNow = smsPrice ?? sms.sell;
-  // Someone with a price of their own keeps it
-  const next = smsPrice || !planned || planned.sell.equals(smsNow) ? null : { sms: planned.sell.toFixed(2), from: planned.startsAt };
   return {
     balance: balance.toFixed(2),
-    prices: { sms: smsNow.toFixed(2), callMinute: callMinute.sell.toFixed(2) },
-    nextPrice: next,
+    prices: { SMS, BRAND_SMS, CALL_MINUTE },
     minRecharge: MIN_RECHARGE,
     maxRecharge: MAX_RECHARGE,
     methods: ["BKASH", "NAGAD", "CARD", ...(env.BANK_ACCOUNT ? (["BANK"] as const) : [])],

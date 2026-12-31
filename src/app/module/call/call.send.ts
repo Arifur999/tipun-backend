@@ -2,7 +2,7 @@ import { Prisma, type Call } from "../../../generated/prisma/client.js";
 import { inBackground } from "../../lib/background.js";
 import { calls as supplier, type CallEnd, type CallResult } from "../../lib/call.js";
 import { isDaytime } from "../../lib/daytime.js";
-import { callRate } from "../../lib/prices.js";
+import { rateFor } from "../../lib/prices.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { logger } from "../../shared/logger.js";
 import { giveBack, spend } from "../apikey/apikey.spend.js";
@@ -121,7 +121,7 @@ const FREE = { price: new Prisma.Decimal(0), cost: new Prisma.Decimal(0) };
 
 /** Puts one call of a customer's software in line and takes the price of a minute. The phone rings right after, without the customer waiting for our supplier. */
 export async function queueCall(call: NewCall) {
-  const { sell, buy } = await callRate();
+  const { sell, buy } = await rateFor(call.businessId, "CALL_MINUTE");
   const { price, cost } = call.isTest ? FREE : { price: sell, cost: buy };
   const row = await prisma.$transaction(async (tx) => {
     const created = await tx.call.create({ data: { ...call, price, cost } });
