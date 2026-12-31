@@ -57,6 +57,12 @@ export const smsText = {
     language === "bn"
       ? `Tipun সতর্কতা: ${reason} আবার হলে অ্যাকাউন্ট ব্যান হতে পারে।`
       : `Tipun warning: ${reason} If it happens again, your account can be banned.`,
+  areaPriced: (language: Language) =>
+    language === "bn" ? "Tipun: এলাকা ধরে পাঠানোর দাম দেওয়া হয়েছে। প্যানেলে দেখুন।" : "Tipun: your order by area has a price now. See it in your panel.",
+  areaRefused: (language: Language, reason: string) =>
+    language === "bn" ? `Tipun: এলাকা ধরে পাঠানোর অর্ডারটা নেওয়া গেল না। ${reason}` : `Tipun: we could not take your order by area. ${reason}`,
+  areaDone: (language: Language, people: number) =>
+    language === "bn" ? `Tipun: এলাকার অর্ডার শেষ, ${people} জনের কাছে গেছে।` : `Tipun: your order by area is done. It reached ${people} people.`,
   recharged: (language: Language, taka: string) =>
     language === "bn" ? `Tipun: আপনার ব্যালেন্সে ৳${taka} যোগ হয়েছে।` : `Tipun: BDT ${taka} was added to your balance.`,
   suspended: (language: Language, reason: string) =>
