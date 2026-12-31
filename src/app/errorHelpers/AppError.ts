@@ -48,7 +48,7 @@ const REASONS = {
   KEY_WRONG: [status.UNAUTHORIZED, "The API key is wrong or turned off"],
   IP_NOT_ALLOWED: [status.FORBIDDEN, "This key does not work from this IP address"],
   DAILY_LIMIT: [status.PAYMENT_REQUIRED, "This key has spent its limit for today"],
-  ONCE_KEY_REUSED: [status.UNPROCESSABLE_ENTITY, "This Idempotency-Key was already used for a different SMS"],
+  ONCE_KEY_REUSED: [status.UNPROCESSABLE_ENTITY, "This Idempotency-Key was already used for a different request"],
   SMS_NOT_SENT: [status.BAD_GATEWAY, "The SMS could not be sent"],
   TEXT_NOT_ALLOWED: [status.UNPROCESSABLE_ENTITY, "This text looks like a scam. Shortened links, and prizes that ask for a link or a PIN, are not allowed"],
   ALREADY_DONE: [status.CONFLICT, "Someone has already taken care of this"],
