@@ -8,6 +8,8 @@ export interface DayView {
   /** 2027-01-31 in Bangladesh */
   day: string;
   sms: number;
+  /** The ones somebody picked up */
+  calls: number;
   sales: Taka;
   cost: Taka;
   profit: Taka;

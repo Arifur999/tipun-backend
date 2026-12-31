@@ -124,21 +124,35 @@ describe("prices", () => {
 it("today counts what went out, what it cost us and what is left", async () => {
   const { browser: admin } = await newAdmin();
   await prisma.price.create({ data: { service: "SMS", sell: "0.40", buy: "0.25", startsAt: new Date(Date.now() - 1000) } });
-  // Earlier tests sent SMS as well
-  await prisma.sms.updateMany({ data: { claimedAt: new Date(Date.now() - 30 * DAY) } });
-  const [{ software, businessId }, test] = [await newSoftware(), await newSoftware("TEST")];
+  // Earlier tests sent SMS and made calls as well
+  const longAgo = { data: { claimedAt: new Date(Date.now() - 30 * DAY) } };
+  await Promise.all([prisma.sms.updateMany(longAgo), prisma.call.updateMany(longAgo)]);
+  const [{ software, businessId, phone }, test] = [await newSoftware(), await newSoftware("TEST")];
   await software.send("/sms", parcel);
   await software.send("/sms", { ...parcel, text: "ক".repeat(100) });
   await test.software.send("/sms", parcel);
   delivered.mockResolvedValue({ state: "REFUSED", problem: "Wrong number" });
   await software.send("/sms", parcel);
+  const call = { businessId, phone: "+8801712345678", price: "0.60", cost: "0.46", claimedAt: new Date() };
+  await prisma.call.createMany({
+    data: [
+      { ...call, status: "ANSWERED" },
+      { ...call, status: "MISSED" },
+      { ...call, status: "ANSWERED", isTest: true },
+    ],
+  });
 
   const { days, top, costUnknown } = await today(admin);
   expect(days).toHaveLength(7);
-  expect(days.at(-1)).toEqual({ day: dhakaDay(), sms: 3, sales: "1.20", cost: "0.75", profit: "0.45" });
-  expect(days[0]).toMatchObject({ sms: 0, sales: "0.00" });
-  expect(top).toMatchObject([{ id: businessId, spent: "1.20" }]);
-  expect(costUnknown).toBe(false);
+  expect(days.at(-1)).toEqual({ day: dhakaDay(), sms: 3, calls: 1, sales: "1.80", cost: "1.21", profit: "0.59" });
+  expect(days[0]).toMatchObject({ sms: 0, calls: 0, sales: "0.00" });
+  expect(top).toMatchObject([{ id: businessId, spent: "1.80" }]);
+  // What we pay for calls is not filled in yet
+  expect(costUnknown).toBe(true);
+  await prisma.price.create({ data: { service: "CALL_MINUTE", sell: "0.60", buy: "0.46", startsAt: new Date(Date.now() - 1000) } });
+  expect((await today(admin)).costUnknown).toBe(false);
+  const [customer] = (await admin.read(`/admin/customers?find=${phone.slice(-8)}`)).body.data;
+  expect(customer).toMatchObject({ id: businessId, spentThisMonth: "1.80" });
 });
 
 it("a rule that is off holds nothing back", async () => {

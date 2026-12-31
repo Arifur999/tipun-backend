@@ -17,6 +17,7 @@ import type { Me, Visitor } from "../auth/auth.interface.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import type { CustomerDetail, CustomerView } from "./admin.interface.js";
 import { ADMIN_LIMITS } from "./admin.limits.js";
+import { soldSince } from "./admin.sales.js";
 import type { BalanceInput } from "./admin.validation.js";
 
 const tabs = {
@@ -37,12 +38,9 @@ function matching(find: string): Prisma.BusinessWhereInput {
 }
 
 const spentSince = async (businessIds: string[], from: Date) => {
-  const rows = await prisma.sms.groupBy({
-    by: ["businessId"],
-    where: { businessId: { in: businessIds }, status: "SENT", isTest: false, createdAt: { gte: from } },
-    _sum: { price: true },
-  });
-  return new Map(rows.map(({ businessId, _sum }) => [businessId, _sum.price]));
+  const rows = await prisma.$queryRaw<{ businessId: string; spent: Prisma.Decimal }[]>`
+    SELECT "businessId", SUM(price) AS spent FROM ${soldSince(from)} WHERE "businessId" = ANY(${businessIds}::uuid[]) GROUP BY 1`;
+  return new Map(rows.map(({ businessId, spent }) => [businessId, new Prisma.Decimal(spent)]));
 };
 
 async function viewsOf(businesses: Business[]): Promise<CustomerView[]> {
