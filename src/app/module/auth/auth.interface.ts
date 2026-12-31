@@ -1,4 +1,4 @@
-import type { BusinessKind, Language, MemberRole, UserRole } from "../../../generated/prisma/client.js";
+import type { AccountLevel, BusinessKind, Language, MemberRole, UserRole } from "../../../generated/prisma/client.js";
 
 /** The person on the other side of the website */
 export interface Visitor {
@@ -36,7 +36,7 @@ export interface Me {
   role: UserRole;
   language: Language;
   /** Empty for a Super Admin, who belongs to no customer */
-  business: { id: string; name: string; kind: BusinessKind; role: MemberRole } | null;
+  business: { id: string; name: string; kind: BusinessKind; level: AccountLevel; role: MemberRole } | null;
 }
 
 /** Someone who belongs to a customer, so there is a balance, a number list and so on to work with */

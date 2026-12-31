@@ -94,7 +94,7 @@ async function whoIs(visitor: Visitor): Promise<Me | null> {
     phone,
     role,
     language,
-    business: first ? { id: first.business.id, name: first.business.name, kind: first.business.kind, role: first.role } : null,
+    business: first ? { id: first.business.id, name: first.business.name, kind: first.business.kind, level: first.business.level, role: first.role } : null,
   };
 }
 
