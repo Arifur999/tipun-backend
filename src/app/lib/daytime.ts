@@ -22,5 +22,12 @@ export function isDaytime(time: Date) {
   return hour >= OPENS && hour < CLOSES;
 }
 
+/** How long until calls may go out again, for whoever wants to try then */
+export function secondsToMorning(now = new Date()) {
+  const opens = startOfDhakaDay(now).getTime() + OPENS * HOUR;
+  const next = opens > now.getTime() ? opens : opens + 24 * HOUR;
+  return Math.ceil((next - now.getTime()) / 1000);
+}
+
 /** Some moment on the day a campaign really goes out: one that starts after 9 PM belongs to the next day. */
 export const sendingDay = (startAt: Date) => new Date(startAt.getTime() + NIGHT * HOUR);

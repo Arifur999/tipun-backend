@@ -38,6 +38,19 @@ const otp = z.strictObject(
   needsJson,
 );
 
+const KEYS = 'must look like {"1": "confirm", "2": "cancel"}, with digits as names';
+
+const call = z.strictObject(
+  {
+    to,
+    /** The name of a recording, as written on the Recordings page */
+    voice: z.string("must be the name of a recording").trim().min(1, "must be the name of a recording").max(60, "must be the name of a recording"),
+    /** What each key of the phone means. Without any, the person only listens. */
+    keys: z.record(z.string().regex(/^\d$/, KEYS), z.string(KEYS).trim().min(1, KEYS).max(30, "can have words of up to 30 letters"), KEYS).default({}),
+  },
+  needsJson,
+);
+
 const verify = z.strictObject(
   {
     id: z.string("must be the id you got when the code was sent").max(60, "must be the id you got when the code was sent"),
@@ -49,14 +62,15 @@ const verify = z.strictObject(
   needsJson,
 );
 
-/** The Idempotency-Key header. Without one every request sends an SMS. */
+/** The Idempotency-Key header. Without one every request sends an SMS or calls someone. */
 const onceKey = z
   .string()
   .regex(/^[\x21-\x7e]{1,100}$/, "must have 1 to 100 letters, digits or signs and no spaces")
   .nullable();
 
-export const ApiValidation = { sms, otp, verify, onceKey: z.object({ "Idempotency-Key": onceKey }) };
+export const ApiValidation = { sms, otp, call, verify, onceKey: z.object({ "Idempotency-Key": onceKey }) };
 
 export type SmsInput = z.output<typeof sms>;
+export type CallInput = z.output<typeof call>;
 export type OtpInput = z.output<typeof otp>;
 export type VerifyInput = z.output<typeof verify>;

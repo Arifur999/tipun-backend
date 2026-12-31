@@ -8,6 +8,8 @@ export const API_LIMITS = {
   /** Codes to one phone, counted per customer. Otherwise anyone could use a customer's login form to bother someone and run up the bill. */
   codes: { name: "api:codes", max: 5, minutes: 10 },
   codesPerDay: { name: "api:codes-day", max: 20, minutes: 24 * 60 },
+  /** Calls to one phone, counted per customer. More than that is nagging. */
+  callsPerDay: { name: "api:calls-day", max: 10, minutes: 24 * 60 },
 } satisfies Record<string, Limit>;
 
 /** Test keys count for themselves. They work from anywhere, so a lost one must not stop the real SMS of a customer. */
