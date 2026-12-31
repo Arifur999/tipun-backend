@@ -28,6 +28,7 @@ describe("what looks like spam in a text", () => {
 
   it("is not fooled by odd letters and invisible ones", () => {
     expect(rulesMetBy("You have w\u200Bon a pri\u200Bze")).toEqual(["PRIZE"]);
+    expect(rulesMetBy("You have w\u2063on a pri\u034Fze")).toEqual(["PRIZE"]);
     expect(sitesIn("ｂｉｔ．ｌｙ/x")).toEqual(["bit.ly"]);
   });
 

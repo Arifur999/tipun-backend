@@ -1,4 +1,5 @@
 import { env } from "../../../config/env.js";
+import { visible } from "../../utils/visible.js";
 
 /** What makes a text look like a scam or spam. A campaign with one of these waits until a Super Admin has read it. */
 export const TEXT_RULES = ["PRIZE", "SECRET", "LINK"] as const;
@@ -34,7 +35,10 @@ const LINKS = new RegExp(
 );
 
 /** The same letters written in odd ways, and invisible ones between them, are an old trick */
-export const plain = (text: string) => text.normalize("NFKC").replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "");
+export const plain = (text: string) =>
+  visible(text)
+    .normalize("NFKC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "");
 
 const isUnder = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 const isShort = (host: string) => [...SHORTENERS].some((site) => isUnder(host, site));

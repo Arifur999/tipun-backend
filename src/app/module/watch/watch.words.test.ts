@@ -20,6 +20,9 @@ describe("a text that threatens or abuses someone", () => {
     "You are a haramjada",
     "মে\u200Bরে ফে\u200Bলব তোকে",
     "I  will   ｋｉｌｌ you",
+    // Between the letters of "kill" stands one sign that nobody sees
+    ...["\u2063", "\u2061", "\u2064", "\u180E", "\u034F", "\uFE0F", "\u206A", "\u200D", "\u{E0061}"].map((hidden) => `I will ki${hidden}ll you`),
+    "I will kill\u3164you",
   ])("is seen in %s", (text) => expect(isHarmful(text)).toBe(true));
 
   it.each([
