@@ -40,13 +40,23 @@ const otp = z.strictObject(
 
 const KEYS = 'must look like {"1": "confirm", "2": "cancel"}, with digits as names';
 
+/** The database refuses some of these */
+const NO_CONTROL_CHARACTERS = /^\P{Cc}*$/u;
+const VOICE = "must be the name of a recording";
+
 const call = z.strictObject(
   {
     to,
     /** The name of a recording, as written on the Recordings page */
-    voice: z.string("must be the name of a recording").trim().min(1, "must be the name of a recording").max(60, "must be the name of a recording"),
+    voice: z.string(VOICE).trim().min(1, VOICE).max(60, VOICE).regex(NO_CONTROL_CHARACTERS, VOICE),
     /** What each key of the phone means. Without any, the person only listens. */
-    keys: z.record(z.string().regex(/^\d$/, KEYS), z.string(KEYS).trim().min(1, KEYS).max(30, "can have words of up to 30 letters"), KEYS).default({}),
+    keys: z
+      .record(
+        z.string().regex(/^\d$/, KEYS),
+        z.string(KEYS).trim().min(1, KEYS).max(30, "can have words of up to 30 letters").regex(NO_CONTROL_CHARACTERS, KEYS),
+        KEYS,
+      )
+      .default({}),
   },
   needsJson,
 );
