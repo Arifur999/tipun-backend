@@ -29,6 +29,9 @@ export async function lowestSmsPrice() {
   return next?.buy.greaterThan(now.buy) ? next.buy : now.buy;
 }
 
+/** What one minute of calling costs every customer now */
+export const callRate = () => usualRate("CALL_MINUTE");
+
 /** What one SMS costs this customer now: the price we agreed on with them, or else the usual one. */
 export async function smsRate(businessId: string): Promise<Rate> {
   const [usual, { smsPrice }] = await Promise.all([
