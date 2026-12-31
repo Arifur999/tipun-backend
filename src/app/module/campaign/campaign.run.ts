@@ -4,6 +4,8 @@ import { logActivity } from "../../lib/activity.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
+import { requireVerified } from "../kyc/kyc.level.js";
+import { payFor } from "../sms/sms.send.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { findMine, writeAll } from "./campaign.draft.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
@@ -16,6 +18,7 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
   const businessId = me.business.id;
   const draft = await findMine(id, me);
   if (draft.status !== "DRAFT") return;
+  requireVerified(me.business);
   await countTry(CAMPAIGN_LIMITS.start, businessId);
   const { messages, total } = await writeAll(draft);
   if (messages.length === 0) throw new AppError("NOBODY_LEFT");
@@ -35,7 +38,7 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
       await tx.sms.createMany({ data: messages.map((message) => ({ ...message, businessId, campaignId: id })) });
       await logActivity({ action: "campaign.started", userId: me.id, businessId, visitor }, tx);
       // Last, so the balance is locked for as short as possible
-      await moveMoney(tx, { businessId, kind: "SMS", amount: total.negated(), reference: `campaign:${id}` });
+      await payFor(tx, { businessId, price: total, reference: `campaign:${id}` });
     },
     { timeout: 30_000 },
   );
