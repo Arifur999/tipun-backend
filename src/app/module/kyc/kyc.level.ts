@@ -31,6 +31,20 @@ export async function checkDailySms(tx: Tx, businessId: string, plannedFor = new
   if ((row?.parts ?? 0) > DAILY_SMS) throw new AppError("SMS_LIMIT");
 }
 
+/** Calls of a customer's own software, until the business papers are checked. Campaigns call only people who got an SMS, and those are counted already. */
+export const DAILY_CALLS = 1000;
+
+/** Like checkDailySms, for a call that was just written down. */
+export async function checkDailyCalls(tx: Tx, businessId: string) {
+  const business = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { level: true } });
+  requireVerified(business);
+  if (business.level === "FULL") return;
+  const count = await tx.call.count({
+    where: { businessId, isTest: false, campaignId: null, createdAt: { gte: startOfDhakaDay() }, status: { not: "REFUSED" } },
+  });
+  if (count > DAILY_CALLS) throw new AppError("CALL_LIMIT");
+}
+
 const LEFT_US: SmsStatus[] = ["SENDING", "SENT"];
 
 /**
