@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { Browser, countSms, fillUp, idOf, lastCode, logIn, PASSWORD, saved, signUp, signUpConfirmed, smsSent, wrongCode } from "../../../test/website.js";
+import {
+  Browser,
+  countSms,
+  fillUp,
+  idOf,
+  lastCode,
+  logIn,
+  newAdmin,
+  PASSWORD,
+  saved,
+  signUp,
+  signUpConfirmed,
+  smsSent,
+  wrongCode,
+} from "../../../test/website.js";
 import { LIMITS } from "./auth.limits.js";
 
 const login = (browser: Browser, identifier: string, password = PASSWORD) => browser.post("/login", { identifier, password });
@@ -48,6 +62,18 @@ describe("login", () => {
 
     expect((await login(new Browser(), form.phone)).body.code).toBe("TOO_MANY_TRIES");
     expect((await login(browser, form.phone)).body.data).toEqual({ step: "done" });
+  });
+
+  it("lets a Super Admin in while strangers guess from everywhere, but not without the code", async () => {
+    const { userId, phone } = await newAdmin();
+    await fillUp(LIMITS.loginAnywhere, userId);
+    const browser = new Browser();
+    expect((await login(browser, phone)).body.data).toMatchObject({ step: "app", everyTime: true });
+    expect((await browser.get("/me")).status).toBe(401);
+    // Guessing from one place still ends after five
+    const attacker = new Browser();
+    for (let i = 0; i < 5; i++) await login(attacker, phone, `wrong-password-${i}`);
+    expect((await login(attacker, phone)).body.code).toBe("TOO_MANY_TRIES");
   });
 
   it("checks no more than five codes, also when many arrive at the same moment", async () => {

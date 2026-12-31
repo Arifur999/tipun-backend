@@ -52,8 +52,9 @@ async function login({ identifier, password }: LoginInput, visitor: Visitor): Pr
   const here = `${who}|${visitor.network}`;
   const tries = await countTry(LIMITS.loginHere, here);
   const remembered = await auth.api.findRememberedDevice({ body: { userId: user?.id ?? "" }, headers });
-  // A stranger who guesses from everywhere fills this one up. The owner's own devices do not have to wait for it.
-  if (!remembered.identifier) await countTry(LIMITS.loginAnywhere, who);
+  // A stranger who guesses from everywhere fills this one up. The owner's own devices do not have to wait for it, and neither does a
+  // Super Admin: nobody may shut out the one who can stop an attack, and their password alone opens nothing.
+  if (!remembered.identifier && !(user && provesEveryTime(user))) await countTry(LIMITS.loginAnywhere, who);
 
   const { response, cookies } = await callAuth(() =>
     auth.api.signInEmail({ body: { email: user?.email ?? NOBODY, password }, headers, returnHeaders: true }),
@@ -89,6 +90,7 @@ async function findHalfLoggedIn(headers: Headers) {
 
 /** Sends another code to someone whose password was right. Never next to the app: then a stolen SIM card would be enough again. */
 async function resendLoginCode(visitor: Visitor) {
+  await countTry(LIMITS.codeByIp, visitor.network);
   const headers = authHeaders(visitor, { ignoreSession: true });
   const user = await findHalfLoggedIn(headers);
   if (user.twoFactor?.verified) throw new AppError("NOT_ALLOWED");
