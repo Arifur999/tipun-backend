@@ -27,11 +27,14 @@ const SHORTENERS = new Set(
 
 /** Endings that are surely a website. "in", "me" or "be" only count with something behind them, because "Call.me" is a missing space. */
 const SURE =
-  "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|io|co|bd|ly|gl|gd|cc|tk|ml|ga|cf|gq|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech";
+  "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|io|co|bd|ly|gl|gd|cc|tk|ml|ga|cf|gq|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech|sbs|cfd|cam|ru|cn|zip|cyou|bond|pw|ws|lol";
 const HOST = "(?:[a-z0-9-]+\\.)+";
-/** "https://shop.com@bit.ly/x" and "https://bit.ly\x" both open bit.ly */
-const WHOLE = "(?:https?://|www\\.)(?:[^\\s/?#@\\\\]*@)?(?<full>[^\\s/:?#@\\\\]+)";
-const LINKS = new RegExp(`${WHOLE}|(?<![\\p{L}\\p{N}.@-])(?<bare>${HOST}(?:(?:${SURE})(?![\\p{L}\\p{N}-])|[a-z]{2,}(?=/)))`, "giu");
+/** "https://shop.com@bit.ly/x" and "https://bit.ly\x" both open bit.ly, and "https://evil.com,.shop.com" opens evil.com */
+const WHOLE = "(?:https?://|www\\.)(?:[^\\s/?#\\\\]*@)?(?<full>\\[[^\\]\\s]+\\]|[\\p{L}\\p{M}\\p{N}.-]+)";
+/** A longer name counts as a whole: "shop.com.evil.example" does not belong to shop.com */
+const SURE_END = `(?:${SURE})(?:\\.[a-z0-9-]+)*(?![\\p{L}\\p{N}-])`;
+const ADDRESS = "(?:\\d{1,3}\\.){3}\\d{1,3}(?=[/:]\\S)";
+const LINKS = new RegExp(`${WHOLE}|(?<![\\p{L}\\p{N}.@-])(?<bare>${ADDRESS}|${HOST}(?:${SURE_END}|[a-z]{2,}(?=/)))`, "giu");
 
 /** The same letters written in odd ways, and invisible ones between them, are an old trick */
 export const plain = (text: string) =>
@@ -45,10 +48,15 @@ export const leadsAway = (name: string) => sitesIn(name).length > 0 || /(?:\p{Nd
 
 const isShort = (host: string) => [...SHORTENERS].some((site) => isUnder(host, site));
 
+/** A phone ends a link at a sign nobody sees, so the text counts with a space there as well. Some browsers read these two as a dot. */
+const waysToRead = (text: string) => [text, text.replace(/\p{Default_Ignorable_Code_Point}/gu, " ")].map((way) => plain(way).replace(/。|%2e/giu, "."));
+
 /** The websites in a text, without our own */
 export function sitesIn(text: string) {
   const ours = new URL(env.WEB_URL).hostname;
-  const found = [...plain(text).matchAll(LINKS)].map(({ groups }) => (groups?.full ?? groups?.bare ?? "").toLowerCase().replace(/^www\.|[.,!)।]+$/gu, ""));
+  const found = waysToRead(text)
+    .flatMap((way) => [...way.matchAll(LINKS)])
+    .map(({ groups }) => (groups?.full ?? groups?.bare ?? "").toLowerCase().replace(/^www\.|[.,!)।]+$/gu, ""));
   return [...new Set(found)].filter((host) => host && host !== ours);
 }
 
