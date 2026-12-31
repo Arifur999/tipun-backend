@@ -37,6 +37,8 @@ export interface Me {
   phone: string;
   role: UserRole;
   language: Language;
+  /** Login asks their authenticator app for a code, and never sends one by SMS */
+  appOn: boolean;
   /** Empty for a Super Admin, who belongs to no customer */
   business: { id: string; name: string; kind: BusinessKind; level: AccountLevel; role: MemberRole } | null;
 }

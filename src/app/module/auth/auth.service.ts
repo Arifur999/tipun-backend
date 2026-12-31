@@ -103,7 +103,9 @@ async function finishLogin(code: string, rememberDevice: boolean, visitor: Visit
   const user = await findHalfLoggedIn(headers);
   // Better Auth counts wrong codes as well, but only after it has checked them. This one also holds when many arrive at once.
   const tries = await countTry(LIMITS.loginCode, user.id);
-  const { cookies } = await checkSecondStep(user, code, rememberDevice, headers).catch(async (error: unknown) => {
+  // Whoever can see every customer proves it every time
+  const mayRemember = rememberDevice && user.role !== "SUPER_ADMIN";
+  const { cookies } = await checkSecondStep(user, code, mayRemember, headers).catch(async (error: unknown) => {
     // Whoever this was knows the password
     if (tries === LIMITS.loginCode.max && isCode(error, "WRONG_CODE")) await logActivity({ action: "login.code_blocked", userId: user.id, visitor });
     throw error;
@@ -121,10 +123,10 @@ async function whoIs(visitor: Visitor): Promise<Login | null> {
   if (!session) return null;
   const user = await prisma.user.findUnique({
     where: { id: session.user.id, status: "ACTIVE" },
-    include: { memberships: { include: { business: true }, orderBy: { createdAt: "asc" }, take: 1 } },
+    include: { memberships: { include: { business: true }, orderBy: { createdAt: "asc" }, take: 1 }, twoFactor: { select: { verified: true } } },
   });
   if (!user) return null;
-  const { id, name, phone, role, language, emailVerified, pendingEmail, memberships } = user;
+  const { id, name, phone, role, language, emailVerified, pendingEmail, memberships, twoFactor } = user;
   const [first] = memberships;
   const me: Me = {
     id,
@@ -135,6 +137,7 @@ async function whoIs(visitor: Visitor): Promise<Login | null> {
     phone,
     role,
     language,
+    appOn: twoFactor?.verified ?? false,
     business: first ? { id: first.business.id, name: first.business.name, kind: first.business.kind, level: first.business.level, role: first.role } : null,
   };
   return { me, sessionId: session.session.id };
