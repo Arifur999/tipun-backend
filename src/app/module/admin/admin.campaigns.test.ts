@@ -9,10 +9,10 @@ import type { CampaignDetail, ReviewView } from "../campaign/campaign.interface.
 
 beforeEach(() => void delivered.mockReset().mockResolvedValue({ state: "SENT", supplierRef: "test" }));
 
-/** A customer with 10 taka and a list of two people */
-async function shop() {
+/** A customer with money and a list of two people */
+async function shop(money = "10") {
   const customer = await newCustomer();
-  await giveMoney(customer.businessId, "10");
+  await giveMoney(customer.businessId, money);
   const people = [{ name: "Rahima", phone: "01711000001" }, { phone: "01711000002" }];
   const list = await customer.browser.write("/contacts/lists", { name: "Winter offer", people });
   return { ...customer, listId: list.body.data.id as string };
@@ -114,6 +114,17 @@ describe("a campaign that looks like spam", () => {
     // Someone who has written to that many before may do it again
     await prisma.campaign.update({ where: { id: first }, data: { status: "FINISHED", settledAt: new Date() } });
     expect(await stateOf(mine.browser, await send(mine, "Your order is ready"))).toBe("LIVE");
+  });
+
+  it("is held too when many small ones start at the same moment", async () => {
+    const mine = await shop("1000");
+    const people = Array.from({ length: 598 }, (_, n) => ({ listId: mine.listId, phone: `+88018120${String(n).padStart(5, "0")}` }));
+    await prisma.contact.createMany({ data: people });
+    const drafts = await Promise.all(["A", "B", "C"].map((text) => mine.browser.write("/campaigns", { listId: mine.listId, text, startAt: null })));
+    const prices = drafts.map(({ body }) => body.data as { id: string; total: string });
+    await Promise.all(prices.map(({ id, total }) => mine.browser.write(`/campaigns/${id}/start`, { maxCost: total })));
+    const states = await Promise.all(prices.map(({ id }) => stateOf(mine.browser, id)));
+    expect(states.sort()).toEqual(["LIVE", "REVIEW", "REVIEW"]);
   });
 
   it("is held as well when the big one was cancelled after most of it went out", async () => {

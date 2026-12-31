@@ -13,7 +13,7 @@ import { unspendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { checkSender, findMine, forbidWrong, writeAll } from "./campaign.draft.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
-import { doubtsAbout } from "./campaign.rules.js";
+import { doubtsAbout, isFarMore } from "./campaign.rules.js";
 
 /** A campaign that calls needs a recording we have listened to. It cannot be deleted while the campaign starts. */
 async function requireVoice(tx: Tx, { voiceId }: Campaign) {
@@ -49,7 +49,8 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
     messages.map(({ text }) => text),
     me,
   );
-  const doubts = await doubtsAbout(businessId, messages);
+  const { doubts, examples } = await doubtsAbout(businessId, messages);
+  const review = { status: "REVIEW" as const, examples };
   const now = new Date();
   const startAt = draft.startAt && draft.startAt > now ? draft.startAt : now;
   await prisma.$transaction(
@@ -57,9 +58,12 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
       const { count } = await tx.campaign.updateMany({
         // Someone may have changed the draft while we wrote the messages
         where: { id, status: "DRAFT", updatedAt: draft.updatedAt },
-        data: { status: doubts.length > 0 ? "REVIEW" : "ACTIVE", doubts, startAt, people: messages.length, held: total },
+        data: { ...(doubts.length > 0 ? review : { status: "ACTIVE" }), doubts, startAt, people: messages.length, held: total },
       });
-      if (count === 0) throw new AppError("PRICE_CHANGED");
+      if (count === 0) {
+        if (await tx.campaign.count({ where: { id, status: "DRAFT" } })) throw new AppError("PRICE_CHANGED");
+        return;
+      }
       const written = await tx.sms.createManyAndReturn({
         data: messages.map((message) => ({ ...message, businessId, campaignId: id })),
         select: { id: true, phone: true },
@@ -73,6 +77,7 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
       // Last, so the balance is locked for as short as possible
       await payFor(tx, { businessId, price: smsTotal, reference: `campaign:${id}`, plannedFor: sendingDay(startAt) });
       if (call) await payForCalls(tx, businessId, callTotal, `campaign-calls:${id}`);
+      if (await isFarMore(tx, businessId)) await tx.campaign.update({ where: { id }, data: { ...review, doubts: [...doubts, "MANY"] } });
     },
     { timeout: 30_000 },
   );

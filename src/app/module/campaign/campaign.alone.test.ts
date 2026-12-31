@@ -109,7 +109,8 @@ describe("starting", () => {
   it("starts once, however often the button is pressed", async () => {
     const { browser, businessId, listId } = await customerWith("10");
     const price = await draft(browser, { listId });
-    await Promise.all(Array.from({ length: 5 }, () => start(browser, price)));
+    const answers = await Promise.all(Array.from({ length: 5 }, () => start(browser, price)));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
     await Promise.all([sendDue(daytime), sendDue(daytime), sendDue(daytime)]);
     await sendDue(daytime);
     expect(delivered).toHaveBeenCalledTimes(3);

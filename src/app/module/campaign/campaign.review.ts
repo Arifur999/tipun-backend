@@ -9,27 +9,11 @@ import { sms } from "../../lib/sms.js";
 import type { Paging } from "../../shared/paging.js";
 import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
-import { rememberable, rulesMetBy, TEXT_RULES } from "../sms/sms.rules.js";
+import { rememberable } from "../sms/sms.rules.js";
 import { raiseFlag, type Refusal } from "../watch/watch.flag.js";
 import type { ReviewView } from "./campaign.interface.js";
 import { RULES, type Rule } from "./campaign.rules.js";
 import { dropWaiting, RunService } from "./campaign.run.js";
-
-const EXAMPLES = 3;
-
-/**
- * What an admin reads before deciding: the SMS that met a rule, because a name far down in the list can hold the link.
- * Only when none did, as with too many people, it is simply the first few.
- */
-async function examplesOf(campaignId: string, knownLinks: string[]) {
-  const messages = await prisma.sms.findMany({ where: { campaignId }, orderBy: { id: "asc" }, select: { text: true } });
-  const texts = [...new Set(messages.map(({ text }) => text))];
-  const doubtful = texts.map((text) => ({ text, rules: rulesMetBy(text, knownLinks) })).filter(({ rules }) => rules.length > 0);
-  // One for every rule first, so a harmless link does not hide a lottery
-  const perRule = TEXT_RULES.flatMap((rule) => doubtful.find(({ rules }) => rules.includes(rule))?.text ?? []);
-  const shown = [...new Set([...perRule, ...doubtful.map(({ text }) => text)])];
-  return (shown.length > 0 ? shown : texts).slice(0, EXAMPLES);
-}
 
 /** The campaigns that wait for us, the one that waits longest first. */
 async function waiting({ take, skip }: Paging) {
@@ -38,7 +22,7 @@ async function waiting({ take, skip }: Paging) {
     prisma.campaign.findMany({
       where,
       include: {
-        business: { select: { id: true, name: true, kind: true, createdAt: true, knownLinks: true } },
+        business: { select: { id: true, name: true, kind: true, createdAt: true } },
         voice: { select: { name: true } },
       },
       orderBy: { updatedAt: "asc" },
@@ -47,15 +31,12 @@ async function waiting({ take, skip }: Paging) {
     }),
     prisma.campaign.count({ where }),
   ]);
-  type Waiting = (typeof rows)[number];
-  const viewOf = async ({ id, business: { knownLinks, ...business }, text, sender, people, held, doubts, startAt, updatedAt, voice, callAfter }: Waiting) => ({
-    ...{ id, business, text, sender, people, doubts, startAt },
-    examples: await examplesOf(id, knownLinks),
+  const campaigns = rows.map(({ id, business, text, sender, people, held, doubts, examples, startAt, updatedAt, voice, callAfter }): ReviewView => ({
+    ...{ id, business, text, sender, people, doubts, examples, startAt },
     held: held.toFixed(2),
     call: voice && callAfter ? { name: voice.name, after: callAfter } : null,
     since: updatedAt,
-  });
-  const campaigns: ReviewView[] = await Promise.all(rows.map(viewOf));
+  }));
   return { campaigns, total };
 }
 
