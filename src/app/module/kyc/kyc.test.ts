@@ -200,6 +200,8 @@ describe("before the NID is checked", () => {
     const listId = (await browser.write("/contacts/lists", { name: "Orders", people: [{ phone: "01711000001", name: "" }] })).body.data.id;
     const { data } = (await browser.write("/campaigns", { name: "Orders", listId, text: "Hello", startAt: null })).body;
     expect((await browser.write(`/campaigns/${data.id}/start`, { maxCost: data.total })).body.code).toBe("KYC_NEEDED");
+    expect((await browser.write(`/campaigns/${data.id}/test`)).body.code).toBe("KYC_NEEDED");
+    expect((await browser.read("/wallet")).body.data.balance).toBe("100.00");
   });
 });
 

@@ -1,10 +1,11 @@
-import type { AccountLevel } from "../../../generated/prisma/client.js";
+import type { AccountLevel, SmsStatus } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { startOfDhakaDay } from "../../lib/daytime.js";
-import type { Tx } from "../../lib/prisma.js";
+import { prisma, type Tx } from "../../lib/prisma.js";
 
 /** Until the business papers are checked. Long SMS count for every part. */
 export const DAILY_SMS = 1000;
+const DAY = 86_400_000;
 
 /** Money and real SMS are only for people who showed us their NID. */
 export function requireVerified({ level }: { level: AccountLevel }) {
@@ -12,15 +13,35 @@ export function requireVerified({ level }: { level: AccountLevel }) {
 }
 
 /**
- * Refuses more SMS than this customer may send on one day. Call it after the SMS are written down and moveMoney() ran in the
- * same transaction: that one locks the customer, so requests at the same moment are looked at one after the other.
+ * Refuses real SMS before the NID is checked, and more of them than this customer may send on one day. An SMS counts for the day
+ * it went out, and while it still waits for the day it is planned for. Call it after the SMS are written down and moveMoney() ran
+ * in the same transaction: that one locks the customer, so requests at the same moment are looked at one after the other.
  */
-export async function checkDailySms(tx: Tx, businessId: string) {
-  const { level } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { level: true } });
-  if (level === "FULL") return;
-  const { _sum } = await tx.sms.aggregate({
-    where: { businessId, isTest: false, createdAt: { gte: startOfDhakaDay() }, status: { notIn: ["REFUSED", "STOPPED", "CANCELLED"] } },
+export async function checkDailySms(tx: Tx, businessId: string, plannedFor = new Date()) {
+  const business = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { level: true } });
+  requireVerified(business);
+  if (business.level === "FULL") return;
+  const from = startOfDhakaDay(plannedFor);
+  const until = new Date(from.getTime() + DAY);
+  const [row] = await tx.$queryRaw<{ parts: number }[]>`
+    SELECT COALESCE(SUM(parts), 0)::int AS parts FROM sms LEFT JOIN campaigns ON campaigns.id = sms."campaignId"
+    WHERE sms."businessId" = ${businessId}::uuid AND NOT "isTest" AND sms.status NOT IN ('REFUSED', 'STOPPED', 'CANCELLED')
+      AND COALESCE("claimedAt", "startAt", sms."createdAt") >= ${from} AND COALESCE("claimedAt", "startAt", sms."createdAt") < ${until}`;
+  if ((row?.parts ?? 0) > DAILY_SMS) throw new AppError("SMS_LIMIT");
+}
+
+const LEFT_US: SmsStatus[] = ["SENDING", "SENT"];
+
+/**
+ * How many more this customer may send today, or null when there is no such limit. Campaigns ask for it in every round: one that
+ * was paused, or did not get done yesterday, may meet a day that is full already. The rest of it then waits for tomorrow.
+ */
+export async function roomToday(businessId: string) {
+  const { level } = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { level: true } });
+  if (level === "FULL") return null;
+  const { _sum } = await prisma.sms.aggregate({
+    where: { businessId, isTest: false, claimedAt: { gte: startOfDhakaDay() }, status: { in: LEFT_US } },
     _sum: { parts: true },
   });
-  if ((_sum.parts ?? 0) > DAILY_SMS) throw new AppError("SMS_LIMIT");
+  return Math.max(0, DAILY_SMS - (_sum.parts ?? 0));
 }
