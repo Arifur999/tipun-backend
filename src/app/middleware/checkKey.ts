@@ -5,6 +5,7 @@ import { prisma } from "../lib/prisma.js";
 import { requireVerified } from "../module/kyc/kyc.level.js";
 import { countTry, networkOf, type Limit } from "../lib/throttle.js";
 import catchAsync from "../shared/catchAsync.js";
+import { plainIp } from "../utils/plainIp.js";
 import { plainHash } from "../utils/secrets.js";
 
 /** Counted per network. A right key is never counted here. */
@@ -37,8 +38,7 @@ const findKey = (key: string) =>
 
 /** Lets a request through only with an API key that is on, from a server the key is tied to. */
 export const checkKey = catchAsync(async (req, res, next) => {
-  // An IPv4 address may arrive dressed up as IPv6
-  const ip = (req.ip ?? "").replace(/^::ffff:(?=\d+\.)/i, "");
+  const ip = plainIp(req.ip ?? "");
   const [, sent] = BEARER.exec(req.get("authorization") ?? "") ?? [];
   const key = sent ? await findKey(sent) : null;
   if (!key) {
