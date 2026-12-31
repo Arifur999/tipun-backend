@@ -79,6 +79,8 @@ export interface ReviewView {
   held: Taka;
   /** Names of the rules it met */
   doubts: string[];
+  /** The recording that people who do not answer hear in a call, or null when nobody is called */
+  call: { name: string; after: number } | null;
   startAt: Date | null;
   since: Date;
 }

@@ -38,6 +38,7 @@ async function waiting({ take, skip }: Paging) {
       where,
       include: {
         business: { select: { id: true, name: true, kind: true, createdAt: true, knownLinks: true } },
+        voice: { select: { name: true } },
       },
       orderBy: { updatedAt: "asc" },
       take,
@@ -45,10 +46,12 @@ async function waiting({ take, skip }: Paging) {
     }),
     prisma.campaign.count({ where }),
   ]);
-  const viewOf = async ({ id, business: { knownLinks, ...business }, text, people, held, doubts, startAt, updatedAt }: (typeof rows)[number]) => ({
+  type Waiting = (typeof rows)[number];
+  const viewOf = async ({ id, business: { knownLinks, ...business }, text, people, held, doubts, startAt, updatedAt, voice, callAfter }: Waiting) => ({
     ...{ id, business, text, people, doubts, startAt },
     examples: await examplesOf(id, knownLinks),
     held: held.toFixed(2),
+    call: voice && callAfter ? { name: voice.name, after: callAfter } : null,
     since: updatedAt,
   });
   const campaigns: ReviewView[] = await Promise.all(rows.map(viewOf));

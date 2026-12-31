@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { everyPage } from "../../../test/admin.js";
+import { newVoice } from "../../../test/voice.js";
 import { balance, giveMoney } from "../../../test/wallet.js";
 import { delivered, lastSms, newAdmin, newCustomer, type Browser } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
@@ -40,6 +41,15 @@ describe("a campaign that looks like spam", () => {
     expect(await inReview(admin, id)).toMatchObject({ doubts: ["PRIZE", "LINK"], examples: ["Hello lottery at evil-login.xyz", "Hello other.xyz"] });
   });
 
+  it("tells us that it also calls people, and what they hear", async () => {
+    const [{ browser: admin }, { browser, businessId, listId }] = [await newAdmin(), await shop()];
+    const { id: voiceId } = await newVoice(businessId);
+    const draft = { listId, text: "See www.nusrat-fashion.com", startAt: null, call: { voiceId, after: 2 } };
+    const { id, total } = (await browser.write("/campaigns", draft)).body.data as { id: string; total: string };
+    await browser.write(`/campaigns/${id}/start`, { maxCost: total });
+    expect(await inReview(admin, id)).toMatchObject({ call: { name: "Order confirm", after: 2 } });
+  });
+
   it("waits for us, and goes out once it is released", async () => {
     const [{ browser: admin }, mine] = [await newAdmin(), await shop()];
     const id = await send(mine, "Dear {name}, see www.nusrat-fashion.com");
@@ -51,6 +61,7 @@ describe("a campaign that looks like spam", () => {
       people: 2,
       held: "0.80",
       doubts: ["LINK"],
+      call: null,
     });
     // Nobody but us can let it go out
     await mine.browser.write(`/campaigns/${id}/resume`);
