@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { balance } from "../../../test/wallet.js";
+import { balance, giveMoney } from "../../../test/wallet.js";
 import { delivered, fillUp, newCustomer, type Browser } from "../../../test/website.js";
-import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
-import { moveMoney } from "../wallet/wallet.money.js";
 import type { CampaignDetail, PriceView } from "./campaign.interface.js";
+import { REPLY_LIMITS } from "../reply/reply.service.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
 import { sendDue } from "./campaign.sender.js";
 
@@ -19,8 +18,7 @@ type People = { name?: string; phone: string }[];
 async function customerWith(money: string, people: People = three) {
   const customer = await newCustomer();
   const { businessId, browser } = customer;
-  if (Number(money) > 0)
-    await prisma.$transaction((tx) => moveMoney(tx, { businessId, kind: "ADJUSTMENT", amount: new Prisma.Decimal(money), reference: `test:${businessId}` }));
+  await giveMoney(businessId, money);
   const list = await browser.write("/contacts/lists", { name: "Winter offer", people });
   return { ...customer, listId: list.body.data.id as string };
 }
@@ -214,13 +212,41 @@ describe("sending", () => {
     const { browser, listId } = await customerWith("10", three.slice(0, 1));
     const price = await draft(browser, { listId });
     await start(browser, price);
-    await prisma.sms.updateMany({ where: { campaignId: price.id }, data: { status: "SENDING", claimedAt: new Date() } });
-    await sendDue(new Date());
+    const claimed = (minutesAgo: number) =>
+      prisma.sms.updateMany({ where: { campaignId: price.id }, data: { status: "SENDING", claimedAt: new Date(Date.now() - minutesAgo * 60_000) } });
+    await claimed(9);
+    await sendDue(daytime);
     expect((await report(browser, price.id)).counts.SENDING).toBe(1);
-    await sendDue(new Date(Date.now() + 11 * 60_000));
+    await claimed(11);
+    await sendDue(daytime);
     expect(delivered).not.toHaveBeenCalled();
     expect(await report(browser, price.id)).toMatchObject({ state: "FINISHED", spent: "0.00", counts: { REFUSED: 1 } });
     expect(await balance(browser)).toBe("10.00");
+  });
+
+  it("gives every customer a turn, however much one of them sends", async () => {
+    const people = Array.from({ length: 60 }, (_, n) => ({ phone: `018${String(n).padStart(8, "0")}` }));
+    const big = await customerWith("2000", people);
+    for (let n = 0; n < 12; n++) await start(big.browser, await draft(big.browser, { listId: big.listId }));
+    const small = await customerWith("10", [{ phone: "01911000001" }]);
+    const price = await draft(small.browser, { listId: small.listId });
+    await start(small.browser, price);
+    await sendDue(daytime);
+    expect((await report(small.browser, price.id)).state).toBe("FINISHED");
+    expect(delivered).toHaveBeenCalledTimes(51);
+  });
+
+  it("copes with hundreds of refusals at once", async () => {
+    delivered.mockResolvedValue({ state: "REFUSED", problem: "OFF" });
+    const people = Array.from({ length: 50 }, (_, n) => ({ phone: `018${String(n).padStart(8, "0")}` }));
+    const customers = await Promise.all(Array.from({ length: 10 }, () => customerWith("20", people)));
+    const prices = await Promise.all(customers.map(({ browser, listId }) => draft(browser, { listId })));
+    await Promise.all(prices.map((price, n) => start(customers[n]!.browser, price)));
+    await sendDue(daytime);
+    for (const [n, { browser }] of customers.entries()) {
+      expect(await report(browser, prices[n]!.id)).toMatchObject({ state: "FINISHED", counts: { REFUSED: 50 } });
+      expect(await balance(browser)).toBe("20.00");
+    }
   });
 
   it("pauses, goes on, and gives back the rest when it is cancelled", async () => {
@@ -329,6 +355,32 @@ describe("the link in an SMS", () => {
 
     await visitor.write(`/replies/${code}`, { answer: "ALLOW" });
     expect(await draft(browser, { listId })).toMatchObject({ people: 3, stopped: 0 });
+  });
+
+  it("works for everyone behind one address, and slows down only who guesses", async () => {
+    const { browser, listId } = await customerWith("10", three.slice(0, 1));
+    const price = await draft(browser, { listId, text: "{link}" });
+    await start(browser, price);
+    await sendDue(daytime);
+    const code = codeIn(textsTo("+8801711000001")[0]);
+    await fillUp(REPLY_LIMITS.wrong, browser.ip);
+    expect((await browser.read("/replies/aaaaaaaa")).status).toBe(429);
+    expect((await browser.read(`/replies/${code}`)).status).toBe(200);
+    expect((await browser.write(`/replies/${code}`, { answer: "CONFIRMED" })).status).toBe(200);
+    await fillUp(REPLY_LIMITS.answer, code);
+    expect((await browser.write(`/replies/${code}`, { answer: "CANCELLED" })).status).toBe(429);
+  });
+
+  it("works when the supplier never said whether the SMS went out, and closes after 30 days", async () => {
+    const { browser, listId } = await customerWith("10", three.slice(0, 1));
+    delivered.mockRejectedValueOnce(new Error("timeout"));
+    const price = await draft(browser, { listId, text: "{link}" });
+    await start(browser, price);
+    await sendDue(daytime);
+    const code = codeIn(textsTo("+8801711000001")[0]);
+    expect((await browser.write(`/replies/${code}`, { answer: "STOP" })).status).toBe(200);
+    await prisma.sms.updateMany({ where: { linkCode: code }, data: { claimedAt: new Date(Date.now() - 31 * DAY) } });
+    expect((await browser.read(`/replies/${code}`)).body.code).toBe("LINK_EXPIRED");
   });
 
   it("gives nothing away for a wrong code and does not undo what the customer stopped by hand", async () => {
