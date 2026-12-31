@@ -20,6 +20,8 @@ const envSchema = z
     PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     // A real supplier gets its own name here once one is chosen
     SMS_SUPPLIER: z.enum(["log"]).default("log"),
+    // "none" switches calls off everywhere
+    CALL_SUPPLIER: z.enum(["none", "log"]).default("none"),
     MAIL_SUPPLIER: z.enum(["log"]).default("log"),
     PAYMENT_SUPPLIER: z.enum(["test"]).default("test"),
     // Where bank transfers go, as the customer should read it. Without it the bank is not offered.
@@ -31,6 +33,10 @@ const envSchema = z
   .refine((e) => e.NODE_ENV !== "production" || (e.SMS_SUPPLIER !== "log" && e.MAIL_SUPPLIER !== "log"), {
     path: ["SMS_SUPPLIER"],
     message: "production needs a real SMS and mail supplier, or login codes would only end up in the log",
+  })
+  .refine((e) => e.NODE_ENV !== "production" || e.CALL_SUPPLIER !== "log", {
+    path: ["CALL_SUPPLIER"],
+    message: "production needs a real call supplier or none, or customers would pay for calls nobody gets",
   })
   .refine((e) => e.NODE_ENV !== "production" || e.PAYMENT_SUPPLIER !== "test", {
     path: ["PAYMENT_SUPPLIER"],

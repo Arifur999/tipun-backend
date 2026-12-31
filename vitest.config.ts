@@ -22,6 +22,7 @@ export default defineConfig({
       AUTH_SECRET: "only-for-tests-auth-secret-000000000",
       WEB_APP_KEY: "only-for-tests-web-app-key-111111111",
       DATA_KEY: "only-for-tests-data-key-222222222222",
+      CALL_SUPPLIER: "log",
       BANK_ACCOUNT: "Test Bank, account 123",
     },
   },

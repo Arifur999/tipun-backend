@@ -22,6 +22,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...good, NODE_ENV: "production", WEB_URL: "https://tipun.test" })).toThrow("PAYMENT_SUPPLIER");
   });
 
+  it("refuses to start production with calls that reach nobody, but does without any", () => {
+    const live = { ...good, NODE_ENV: "production", WEB_URL: "https://tipun.test" };
+    expect(() => parseEnv({ ...live, CALL_SUPPLIER: "log" })).toThrow("CALL_SUPPLIER");
+    expect(() => parseEnv(live)).not.toThrow("CALL_SUPPLIER");
+  });
+
   it("refuses a production website without https", () => {
     expect(() => parseEnv({ ...good, NODE_ENV: "production", WEB_URL: "http://tipun.test" })).toThrow("WEB_URL");
   });
