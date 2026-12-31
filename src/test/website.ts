@@ -3,6 +3,7 @@ import request from "supertest";
 import { vi } from "vitest";
 import app from "../app.js";
 import { auth } from "../app/lib/auth.js";
+import { calls } from "../app/lib/call.js";
 import { mail } from "../app/lib/mail.js";
 import { prisma } from "../app/lib/prisma.js";
 import type { AccountLevel, Prisma } from "../generated/prisma/client.js";
@@ -17,6 +18,8 @@ export const PASSWORD = "rickshaw-mango-7-river";
 export const smsSent = vi.spyOn(sms, "send").mockResolvedValue();
 /** SMS of customers, such as campaigns */
 export const delivered = vi.spyOn(sms, "deliver").mockResolvedValue({ state: "SENT", supplierRef: "test" });
+/** Calls of customers. Nobody picks up, unless a test wants something else. */
+export const called = vi.spyOn(calls, "place").mockResolvedValue({ state: "TAKEN", supplierRef: "test", end: { answered: false, seconds: 0, pressed: null } });
 export const mailSent = vi.spyOn(mail, "send").mockResolvedValue();
 
 const smsTo = (phone: string) => smsSent.mock.calls.filter(([to]) => to === phone).map(([, text]) => text);
