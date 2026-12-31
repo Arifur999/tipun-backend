@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { newSoftware } from "../../../test/software.js";
+import { Browser, lastCode, lastSms, newAdmin, newCustomer, PASSWORD, signUp } from "../../../test/website.js";
+import { backgroundDone } from "../../lib/background.js";
+import { smsText } from "../../lib/messages.js";
+import { prisma } from "../../lib/prisma.js";
+import type { CustomerDetail, CustomerView } from "./admin.interface.js";
+
+const WRONG = "not-the-password-9";
+const parcel = { to: "01712345678", text: "Your order is on its way." };
+const reason = "Too many complaints";
+
+const find = async (admin: Browser, query: string) => (await admin.read(`/admin/customers?${query}`)).body.data as CustomerView[];
+const detail = async (admin: Browser, id: string) => (await admin.read(`/admin/customers/${id}`)).body.data as CustomerDetail;
+
+describe("customers", () => {
+  it("are found by a part of the number or the name, and shown with what they spent", async () => {
+    const [{ browser: admin }, { software, businessId, phone }] = [await newAdmin(), await newSoftware()];
+    await software.send("/sms", parcel);
+    const [found] = await find(admin, `find=${phone.slice(-8)}`);
+    expect(found).toMatchObject({ id: businessId, kind: "SOFTWARE_COMPANY", balance: "99.60", spentThisMonth: "0.40", smsPrice: "0.40", suspendedAt: null });
+    expect(await find(admin, `find=${phone.slice(-8)}&tab=shops`)).toEqual([]);
+    expect(await find(admin, "find=nobody%20has%20this%20name")).toEqual([]);
+    // Letters that mean something in SQL mean nothing here
+    expect(await find(admin, "find=%25%25%25%25")).toEqual([]);
+    expect(await detail(admin, businessId)).toMatchObject({
+      owner: { phone, appOn: false },
+      liveKeys: 1,
+      hasOwnPrice: false,
+      entries: [{ kind: "SMS" }, { kind: "ADJUSTMENT" }],
+    });
+  });
+
+  it("shows the email someone gave, also before it is confirmed", async () => {
+    const [{ browser: admin }, { form }] = [await newAdmin(), await signUp()];
+    const [found] = await find(admin, `find=${form.phone}`);
+    expect((await detail(admin, found?.id ?? "")).owner).toMatchObject({ email: form.email, emailVerified: false });
+  });
+});
+
+describe("suspending a customer", () => {
+  it("ends the login, the keys and the remembered devices at once, and tells them why", async () => {
+    const [{ browser: admin, userId: adminId }, { browser, software, businessId, userId, phone }] = [await newAdmin(), await newSoftware()];
+    await prisma.verification.create({ data: { identifier: `trust-device-${userId}`, value: userId, expiresAt: new Date(Date.now() + 60_000) } });
+    const answers = await Promise.all([1, 2].map(() => admin.write(`/admin/customers/${businessId}/suspend`, { reason })));
+    expect(answers.map(({ body }) => body.code).sort()).toEqual(["ALREADY_DONE", undefined]);
+    await backgroundDone();
+    expect((await browser.get("/me")).status).toBe(401);
+    expect((await new Browser().post("/login", { identifier: phone, password: PASSWORD })).body.code).toBe("ACCOUNT_SUSPENDED");
+    expect((await software.send("/sms", parcel)).status).toBe(403);
+    expect(await prisma.verification.count({ where: { value: userId } })).toBe(0);
+    expect(lastSms(phone)).toBe(smsText.suspended("bn", reason));
+    expect(await prisma.activityLog.findMany({ where: { businessId, action: "customer.suspended" } })).toMatchObject([{ userId: adminId, note: reason }]);
+    expect((await find(admin, `find=${phone.slice(-8)}&tab=suspended`)).map(({ id }) => id)).toEqual([businessId]);
+  });
+
+  it("is undone only with the password, and then everything works again", async () => {
+    const [{ browser: admin }, { software, businessId, phone }] = [await newAdmin(), await newSoftware()];
+    await admin.write(`/admin/customers/${businessId}/suspend`, { reason });
+    expect((await admin.write(`/admin/customers/${businessId}/allow`, { password: WRONG })).body.code).toBe("WRONG_PASSWORD");
+    expect((await software.send("/sms", parcel)).status).toBe(403);
+    expect((await admin.write(`/admin/customers/${businessId}/allow`, { password: PASSWORD })).status).toBe(200);
+    expect((await software.send("/sms", parcel)).status).toBe(201);
+    expect((await new Browser().post("/login", { identifier: phone, password: PASSWORD })).body.data.step).toBe("code");
+  });
+});
+
+describe("a price of their own", () => {
+  const setPrice = async (admin: Browser, id: string, smsPrice: string | null, password = PASSWORD) =>
+    (await admin.change(`/admin/customers/${id}/price`, { smsPrice, password })).body.code;
+
+  it("counts for the next SMS, and the customer sees it", async () => {
+    const [{ browser: admin }, { browser, software, businessId }] = [await newAdmin(), await newSoftware()];
+    expect(await setPrice(admin, businessId, "0.35")).toBeUndefined();
+    await software.send("/sms", parcel);
+    expect((await browser.read("/wallet")).body.data).toMatchObject({ balance: "99.65", prices: { sms: "0.35" } });
+    expect(await detail(admin, businessId)).toMatchObject({ smsPrice: "0.35", hasOwnPrice: true });
+    expect(await setPrice(admin, businessId, null)).toBeUndefined();
+    await software.send("/sms", parcel);
+    expect((await browser.read("/wallet")).body.data.balance).toBe("99.25");
+  });
+
+  it("needs the password and a real amount", async () => {
+    const [{ browser: admin }, { businessId }] = [await newAdmin(), await newCustomer()];
+    expect(await setPrice(admin, businessId, "0.35", WRONG)).toBe("WRONG_PASSWORD");
+    for (const odd of ["-1", "abc", "0.355", ""]) expect(await setPrice(admin, businessId, odd)).toBe("VALIDATION_FAILED");
+    expect((await detail(admin, businessId)).hasOwnPrice).toBe(false);
+  });
+});
+
+it("a lost authenticator app can be turned off, and login codes come by SMS again", async () => {
+  const [{ browser: admin }, { businessId, userId, phone }] = [await newAdmin(), await newCustomer()];
+  await prisma.twoFactor.update({ where: { userId }, data: { verified: true } });
+  const off = async (password: string) => (await admin.write(`/admin/customers/${businessId}/app-off`, { password })).body.code;
+  expect(await off(WRONG)).toBe("WRONG_PASSWORD");
+  expect(await off(PASSWORD)).toBeUndefined();
+  expect(await off(PASSWORD)).toBe("ALREADY_DONE");
+  await backgroundDone();
+  expect(lastSms(phone)).toBe(smsText.appOff("bn"));
+  expect((await new Browser().post("/login", { identifier: phone, password: PASSWORD })).body.data.step).toBe("code");
+  expect(lastCode(phone)).toMatch(/^\d{6}$/);
+});
+
+it("the log shows who did what, and only one customer's when asked", async () => {
+  const [{ browser: admin }, { businessId }] = [await newAdmin(), await newCustomer()];
+  await admin.write(`/admin/customers/${businessId}/suspend`, { reason });
+  const read = async (query: string) => (await admin.read(`/admin/log?${query}`)).body.data as { action: string }[];
+  expect(await read(`customer=${businessId}`)).toMatchObject([{ action: "customer.suspended", note: reason, who: { name: "Sadia", role: "SUPER_ADMIN" } }]);
+  expect(await read(`customer=${businessId}&tab=money`)).toEqual([]);
+  const team = (await read("tab=team")) as unknown as { who: { role: string } }[];
+  expect(new Set(team.map(({ who }) => who.role))).toEqual(new Set(["SUPER_ADMIN"]));
+});
