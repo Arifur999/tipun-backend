@@ -1,0 +1,28 @@
+enum VoiceStatus {
+  /// Nobody hears it before one of us has listened to it
+  WAITING
+  APPROVED
+  REFUSED
+}
+
+/// Something a customer recorded, to be played in calls
+model Voice {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  businessId String      @db.Uuid
+  /// The customer's own software uses this name too, so there is only one of each
+  name       String
+  status     VoiceStatus @default(WAITING)
+  /// Why we did not take it, exactly as the customer reads it
+  refusedFor String?
+  seconds    Int
+  /// A WAV file with the sound of a phone line: one channel, 8,000 samples a second, 16 bits each
+  audio      Bytes
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
+  decidedAt  DateTime?   @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, name])
+  @@index([status, createdAt])
+  @@map("voices")
+}
