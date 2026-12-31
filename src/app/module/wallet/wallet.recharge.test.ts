@@ -1,0 +1,114 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { signUp } from "../../../test/website.js";
+import { balance, press, start, startOne } from "../../../test/wallet.js";
+import { payment, type PaymentResult } from "../../lib/payment.js";
+import { prisma } from "../../lib/prisma.js";
+import { RechargeService } from "./wallet.recharge.js";
+
+const findRecharge = (id: string) => prisma.recharge.findUniqueOrThrow({ where: { id } });
+const paid = (supplierRef: string, amount = 500): PaymentResult => ({ state: "PAID", amount: new Prisma.Decimal(amount), supplierRef });
+
+const makeOlder = (id: string, hours: number) => prisma.recharge.update({ where: { id }, data: { createdAt: new Date(Date.now() - hours * 3_600_000) } });
+
+const askCompany = vi.spyOn(payment, "check");
+
+afterEach(() => askCompany.mockReset());
+
+describe("recharge", () => {
+  it("adds the money only after it was paid", async () => {
+    const { browser, id } = await startOne();
+    expect(await balance(browser)).toBe("0.00");
+    expect((await browser.read(`/wallet/recharges/${id}`)).body.data).toMatchObject({ status: "PENDING", testPayment: true, amount: "500.00" });
+    expect((await press(browser, id)).status).toBe(200);
+    expect(await balance(browser)).toBe("500.00");
+    expect((await browser.read(`/wallet/recharges/${id}`)).body.data).toMatchObject({ status: "PAID", testPayment: false });
+    const { data, meta } = (await browser.read("/wallet/entries")).body;
+    expect(data).toMatchObject([{ kind: "RECHARGE", amount: "500.00", balanceAfter: "500.00" }]);
+    expect(meta).toMatchObject({ page: 1, total: 1, totalPage: 1 });
+  });
+
+  it("sends the customer back to the page in their language", async () => {
+    const { browser } = await signUp();
+    expect((await start(browser)).body.data.payUrl).toMatch(/^http:\/\/localhost:3000\/en\/dashboard\/recharge\/[\w-]+$/);
+    expect((await start(browser, { language: "bn" })).body.data.payUrl).toMatch(/^http:\/\/localhost:3000\/dashboard\/recharge\/[\w-]+$/);
+  });
+
+  it("adds nothing for a failed or cancelled payment", async () => {
+    for (const state of ["FAILED", "CANCELLED"]) {
+      const { browser, id } = await startOne();
+      await press(browser, id, state);
+      expect((await findRecharge(id)).status).toBe(state);
+      expect(await balance(browser)).toBe("0.00");
+    }
+  });
+
+  it("adds the money once when the news arrives many times at once", async () => {
+    const { browser, id } = await startOne();
+    const recharge = await findRecharge(id);
+    await Promise.all(Array.from({ length: 12 }, () => RechargeService.settle(recharge, paid(`trx-${id}`))));
+    expect(await balance(browser)).toBe("500.00");
+  });
+
+  it("does not count one payment for two recharges", async () => {
+    const { browser, id } = await startOne();
+    const { id: second } = (await start(browser)).body.data as { id: string };
+    await RechargeService.settle(await findRecharge(id), paid(`trx-${id}`));
+    await expect(RechargeService.settle(await findRecharge(second), paid(`trx-${id}`))).rejects.toMatchObject({ code: "P2002" });
+    expect(await balance(browser)).toBe("500.00");
+    expect((await findRecharge(second)).status).toBe("PENDING");
+  });
+
+  it("adds nothing when another amount was paid", async () => {
+    const { browser, id } = await startOne();
+    await RechargeService.settle(await findRecharge(id), paid(`trx-${id}`, 10));
+    expect(await balance(browser)).toBe("0.00");
+    expect((await findRecharge(id)).status).toBe("PENDING");
+  });
+
+  it("cannot be failed again after it was paid", async () => {
+    const { browser, id } = await startOne();
+    await press(browser, id);
+    await press(browser, id, "FAILED");
+    expect((await findRecharge(id)).status).toBe("PAID");
+    expect(await balance(browser)).toBe("500.00");
+  });
+
+  it("shows the last state when the payment company does not answer", async () => {
+    const { browser, id } = await startOne();
+    askCompany.mockRejectedValue(new Error("no answer"));
+    const response = await browser.read(`/wallet/recharges/${id}`);
+    expect(response.status).toBe(200);
+    expect(response.body.data.status).toBe("PENDING");
+  });
+});
+
+describe("bank transfer", () => {
+  it("shows where to send the money and waits for a person", async () => {
+    const { browser, id } = await startOne({ method: "BANK" });
+    expect((await browser.read(`/wallet/recharges/${id}`)).body.data).toMatchObject({ bankAccount: "Test Bank, account 123", testPayment: false });
+    expect((await press(browser, id)).status).toBe(404);
+    await makeOlder(id, 48);
+    await RechargeService.checkUnfinished();
+    expect((await findRecharge(id)).status).toBe("PENDING");
+  });
+});
+
+describe("payments nobody came back from", () => {
+  it("adds the money when it was paid after all, even after we gave up", async () => {
+    const { browser, id } = await startOne();
+    await makeOlder(id, 25);
+    await RechargeService.checkUnfinished();
+    expect((await findRecharge(id)).status).toBe("CANCELLED");
+    await RechargeService.settle(await findRecharge(id), paid(`trx-${id}`));
+    expect(await balance(browser)).toBe("500.00");
+  });
+
+  it("asks the payment company about the ones still open", async () => {
+    const { browser, id } = await startOne();
+    await makeOlder(id, 1);
+    askCompany.mockImplementation(async (recharge) => (recharge.id === id ? paid(`trx-${id}`) : { state: "PENDING" }));
+    await RechargeService.checkUnfinished();
+    expect(await balance(browser)).toBe("500.00");
+  });
+});
