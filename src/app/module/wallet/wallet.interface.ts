@@ -24,6 +24,8 @@ export interface RechargeView {
 export interface RechargeDetail extends RechargeView {
   /** Where to send the money. Only for a bank transfer that has not arrived yet. */
   bankAccount: string | null;
+  /** What arrived, when that is not the amount of this recharge. We look at it before adding anything. */
+  paidAmount: Taka | null;
   /** True when the page itself shows "pay" and "cancel", because no payment company is connected */
   testPayment: boolean;
 }

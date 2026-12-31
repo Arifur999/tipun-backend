@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { newCustomer } from "../../../test/website.js";
+import { fillUp, newCustomer } from "../../../test/website.js";
 import { balance, press, start, startOne } from "../../../test/wallet.js";
 import { payment, type PaymentResult } from "../../lib/payment.js";
 import { prisma } from "../../lib/prisma.js";
+import { WALLET_LIMITS } from "./wallet.limits.js";
 import { RechargeService } from "./wallet.recharge.js";
 
 const findRecharge = (id: string) => prisma.recharge.findUniqueOrThrow({ where: { id } });
@@ -61,9 +62,10 @@ describe("recharge", () => {
 
   it("adds nothing when another amount was paid", async () => {
     const { browser, id } = await startOne();
-    await RechargeService.settle(await findRecharge(id), paid(`trx-${id}`, 10));
+    askCompany.mockResolvedValue(paid(`trx-${id}`, 10));
+    const shown = (await browser.read(`/wallet/recharges/${id}`)).body.data;
+    expect(shown).toMatchObject({ status: "PENDING", amount: "500.00", paidAmount: "10.00" });
     expect(await balance(browser)).toBe("0.00");
-    expect((await findRecharge(id)).status).toBe("PENDING");
   });
 
   it("cannot be failed again after it was paid", async () => {
@@ -95,6 +97,43 @@ describe("bank transfer", () => {
 });
 
 describe("payments nobody came back from", () => {
+  it("still shows the page to someone who looked too often", async () => {
+    const { browser, businessId } = await newCustomer();
+    const { id } = (await start(browser)).body.data as { id: string };
+    await fillUp(WALLET_LIMITS.checkRecharge, businessId);
+    expect((await browser.read(`/wallet/recharges/${id}`)).body.data.status).toBe("PENDING");
+    expect(askCompany).not.toHaveBeenCalled();
+  });
+
+  it("gets to a new one even when 250 older ones stay open", async () => {
+    const { browser, businessId } = await newCustomer();
+    const { id } = (await start(browser)).body.data as { id: string };
+    await makeOlder(id, 1);
+    await prisma.recharge.createMany({
+      data: Array.from({ length: 250 }, (_, n) => ({
+        code: `${businessId.slice(-12)}-${n}`,
+        businessId,
+        amount: 500,
+        method: "CARD" as const,
+        createdAt: new Date(Date.now() - 2 * 3_600_000),
+      })),
+    });
+    askCompany.mockImplementation(async (recharge) => (recharge.id === id ? paid(`trx-${id}`) : { state: "PENDING" }));
+    // Other tests leave unpaid recharges behind as well, so give the line a few rounds
+    for (let round = 0; round < 5 && (await findRecharge(id)).status === "PENDING"; round++) await RechargeService.checkUnfinished();
+    expect(await balance(browser)).toBe("500.00");
+    await prisma.recharge.deleteMany({ where: { businessId, method: "CARD" } });
+  });
+
+  it("finds money that arrived after the payment was cancelled", async () => {
+    const { browser, id } = await startOne();
+    await RechargeService.settle(await findRecharge(id), { state: "CANCELLED" });
+    await makeOlder(id, 30);
+    askCompany.mockImplementation(async (recharge) => (recharge.id === id ? paid(`trx-${id}`) : { state: "PENDING" }));
+    await RechargeService.checkUnfinished();
+    expect(await balance(browser)).toBe("500.00");
+  });
+
   it("adds the money when it was paid after all, even after we gave up", async () => {
     const { browser, id } = await startOne();
     await makeOlder(id, 25);

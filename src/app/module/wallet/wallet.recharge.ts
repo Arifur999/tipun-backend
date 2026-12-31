@@ -15,6 +15,8 @@ import { moveMoney } from "./wallet.money.js";
 import type { RechargeInput } from "./wallet.validation.js";
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /** No 0, O, 1, I or L: people read this code out on the phone and copy it onto a bank slip. */
 const CODE_LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -50,7 +52,9 @@ async function start({ amount, method, language }: RechargeInput, me: Customer, 
 async function settle(recharge: Recharge, result: PaymentResult) {
   if (result.state === "PENDING") return;
   if (result.state === "PAID" && !result.amount.equals(recharge.amount)) {
-    logger.error(`Recharge ${recharge.id} is for ${recharge.amount.toFixed(2)} but ${result.amount.toFixed(2)} was paid. Someone has to look at it.`);
+    const { count } = await prisma.recharge.updateMany({ where: { id: recharge.id, paidAmount: null }, data: { paidAmount: result.amount } });
+    if (count > 0)
+      logger.error(`Recharge ${recharge.id} is for ${recharge.amount.toFixed(2)} but ${result.amount.toFixed(2)} was paid. Someone has to look at it.`);
     return;
   }
   await prisma.$transaction(async (tx) => {
@@ -73,6 +77,17 @@ async function refresh(recharge: Recharge) {
   }
 }
 
+/** Too many looks in a row is no reason to hide the page. It then shows what we know already. */
+async function mayAsk(me: Customer) {
+  try {
+    await countTry(WALLET_LIMITS.checkRecharge, me.business.id);
+    return true;
+  } catch (error) {
+    if (error instanceof AppError) return false;
+    throw error;
+  }
+}
+
 const findMine = async (id: string, me: Customer) => {
   const recharge = await prisma.recharge.findUnique({ where: { id, businessId: me.business.id } });
   if (!recharge) throw new AppError("NOT_FOUND");
@@ -82,8 +97,7 @@ const findMine = async (id: string, me: Customer) => {
 /** One recharge. While it is unpaid, the payment company is asked first, so the page is right as soon as the customer comes back. */
 async function get(id: string, me: Customer): Promise<RechargeDetail> {
   let recharge = await findMine(id, me);
-  if (recharge.status === "PENDING" && recharge.method !== "BANK") {
-    await countTry(WALLET_LIMITS.checkRecharge, me.business.id);
+  if (recharge.status === "PENDING" && recharge.method !== "BANK" && (await mayAsk(me))) {
     await refresh(recharge);
     recharge = await findMine(id, me);
   }
@@ -91,6 +105,7 @@ async function get(id: string, me: Customer): Promise<RechargeDetail> {
   return {
     ...viewOf(recharge),
     bankAccount: waiting && recharge.method === "BANK" ? (env.BANK_ACCOUNT ?? null) : null,
+    paidAmount: waiting ? (recharge.paidAmount?.toFixed(2) ?? null) : null,
     testPayment: waiting && recharge.method !== "BANK" && isTestPayment,
   };
 }
@@ -114,18 +129,30 @@ async function pressTestButton(id: string, state: "PAID" | "FAILED" | "CANCELLED
 
 /**
  * Asks about payments nobody came back from: people pay and then close the browser.
- * After a day without money we stop waiting. Bank transfers wait for a person instead.
+ * After a day without money we stop waiting, but a late payment is still looked for once an hour until the third day.
+ * Bank transfers wait for a person instead.
  */
 async function checkUnfinished(now = Date.now()) {
+  const before = (time: number) => ({ lt: new Date(now - time) });
   const unfinished = await prisma.recharge.findMany({
-    where: { status: "PENDING", method: { not: "BANK" }, createdAt: { lt: new Date(now - 5 * MINUTE) } },
-    orderBy: { createdAt: "asc" },
+    where: {
+      method: { not: "BANK" },
+      createdAt: before(5 * MINUTE),
+      OR: [
+        { status: "PENDING" },
+        { status: { in: ["CANCELLED", "FAILED"] }, createdAt: { gt: new Date(now - 3 * DAY) }, OR: [{ checkedAt: null }, { checkedAt: before(HOUR) }] },
+      ],
+    },
+    // The one that has waited longest for a look comes first, so nothing blocks the line
+    orderBy: [{ checkedAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
     take: 200,
   });
+  // Written down before asking, so one that always fails goes to the back as well
+  await prisma.recharge.updateMany({ where: { id: { in: unfinished.map(({ id }) => id) } }, data: { checkedAt: new Date(now) } });
   for (const recharge of unfinished) {
     try {
       const result = await payment.check(recharge);
-      const tooOld = recharge.createdAt.getTime() < now - 24 * 60 * MINUTE;
+      const tooOld = recharge.createdAt.getTime() < now - DAY;
       await settle(recharge, result.state === "PENDING" && tooOld ? { state: "CANCELLED" } : result);
     } catch (error) {
       logger.error(`Could not check recharge ${recharge.id}`, error);
