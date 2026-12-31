@@ -26,6 +26,8 @@ pnpm test         # uses the database tipun_test, which it makes itself
 - Everything a customer owns has a `businessId`, and every query filters on it. Another customer's record is `NOT_FOUND`, never `NOT_ALLOWED`.
 - **Money moves only through `moveMoney()`**, inside the transaction it belongs to and with a `reference` that can exist once. Never write `Business.balance` yourself. Amounts travel as text (`toFixed(2)`).
 - A `StoppedNumber` gets nothing from that customer's campaigns, whatever list it is in. Check it when sending, not when saving a list.
+- **An SMS goes out at most once.** It is claimed (`SENDING`) before the supplier gets it, and one without an answer is never sent again and never charged. Campaigns send only through `sendDue`, from 9 AM to 9 PM.
+- A campaign takes the most it can cost when it starts and gives back the rest in `settle`, once.
 - Bodies are at most 20 kB. A module that needs more reads its own body after the login check, like `module/contacts`.
 - Only `payment.check` decides whether something was paid, never what comes back through a browser.
 - Ids are `uuid(7)`, times are `Timestamptz(3)`, money is `Decimal`, tables are snake_case and plural.
