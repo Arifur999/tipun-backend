@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import app from "../app.js";
 import { mail } from "../app/lib/mail.js";
 import { prisma } from "../app/lib/prisma.js";
+import type { AccountLevel } from "../generated/prisma/client.js";
 import { sms } from "../app/lib/sms.js";
 import type { Limit } from "../app/lib/throttle.js";
 import { keyedHash } from "../app/utils/secrets.js";
@@ -54,10 +55,10 @@ export class Browser {
 
   constructor(readonly ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`) {}
 
-  private async send(method: "get" | "post" | "put" | "delete", path: string, body?: object) {
+  private async send(method: "get" | "post" | "put" | "delete", path: string, body?: object | Buffer, type = "application/json") {
     const call = request(app)[method](`/api/v1${path}`).set("x-web-key", env.WEB_APP_KEY).set("x-client-ip", this.ip);
     if (this.cookies.size > 0) call.set("Cookie", [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "));
-    const response = body ? await call.send(body) : await call;
+    const response = body ? await call.set("Content-Type", type).send(body) : await call;
     for (const cookie of (response.headers["set-cookie"] as unknown as string[] | undefined) ?? []) {
       const [pair = "", ...attributes] = cookie.split(";");
       const [name = "", ...value] = pair.split("=");
@@ -75,6 +76,7 @@ export class Browser {
   write = (path: string, body: object = {}) => this.send("post", path, body);
   change = (path: string, body: object) => this.send("put", path, body);
   remove = (path: string) => this.send("delete", path);
+  upload = (path: string, data: Buffer, type = "image/jpeg") => this.send("put", path, data, type);
 }
 
 /** Signs up a new customer all the way and gives back the logged-in browser. */
@@ -90,8 +92,9 @@ export async function signUp(form = newForm()) {
 /**
  * A logged-in customer put straight into the database. Tests that are not about signing up use this one:
  * hashing passwords is slow on purpose, and hundreds of them would make every test run slow too.
+ * All their papers are checked already, unless a test wants another level.
  */
-export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "OWN_BUSINESS") {
+export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "OWN_BUSINESS", level: AccountLevel = "FULL") {
   const { phone, email, businessName } = newForm();
   const token = randomBytes(24).toString("base64url");
   const user = await prisma.user.create({
@@ -101,7 +104,7 @@ export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "O
       emailVerified: true,
       phone: saved(phone),
       sessions: { create: { token, expiresAt: new Date(Date.now() + 86_400_000) } },
-      memberships: { create: { role: "OWNER", business: { create: { name: businessName, kind } } } },
+      memberships: { create: { role: "OWNER", business: { create: { name: businessName, kind, level } } } },
     },
     include: { memberships: true },
   });
