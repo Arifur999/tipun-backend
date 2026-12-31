@@ -24,6 +24,11 @@ const REASONS = {
   PRICE_CHANGED: [status.CONFLICT, "The campaign costs more now, look at the price again"],
   NOBODY_LEFT: [status.CONFLICT, "Nobody in this list can get the SMS"],
   LISTS_FULL: [status.CONFLICT, "There is no room for more people, delete an old list first"],
+  KEYS_FULL: [status.CONFLICT, "There are too many API keys"],
+  KEY_WRONG: [status.UNAUTHORIZED, "The API key is wrong or turned off"],
+  IP_NOT_ALLOWED: [status.FORBIDDEN, "This key does not work from this IP address"],
+  DAILY_LIMIT: [status.PAYMENT_REQUIRED, "This key has spent its limit for today"],
+  ONCE_KEY_REUSED: [status.UNPROCESSABLE_ENTITY, "This Idempotency-Key was already used for a different SMS"],
   SMS_NOT_SENT: [status.BAD_GATEWAY, "The SMS could not be sent"],
   UNAVAILABLE: [status.SERVICE_UNAVAILABLE, "The service is not available right now"],
   SOMETHING_WRONG: [status.INTERNAL_SERVER_ERROR, "Something went wrong"],
@@ -38,9 +43,11 @@ class AppError extends Error {
     readonly code: ErrorCode,
     /** Seconds until another try makes sense */
     readonly retryAfter?: number,
+    /** Says more than the usual words, for developers who read our answer */
+    detail?: string,
   ) {
     const [statusCode, message] = REASONS[code];
-    super(message);
+    super(detail ?? message);
     this.statusCode = statusCode;
   }
 }
