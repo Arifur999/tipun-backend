@@ -1,0 +1,44 @@
+import status from "http-status";
+
+/** Every reason the website may have to explain. It turns the code into Bangla or English, so the words never live here. */
+const REASONS = {
+  VALIDATION_FAILED: [status.BAD_REQUEST, "Some fields are not right"],
+  BAD_REQUEST: [status.BAD_REQUEST, "The request could not be read"],
+  NOT_LOGGED_IN: [status.UNAUTHORIZED, "Log in first"],
+  WEBSITE_ONLY: [status.UNAUTHORIZED, "Only the Tipun website can use this address"],
+  WRONG_LOGIN: [status.UNAUTHORIZED, "The number, email or password is not right"],
+  WRONG_CODE: [status.UNAUTHORIZED, "The code is not right"],
+  CODE_EXPIRED: [status.BAD_REQUEST, "The code has expired, ask for a new one"],
+  STEP_EXPIRED: [status.BAD_REQUEST, "This took too long, start again"],
+  LINK_EXPIRED: [status.BAD_REQUEST, "The link has expired or was already used"],
+  WEAK_PASSWORD: [status.BAD_REQUEST, "The password is too easy to guess"],
+  EMAIL_TAKEN: [status.CONFLICT, "This email already has an account"],
+  PHONE_TAKEN: [status.CONFLICT, "This number already has an account"],
+  ALREADY_EXISTS: [status.CONFLICT, "This record already exists"],
+  ACCOUNT_LOCKED: [status.TOO_MANY_REQUESTS, "Too many wrong codes, wait 15 minutes"],
+  TOO_MANY_TRIES: [status.TOO_MANY_REQUESTS, "Too many tries, wait a little"],
+  ACCOUNT_SUSPENDED: [status.FORBIDDEN, "This account is suspended"],
+  NOT_ALLOWED: [status.FORBIDDEN, "You are not allowed to do this"],
+  NOT_FOUND: [status.NOT_FOUND, "Not found"],
+  SMS_NOT_SENT: [status.BAD_GATEWAY, "The SMS could not be sent"],
+  UNAVAILABLE: [status.SERVICE_UNAVAILABLE, "The service is not available right now"],
+  SOMETHING_WRONG: [status.INTERNAL_SERVER_ERROR, "Something went wrong"],
+} as const;
+
+export type ErrorCode = keyof typeof REASONS;
+
+class AppError extends Error {
+  readonly statusCode: number;
+
+  constructor(
+    readonly code: ErrorCode,
+    /** Seconds until another try makes sense */
+    readonly retryAfter?: number,
+  ) {
+    const [statusCode, message] = REASONS[code];
+    super(message);
+    this.statusCode = statusCode;
+  }
+}
+
+export default AppError;
