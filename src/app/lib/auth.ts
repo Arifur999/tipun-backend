@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthEndpoint } from "better-auth/api";
@@ -5,6 +6,7 @@ import { setSessionCookie } from "better-auth/cookies";
 import { twoFactor } from "better-auth/plugins";
 import { z } from "zod";
 import { env } from "../../config/env.js";
+import AppError from "../errorHelpers/AppError.js";
 import type { Language } from "../../generated/prisma/client.js";
 import { logger } from "../shared/logger.js";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../utils/password.js";
@@ -16,7 +18,10 @@ import { sms } from "./sms.js";
 
 const DAY = 24 * 60 * 60;
 
-/** Two calls of our own inside Better Auth. They have no web address, so only our own code can reach them. */
+/** Better Auth hides it when a code could not be sent. This carries the bad news from sendOTP back to sendLoginCode. */
+const loginSms = new AsyncLocalStorage<{ failed: boolean }>();
+
+/** Calls of our own inside Better Auth. They have no web address, so only our own code can reach them. */
 const tipunPlugin = {
   id: "tipun",
   endpoints: {
@@ -35,6 +40,20 @@ const tipunPlugin = {
       const waiting = identifier ? await ctx.context.internalAdapter.findVerificationValue(identifier) : null;
       if (!waiting || waiting.expiresAt <= new Date()) throw new APIError("UNAUTHORIZED", { code: "INVALID_TWO_FACTOR_COOKIE" });
       return ctx.json({ userId: waiting.value });
+    }),
+    /** Whose password a reset link is for. */
+    findResetUser: createAuthEndpoint.serverOnly({ method: "POST", body: z.object({ token: z.string() }) }, async (ctx) => {
+      const link = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${ctx.body.token}`);
+      if (!link || link.expiresAt <= new Date()) throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN" });
+      return ctx.json({ userId: link.value });
+    }),
+    /** Whether this browser is remembered for this person. The cookie is signed, and the row behind it says whose it is. */
+    isRememberedDevice: createAuthEndpoint.serverOnly({ method: "POST", body: z.object({ userId: z.string() }) }, async (ctx) => {
+      const cookie = ctx.context.createAuthCookie("trust_device");
+      const value = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+      const identifier = value ? value.split("!")[1] : undefined;
+      const device = identifier?.startsWith("trust-device-") ? await ctx.context.internalAdapter.findVerificationValue(identifier) : null;
+      return ctx.json({ remembered: device?.value === ctx.body.userId && device.expiresAt > new Date() });
     }),
   },
 };
@@ -74,12 +93,15 @@ export const auth = betterAuth({
       void mail.send({ to: user.email, ...resetMail(language, url.toString()) }).catch((error) => logger.error("Reset mail was not sent", error));
     },
     onPasswordReset: async ({ user }) => {
-      // Someone who got in with the old password may have a remembered device
-      await prisma.verification.deleteMany({ where: { value: user.id, identifier: { startsWith: "trust-device-" } } });
+      // Whatever was started with the old password ends here: remembered devices, half-finished logins and older links
+      await prisma.verification.deleteMany({ where: { value: user.id } });
+      await prisma.session.deleteMany({ where: { userId: user.id } });
       const { phone, language } = user as unknown as { phone: string; language: Language };
       void sms.send(phone, smsText.passwordChanged(language)).catch((error) => logger.error("Password notice was not sent", error));
     },
   },
+  // A reset link is as good as a password, so the database holds only its hash
+  verification: { storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } } },
   // A login lasts a week, then the password is asked again
   session: { expiresIn: 7 * DAY, disableSessionRefresh: true },
   databaseHooks: {
@@ -103,7 +125,11 @@ export const auth = betterAuth({
         storeOTP: { hash: async (code) => keyedHash(code) },
         sendOTP: async ({ user, otp }) => {
           const { phone, language } = user as unknown as { phone: string; language: Language };
-          await sms.send(phone, smsText.code(language, otp));
+          await sms.send(phone, smsText.code(language, otp)).catch((error) => {
+            logger.error("Login SMS was not sent", error);
+            const report = loginSms.getStore();
+            if (report) report.failed = true;
+          });
         },
       },
     }),
@@ -116,3 +142,10 @@ export const auth = betterAuth({
     ipAddress: { ipAddressHeaders: ["x-client-ip"] },
   },
 });
+
+/** Sends the login code to whoever these headers belong to, and says so when the SMS did not go out. */
+export async function sendLoginCode(headers: Headers) {
+  const report = { failed: false };
+  await loginSms.run(report, () => auth.api.sendTwoFactorOTP({ headers }));
+  if (report.failed) throw new AppError("SMS_NOT_SENT");
+}
