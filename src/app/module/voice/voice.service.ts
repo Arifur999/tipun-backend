@@ -1,23 +1,27 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
+import { callsAreOn } from "../../lib/call.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { requireVerified } from "../kyc/kyc.level.js";
-import type { VoiceView } from "./voice.interface.js";
+import type { Voices, VoiceView } from "./voice.interface.js";
 import { MAX_VOICES, VOICE_LIMITS } from "./voice.limits.js";
 import { readSound } from "./voice.sound.js";
 
 /** Everything but the sound, which is large */
 const shown = { id: true, name: true, status: true, refusedFor: true, seconds: true, createdAt: true } satisfies Prisma.VoiceSelect;
 
-const all = (me: Customer): Promise<VoiceView[]> =>
-  prisma.voice.findMany({ where: { businessId: me.business.id }, select: shown, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+const all = async (me: Customer): Promise<Voices> => ({
+  callsAreOn,
+  voices: await prisma.voice.findMany({ where: { businessId: me.business.id }, select: shown, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
+});
 
 /** Saves a recording. Nobody hears it before a Super Admin has listened to it. It takes the place of a refused one with the same name. */
 async function add({ name, file }: { name: string; file: Buffer }, me: Customer, visitor: Visitor): Promise<VoiceView> {
   const businessId = me.business.id;
+  if (!callsAreOn) throw new AppError("CALLS_OFF");
   requireVerified(me.business);
   await countTry(VOICE_LIMITS.add, businessId);
   const { seconds, audio } = readSound(file);

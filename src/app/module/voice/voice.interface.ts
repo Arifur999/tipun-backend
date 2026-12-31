@@ -10,6 +10,12 @@ export interface VoiceView {
   createdAt: Date;
 }
 
+export interface Voices {
+  /** Without a call supplier nothing about calls works yet */
+  callsAreOn: boolean;
+  voices: VoiceView[];
+}
+
 /** A recording that waits for a Super Admin */
 export interface VoiceToHear {
   id: string;

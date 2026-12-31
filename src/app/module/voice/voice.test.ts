@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { wav } from "../../../test/sound.js";
 import { newCustomer } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
-import type { VoiceView } from "./voice.interface.js";
+import type { Voices, VoiceView } from "./voice.interface.js";
 
 describe("recordings", () => {
   it("wait until we have listened, and the customer can play them", async () => {
@@ -10,7 +10,7 @@ describe("recordings", () => {
     const added = await browser.record("  অর্ডার   কনফার্ম ", wav(22));
     expect(added.status).toBe(201);
     expect(added.body.data).toMatchObject({ name: "অর্ডার কনফার্ম", status: "WAITING", refusedFor: null, seconds: 22 });
-    const { data } = (await browser.read("/voices")).body as { data: VoiceView[] };
+    const { voices: data } = (await browser.read("/voices")).body.data as Voices;
     expect(data).toHaveLength(1);
     expect(data[0]).not.toHaveProperty("audio");
 
@@ -26,7 +26,7 @@ describe("recordings", () => {
     expect((await browser.record("Order", Buffer.alloc(900_000))).body.code).toBe("BAD_REQUEST");
     for (const name of ["", "a", "a".repeat(41), "<b>order</b>", "a\u0000b", "-order"])
       expect((await browser.record(name, wav())).body.code).toBe("VALIDATION_FAILED");
-    expect((await browser.read("/voices")).body.data).toEqual([]);
+    expect((await browser.read("/voices")).body.data).toEqual({ callsAreOn: true, voices: [] });
   });
 
   it("have one of each name, and never more than twenty", async () => {

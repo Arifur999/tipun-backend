@@ -26,7 +26,7 @@ describe("listening to recordings", () => {
       await admin.write(`/admin/voices/${id}/refuse`, { reason: "Too late to change that" }),
     ];
     expect(answers.map(({ body }) => body.code)).toEqual([undefined, "ALREADY_DONE", "ALREADY_DONE"]);
-    expect((await browser.read("/voices")).body.data).toMatchObject([{ id, status: "APPROVED", refusedFor: null }]);
+    expect((await browser.read("/voices")).body.data.voices).toMatchObject([{ id, status: "APPROVED", refusedFor: null }]);
     expect((await everyPage<VoiceToHear>(admin, "/admin/voices")).some((voice) => voice.id === id)).toBe(false);
     await backgroundDone();
     expect(lastSms(phone)).toContain("অডিও ঠিক আছে");
@@ -39,11 +39,11 @@ describe("listening to recordings", () => {
     expect((await admin.write(`/admin/voices/${id}/refuse`, {})).body.code).toBe("VALIDATION_FAILED");
     const reason = "We cannot hear the voice. Please record it again.";
     expect((await admin.write(`/admin/voices/${id}/refuse`, { reason })).status).toBe(200);
-    expect((await browser.read("/voices")).body.data).toMatchObject([{ id, status: "REFUSED", refusedFor: reason }]);
+    expect((await browser.read("/voices")).body.data.voices).toMatchObject([{ id, status: "REFUSED", refusedFor: reason }]);
     await backgroundDone();
     expect(lastSms(phone)).toContain(reason);
 
     expect((await browser.record("Order confirm", wav(10))).status).toBe(201);
-    expect((await browser.read("/voices")).body.data).toMatchObject([{ status: "WAITING", refusedFor: null, seconds: 10 }]);
+    expect((await browser.read("/voices")).body.data.voices).toMatchObject([{ status: "WAITING", refusedFor: null, seconds: 10 }]);
   });
 });
