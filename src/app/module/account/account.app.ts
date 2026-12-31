@@ -4,7 +4,7 @@ import { logActivity } from "../../lib/activity.js";
 import { auth } from "../../lib/auth.js";
 import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Tx } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import { clearTries, countTry } from "../../lib/throttle.js";
 import { endLoginSteps } from "../../lib/trust.js";
@@ -60,9 +60,12 @@ async function requireBoth({ password, code }: WithCodeInput, me: Me, visitor: V
 }
 
 /** Back to codes by SMS. The row stays, because it also counts wrong codes. */
+export const forgetApp = (userId: string, db: Tx = prisma) =>
+  db.twoFactor.update({ where: { userId }, data: { verified: false, secret: randomBytes(32).toString("hex"), backupCodes: "" } });
+
 async function turnOff(input: WithCodeInput, me: Me, visitor: Visitor) {
   await requireBoth(input, me, visitor);
-  await prisma.twoFactor.update({ where: { userId: me.id }, data: { verified: false, secret: randomBytes(32).toString("hex"), backupCodes: "" } });
+  await forgetApp(me.id);
   await logActivity({ action: "app.off", userId: me.id, businessId: me.business?.id, visitor });
   inBackground("Telling about the app", () => sms.send(me.phone, smsText.appOff(me.language)));
 }
