@@ -4,8 +4,9 @@ import { smsText } from "./messages.js";
 
 describe("smsText", () => {
   it("fits every message in one SMS", () => {
-    const { code, alreadyHasAccount, passwordChanged, newLogin, appOn, appOff } = smsText;
-    const all = [(language: Language) => code(language, "123456"), alreadyHasAccount, passwordChanged, newLogin, appOn, appOff];
+    const { code, alreadyHasAccount, passwordChanged, newLogin, appOn, appOff, recharged, allowedAgain } = smsText;
+    const filled = [(language: Language) => code(language, "123456"), (language: Language) => recharged(language, "100,000.00")];
+    const all = [...filled, alreadyHasAccount, passwordChanged, newLogin, appOn, appOff, allowedAgain];
     for (const write of all) expect(write("bn").length).toBeLessThanOrEqual(70);
     for (const write of all) expect(write("en").length).toBeLessThanOrEqual(160);
   });

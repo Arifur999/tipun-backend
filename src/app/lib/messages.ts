@@ -34,6 +34,13 @@ export const smsText = {
     if (language === "bn") return reason ? `Tipun: কাগজে একটু সমস্যা আছে। ${reason}` : "Tipun: আপনার কাগজ ঠিক আছে। প্যানেলে গিয়ে কাজ শুরু করুন।";
     return reason ? `Tipun: there is a problem with your papers. ${reason}` : "Tipun: your papers are approved. You can go on in your panel.";
   },
+  campaignRefused: (language: Language, reason: string) =>
+    language === "bn" ? `Tipun: আপনার ক্যাম্পেইন পাঠানো হয়নি, টাকা ফেরত গেছে। ${reason}` : `Tipun: your campaign was not sent and the money is back. ${reason}`,
+  recharged: (language: Language, taka: string) =>
+    language === "bn" ? `Tipun: আপনার ব্যালেন্সে ৳${taka} যোগ হয়েছে।` : `Tipun: BDT ${taka} was added to your balance.`,
+  suspended: (language: Language, reason: string) =>
+    language === "bn" ? `Tipun: আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে। ${reason}` : `Tipun: your account was suspended. ${reason}`,
+  allowedAgain: (language: Language) => (language === "bn" ? "Tipun: আপনার অ্যাকাউন্ট আবার চালু হয়েছে।" : "Tipun: your account works again. Please log in."),
 };
 
 const STEP_NAMES: Record<Language, Record<KycStep, string>> = {
