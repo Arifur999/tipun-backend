@@ -9,6 +9,7 @@ import { countTry } from "../../lib/throttle.js";
 import { logger } from "../../shared/logger.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
+import { requireVerified } from "../kyc/kyc.level.js";
 import type { RechargeDetail, RechargeView } from "./wallet.interface.js";
 import { WALLET_LIMITS } from "./wallet.limits.js";
 import { moveMoney } from "./wallet.money.js";
@@ -36,6 +37,7 @@ const viewOf = ({ id, code, amount, method, status, createdAt, settledAt }: Rech
 
 /** Writes the recharge down as unpaid and says where to pay. The balance does not change yet. */
 async function start({ amount, method, language }: RechargeInput, me: Customer, visitor: Visitor) {
+  requireVerified(me.business);
   if (method === "BANK" && !env.BANK_ACCOUNT) throw new AppError("VALIDATION_FAILED");
   await countTry(WALLET_LIMITS.startRecharge, me.business.id);
   const recharge = await prisma.recharge.create({ data: { code: makeRechargeCode(), businessId: me.business.id, userId: me.id, amount, method } });
