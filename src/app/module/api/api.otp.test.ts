@@ -51,7 +51,7 @@ describe("sending a code", () => {
     const { software, businessId } = await newSoftware();
     await prisma.business.update({ where: { id: businessId }, data: { name: "Win at evil.com" } });
     const { status, body } = await start(software);
-    expect([status, body.message]).toEqual([422, "brand must be a name without a link or a phone number"]);
+    expect([status, body.message]).toEqual([422, "brand is needed, because the name of your business holds a link or a phone number"]);
     expect((await start(software, { brand: "Rahman 24" })).status).toBe(201);
   });
 

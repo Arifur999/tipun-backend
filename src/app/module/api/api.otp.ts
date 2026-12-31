@@ -35,7 +35,10 @@ const hashOf = (phone: string, code: string) => keyedHash(`otp:${phone}:${code}`
 async function start({ to: phone, length, language, brand }: OtpInput, caller: Caller): Promise<OtpAnswer> {
   const { keyId, isTest, business } = caller;
   const name = brand ?? business.name;
-  if (leadsAway(name)) throw new ZodError([{ code: "custom", path: ["brand"], message: "must be a name without a link or a phone number", input: name }]);
+  if (leadsAway(name)) {
+    const message = brand ? "must be a name without a link or a phone number" : "is needed, because the name of your business holds a link or a phone number";
+    throw new ZodError([{ code: "custom", path: ["brand"], message, input: name }]);
+  }
   await forbidHarm([name], { businessId: business.id, kind: "API", apiKeyId: keyId, isTest });
   await countTry(API_LIMITS.codes, phoneOf(caller, phone));
   await countTry(API_LIMITS.codesPerDay, phoneOf(caller, phone));
