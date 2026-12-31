@@ -1,0 +1,36 @@
+import type { BusinessKind, Language, MemberRole, UserRole } from "../../../generated/prisma/client.js";
+
+/** The person on the other side of the website */
+export interface Visitor {
+  ip: string;
+  userAgent: string;
+  cookie: string;
+}
+
+/** An answer plus the cookies the website has to pass on to the browser */
+export interface WithCookies<T> {
+  data: T;
+  cookies: string[];
+}
+
+export interface SignupStarted {
+  signupId: string;
+}
+
+export interface LoginStep {
+  /** "code": the password was right and a code is on its way. "done": this device is remembered, no code needed. */
+  step: "code" | "done";
+  /** Which phone the code went to, for example 017•••••678 */
+  phone?: string;
+}
+
+export interface Me {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  language: Language;
+  /** Empty for a Super Admin, who belongs to no customer */
+  business: { id: string; name: string; kind: BusinessKind; role: MemberRole } | null;
+}
