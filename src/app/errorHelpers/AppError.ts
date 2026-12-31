@@ -29,6 +29,7 @@ const REASONS = {
   SMS_LIMIT: [status.PAYMENT_REQUIRED, "This account can send 1,000 SMS a day until its business papers are checked"],
   SPEND_LIMIT: [status.PAYMENT_REQUIRED, "This account has spent its own limit for today"],
   SENDING_STOPPED: [status.FORBIDDEN, "All sending is stopped on the Security page"],
+  APP_NEEDED: [status.FORBIDDEN, "Set up an authenticator app first"],
   APP_ALREADY_ON: [status.CONFLICT, "An authenticator app is already set up"],
   NOT_ENOUGH_BALANCE: [status.PAYMENT_REQUIRED, "The balance is too low"],
   PRICE_CHANGED: [status.CONFLICT, "The campaign costs more now, look at the price again"],
@@ -41,6 +42,10 @@ const REASONS = {
   DAILY_LIMIT: [status.PAYMENT_REQUIRED, "This key has spent its limit for today"],
   ONCE_KEY_REUSED: [status.UNPROCESSABLE_ENTITY, "This Idempotency-Key was already used for a different SMS"],
   SMS_NOT_SENT: [status.BAD_GATEWAY, "The SMS could not be sent"],
+  TEXT_NOT_ALLOWED: [status.UNPROCESSABLE_ENTITY, "This text looks like a scam. Shortened links, and prizes that ask for a link or a PIN, are not allowed"],
+  ALREADY_DONE: [status.CONFLICT, "Someone has already taken care of this"],
+  PAYMENT_USED: [status.CONFLICT, "This bank payment was already counted for another recharge"],
+  PRICE_TOO_LOW: [status.BAD_REQUEST, "This price is lower than what the supplier takes"],
   UNAVAILABLE: [status.SERVICE_UNAVAILABLE, "The service is not available right now"],
   SOMETHING_WRONG: [status.INTERNAL_SERVER_ERROR, "Something went wrong"],
 } as const;
