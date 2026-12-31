@@ -1,6 +1,7 @@
 import { BlockList, isIP, isIPv6 } from "node:net";
 import AppError from "../errorHelpers/AppError.js";
 import { prisma } from "../lib/prisma.js";
+import { requireVerified } from "../module/kyc/kyc.level.js";
 import { countTry, networkOf, type Limit } from "../lib/throttle.js";
 import catchAsync from "../shared/catchAsync.js";
 import { plainHash } from "../utils/secrets.js";
@@ -44,6 +45,7 @@ export const checkKey = catchAsync(async (req, res, next) => {
     throw new AppError("KEY_WRONG");
   }
   if (!key.business.members.some(({ user }) => user.status === "ACTIVE")) throw new AppError("ACCOUNT_SUSPENDED");
+  if (key.kind === "LIVE") requireVerified(key.business);
   if (key.kind === "LIVE" && !isAllowed(ip, key.allowedIps))
     throw new AppError("IP_NOT_ALLOWED", undefined, `This key does not work from ${ip}. Add it to the key on the API keys page`);
 
