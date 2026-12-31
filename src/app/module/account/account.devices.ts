@@ -1,3 +1,4 @@
+import type { Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { auth } from "../../lib/auth.js";
@@ -19,22 +20,26 @@ async function all({ me, sessionId }: Login): Promise<Device[]> {
   }));
 }
 
-/**
- * The next login on every other device needs a code again. We cannot tell which remembered device a login belongs to,
- * so logging one of them out makes us forget them all, except this one.
- */
-async function forgetOthers(me: Me, visitor: Visitor) {
+/** Every other browser that may log in without a code */
+async function rememberedOthers(me: Me, visitor: Visitor) {
   const { identifier } = await auth.api.findRememberedDevice({ body: { userId: me.id }, headers: authHeaders(visitor) });
-  await prisma.verification.deleteMany({ where: { value: me.id, identifier: { startsWith: "trust-device-", not: identifier ?? undefined } } });
+  return { value: me.id, identifier: { startsWith: "trust-device-", not: identifier ?? undefined } } satisfies Prisma.VerificationWhereInput;
 }
 
-/** Logs one other device out, or all of them. This one has the normal log out. */
+/** How many there are. Some may have no login right now, so the list of devices does not show them. */
+const countRemembered = async (me: Me, visitor: Visitor) =>
+  prisma.verification.count({ where: { ...(await rememberedOthers(me, visitor)), expiresAt: { gt: new Date() } } });
+
+/**
+ * Logs one other device out, or all of them. This one has the normal log out. We cannot tell which remembered browser a login belongs to,
+ * so they all need a code again next time, except this one.
+ */
 async function logOut({ me, sessionId }: Login, visitor: Visitor, id?: string) {
   if (id === sessionId) throw new AppError("NOT_ALLOWED");
-  await forgetOthers(me, visitor);
+  await prisma.verification.deleteMany({ where: await rememberedOthers(me, visitor) });
   const { count } = await prisma.session.deleteMany({ where: { userId: me.id, id: id ?? { not: sessionId } } });
   if (count === 0 && id) throw new AppError("NOT_FOUND");
   if (count > 0) await logActivity({ action: "device.logged_out", userId: me.id, businessId: me.business?.id, visitor });
 }
 
-export const DeviceService = { all, logOut };
+export const DeviceService = { all, countRemembered, logOut };
