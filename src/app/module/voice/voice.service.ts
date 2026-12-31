@@ -48,7 +48,8 @@ async function remove(id: string, me: Customer, visitor: Visitor) {
     if (!voice) throw new AppError("NOT_FOUND");
     const isPlanned = await tx.campaign.count({ where: { voiceId: id, status: { notIn: ["FINISHED", "CANCELLED"] } } });
     const isPlaying = await tx.call.count({ where: { voiceId: id, status: { in: ["QUEUED", "CALLING"] } } });
-    if (isPlanned + isPlaying > 0) throw new AppError("VOICE_IN_USE");
+    const isOrdered = await tx.areaOrder.count({ where: { voiceId: id, status: { in: ["ASKED", "PRICED", "ACCEPTED"] } } });
+    if (isPlanned + isPlaying + isOrdered > 0) throw new AppError("VOICE_IN_USE");
     await tx.voice.delete({ where: { id } });
     await logActivity({ action: "voice.deleted", userId: me.id, businessId, note: voice.name, visitor }, tx);
   });
