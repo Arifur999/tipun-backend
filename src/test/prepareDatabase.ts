@@ -6,7 +6,7 @@ import { TEST_DATABASE_URL } from "./database.js";
 
 const prismaCli = join(dirname(createRequire(import.meta.url).resolve("prisma/package.json")), "build/index.js");
 
-/** Runs once before the tests: makes the test database when it is missing and brings its tables up to date. */
+/** Runs once before the tests: makes the test database when it is missing, brings its tables up to date and forgets old tries. */
 export default async function prepareDatabase() {
   const url = new URL(TEST_DATABASE_URL);
   const name = url.pathname.slice(1);
@@ -21,4 +21,10 @@ export default async function prepareDatabase() {
   await client.end();
 
   execFileSync(process.execPath, [prismaCli, "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL }, stdio: "pipe" });
+
+  // Limits that count everybody together would fill up after a few runs
+  const tests = new pg.Client({ connectionString: TEST_DATABASE_URL });
+  await tests.connect();
+  await tests.query("DELETE FROM throttles");
+  await tests.end();
 }

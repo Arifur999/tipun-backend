@@ -3,7 +3,10 @@ import request from "supertest";
 import { vi } from "vitest";
 import app from "../app.js";
 import { mail } from "../app/lib/mail.js";
+import { prisma } from "../app/lib/prisma.js";
 import { sms } from "../app/lib/sms.js";
+import type { Limit } from "../app/lib/throttle.js";
+import { keyedHash } from "../app/utils/secrets.js";
 import { env } from "../config/env.js";
 
 export const PASSWORD = "rickshaw-mango-7-river";
@@ -18,6 +21,12 @@ export const lastSms = (phone: string) => smsTo(phone).at(-1) ?? "";
 export const countSms = (phone: string) => smsTo(phone).length;
 export const lastCode = (phone: string) => /\d{6}/.exec(lastSms(phone))?.[0] ?? "";
 export const wrongCode = (right: string) => (right === "000000" ? "000001" : "000000");
+
+/** The link in the last mail to this address, or null when it never got one of this kind. */
+export function lastToken(email: string, page: "confirm-email" | "reset-password") {
+  const texts = mailSent.mock.calls.filter(([message]) => message.to === email && message.text.includes(`/${page}?`)).map(([message]) => message.text);
+  return new URL(/http\S+/.exec(texts.at(-1) ?? "")?.[0] ?? "http://none").searchParams.get("token");
+}
 
 const digits = (count: number) => Array.from({ length: count }, () => randomInt(10)).join("");
 
@@ -39,8 +48,9 @@ export const saved = (phone: string) => `+88${phone}`;
 
 /** One browser behind our website: it has its own address and keeps the cookies it is given. */
 export class Browser {
-  readonly ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
   readonly cookies = new Map<string, string>();
+
+  constructor(readonly ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`) {}
 
   private async send(method: "get" | "post", path: string, body?: object) {
     const call = request(app)[method](`/api/v1/auth${path}`).set("x-web-key", env.WEB_APP_KEY).set("x-client-ip", this.ip);
@@ -68,3 +78,28 @@ export async function signUp(form = newForm()) {
   if (finished.status !== 200) throw new Error(`Sign up failed: ${JSON.stringify(finished.body)}`);
   return { browser, form };
 }
+
+/** Signs up and opens the link in the mail, so the email works for login and password links too. */
+export async function signUpConfirmed(form = newForm()) {
+  const { browser } = await signUp(form);
+  const confirmed = await browser.post("/email/confirm", { token: lastToken(form.email, "confirm-email") });
+  if (confirmed.status !== 200) throw new Error(`Confirming failed: ${JSON.stringify(confirmed.body)}`);
+  return { browser, form };
+}
+
+/** Password and code, on a browser that has never been here. */
+export async function logIn(phone: string, rememberDevice = false) {
+  const browser = new Browser();
+  await browser.post("/login", { identifier: phone, password: PASSWORD });
+  const response = await browser.post("/login/verify", { code: lastCode(saved(phone)), rememberDevice });
+  return { browser, response };
+}
+
+/** As if someone had already used up every try. */
+export async function fillUp(limit: Limit, who: string) {
+  const row = { count: limit.max, resetAt: new Date(Date.now() + limit.minutes * 60_000) };
+  const key = `${limit.name}:${keyedHash(who)}`;
+  await prisma.throttle.upsert({ where: { key }, create: { key, ...row }, update: row });
+}
+
+export const idOf = async (phone: string) => (await prisma.user.findUniqueOrThrow({ where: { phone: saved(phone) } })).id;
