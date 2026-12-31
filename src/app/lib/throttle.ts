@@ -16,7 +16,7 @@ const keyOf = (limit: Limit, who: string) => `${limit.name}:${keyedHash(who)}`;
 
 /**
  * Counts one try and refuses it when the window is full. Counting happens in one database statement,
- * so many requests at the same moment, or several servers, cannot slip past it.
+ * so many requests at the same moment, or several servers, cannot slip past it. Gives back which try this was.
  */
 export async function countTry(limit: Limit, who: string) {
   const resetAt = new Date(Date.now() + limit.minutes * 60_000);
@@ -27,6 +27,7 @@ export async function countTry(limit: Limit, who: string) {
       "resetAt" = CASE WHEN throttles."resetAt" <= now() THEN excluded."resetAt" ELSE throttles."resetAt" END
     RETURNING count, "resetAt"`;
   if (row && row.count > limit.max) throw new AppError(limit.reason ?? "TOO_MANY_TRIES", Math.max(1, Math.ceil((row.resetAt.getTime() - Date.now()) / 1000)));
+  return row?.count ?? 1;
 }
 
 /** Refuses who is already over the limit, without counting this one. For what only becomes a try when it turns out wrong. */

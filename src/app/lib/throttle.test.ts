@@ -4,7 +4,7 @@ import { prisma } from "./prisma.js";
 import { clearTries, countTry, networkOf, type Limit } from "./throttle.js";
 
 const limit = (): Limit => ({ name: `test:${randomUUID()}`, max: 3, minutes: 1 });
-const allowed = async (tries: Promise<void>[]) => (await Promise.allSettled(tries)).filter((result) => result.status === "fulfilled").length;
+const allowed = async (tries: Promise<unknown>[]) => (await Promise.allSettled(tries)).filter((result) => result.status === "fulfilled").length;
 
 describe("countTry", () => {
   it("lets exactly the allowed number through, also at the same moment", async () => {
