@@ -3,12 +3,14 @@ import { Prisma, type Language } from "../../../generated/prisma/client.js";
 import { env } from "../../../config/env.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
+import { inBackground } from "../../lib/background.js";
 import { mail } from "../../lib/mail.js";
-import { confirmMail } from "../../lib/messages.js";
-import { prisma } from "../../lib/prisma.js";
+import { confirmMail, emailChangedMail } from "../../lib/messages.js";
+import { prisma, type Tx } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import { logger } from "../../shared/logger.js";
 import { keyedHash } from "../../utils/secrets.js";
+import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "./auth.interface.js";
 import { LIMITS } from "./auth.limits.js";
 
@@ -43,10 +45,29 @@ export const sendFirstConfirmMail = (user: Parameters<typeof sendConfirmMail>[0]
   void sendConfirmMail(user).catch((error) => logger.error("Confirm mail was not sent", error));
 
 async function resend(me: Me) {
-  if (me.emailVerified) return;
+  const pendingEmail = me.emailVerified ? me.newEmail : me.email;
+  if (!pendingEmail) return;
   await countTry(LIMITS.confirmMail, me.id);
-  await sendConfirmMail({ id: me.id, pendingEmail: me.email, language: me.language });
+  await sendConfirmMail({ id: me.id, pendingEmail, language: me.language });
 }
+
+/** Another address. A confirmed one stays in use until the link in the new mailbox was opened. Typing the current one drops the change. */
+async function change({ email, password }: { email: string; password: string }, me: Me, visitor: Visitor) {
+  await requirePassword(password, me, visitor);
+  if (me.emailVerified && email === me.email) return void (await prisma.user.update({ where: { id: me.id }, data: { pendingEmail: null } }));
+  await countTry(LIMITS.confirmMail, me.id);
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: me.id }, data: { pendingEmail: email } });
+    await logActivity({ action: "email.changed", userId: me.id, businessId: me.business?.id, visitor }, tx);
+  });
+  await sendConfirmMail({ id: me.id, pendingEmail: email, language: me.language });
+}
+
+/** Links to set a new password that wait in the old mailbox stop working. */
+const dropResetLinks = (tx: Tx, userId: string) =>
+  tx.verification.deleteMany({
+    where: { value: userId, NOT: [{ identifier: { startsWith: "trust-device-" } }, { identifier: { startsWith: "2fa-" } }] },
+  });
 
 async function confirm(token: string, visitor: Visitor) {
   await countTry(LIMITS.confirmByIp, visitor.network);
@@ -54,11 +75,13 @@ async function confirm(token: string, visitor: Visitor) {
   if (!row) throw new AppError("LINK_EXPIRED");
   const { userId, email } = JSON.parse(row.value) as { userId: string; email: string };
 
+  const before = await prisma.user.findUnique({ where: { id: userId } });
   try {
     await prisma.$transaction(async (tx) => {
       const { count } = await tx.user.updateMany({ where: { id: userId, pendingEmail: email }, data: { email, emailVerified: true, pendingEmail: null } });
       if (count === 0) throw new AppError("LINK_EXPIRED");
       await tx.verification.deleteMany({ where: { identifier: row.identifier } });
+      await dropResetLinks(tx, userId);
       await logActivity({ action: "email.confirmed", userId, visitor }, tx);
     });
   } catch (error) {
@@ -66,6 +89,7 @@ async function confirm(token: string, visitor: Visitor) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new AppError("EMAIL_TAKEN");
     throw error;
   }
+  if (before?.emailVerified) inBackground("Telling the old mailbox", () => mail.send({ to: before.email, ...emailChangedMail(before.language, email) }));
 }
 
-export const EmailService = { resend, confirm };
+export const EmailService = { resend, change, confirm };
