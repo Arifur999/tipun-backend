@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newSoftware, Software } from "../../../test/software.js";
 import { wav } from "../../../test/sound.js";
 import { newVoice } from "../../../test/voice.js";
-import { balance } from "../../../test/wallet.js";
+import { balance, giveMoney } from "../../../test/wallet.js";
 import { called } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import type { CallResult } from "../../lib/call.js";
@@ -114,6 +114,17 @@ describe("calling someone", () => {
     expect((await ring(software, { to: "01712345679" })).status).toBe(201);
     await backgroundDone();
     expect(called).toHaveBeenCalledTimes(11);
+  });
+
+  it("counts only calls that were made", async () => {
+    const { software, businessId } = await shop({ money: "0" });
+    for (let i = 0; i < 10; i++) expect((await ring(software)).body.error).toBe("not_enough_balance");
+    await giveMoney(businessId, "6");
+    // Four of these five lose, and none of them used up a call
+    await Promise.all(Array.from({ length: 5 }, () => ring(software, {}, "order-8")));
+    for (let i = 0; i < 9; i++) expect((await ring(software)).status).toBe(201);
+    expect((await ring(software)).status).toBe(429);
+    await backgroundDone();
   });
 
   it("stops at the balance and at the daily limit", async () => {

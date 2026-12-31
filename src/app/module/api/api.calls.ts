@@ -4,7 +4,7 @@ import { toAppError } from "../../errorHelpers/toAppError.js";
 import { callsAreOn } from "../../lib/call.js";
 import { isDaytime, secondsToMorning } from "../../lib/daytime.js";
 import { prisma } from "../../lib/prisma.js";
-import { countTry } from "../../lib/throttle.js";
+import { countTry, uncountTry } from "../../lib/throttle.js";
 import type { Caller } from "../../middleware/checkKey.js";
 import { meaningsOf } from "../call/call.keys.js";
 import { queueCall } from "../call/call.send.js";
@@ -12,6 +12,8 @@ import { viewOf, type CallAnswer } from "../call/call.view.js";
 import { readRef } from "../sms/sms.ref.js";
 import { API_LIMITS, countedAs } from "./api.limits.js";
 import type { CallInput } from "./api.validation.js";
+
+const whoIsCalled = (caller: Caller, phone: string) => `${countedAs(caller)}:${phone}`;
 
 const sameKeys = (call: Call, keys: CallInput["keys"]) => JSON.stringify(meaningsOf(call)) === JSON.stringify(keys);
 
@@ -33,7 +35,7 @@ async function requireAllowed({ to: phone, voice: name }: CallInput, caller: Cal
     throw new AppError("VOICE_NOT_READY", undefined, voice ? "This recording is not approved yet, see the Recordings page" : undefined);
   if (!isDaytime(new Date())) throw new AppError("NIGHT", secondsToMorning());
   if (await prisma.stoppedNumber.count({ where: { businessId, phone } })) throw new AppError("PERSON_STOPPED");
-  await countTry(API_LIMITS.callsPerDay, `${countedAs(caller)}:${phone}`);
+  await countTry(API_LIMITS.callsPerDay, whoIsCalled(caller, phone));
   return voice.id;
 }
 
@@ -46,6 +48,7 @@ async function make(input: CallInput, onceKey: string | null, caller: Caller): P
   try {
     return viewOf(await queueCall({ businessId: business.id, apiKeyId: keyId, onceKey, isTest, phone: input.to, voiceId, keys: input.keys }));
   } catch (error) {
+    if (!isTest) await uncountTry(API_LIMITS.callsPerDay, whoIsCalled(caller, input.to));
     // Two of the same requests at the same moment: the database let only one through
     const winner = onceKey && toAppError(error).code === "ALREADY_EXISTS" ? await findSame(input, keyId, onceKey) : null;
     if (winner) return viewOf(winner);
