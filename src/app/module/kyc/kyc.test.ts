@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { handIn, JPG, newStarter, PDF, person, shop, upload } from "../../../test/kyc.js";
 import { Software } from "../../../test/software.js";
 import { giveMoney, start as startRecharge } from "../../../test/wallet.js";
 import { type Browser, delivered, fillUp, lastSms, mailSent, newCustomer, smsSent } from "../../../test/website.js";
-import type { KycFileKind, KycStep } from "../../../generated/prisma/client.js";
+import type { KycStep } from "../../../generated/prisma/client.js";
 import { backgroundDone } from "../../lib/background.js";
 import { removeExpired } from "../../lib/cleanup.js";
 import { prisma } from "../../lib/prisma.js";
@@ -11,24 +12,11 @@ import { DAILY_SMS } from "./kyc.level.js";
 import { KYC_LIMITS } from "./kyc.limits.js";
 import { KycReview } from "./kyc.review.js";
 
-const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("a photo of an NID".repeat(100))]);
-const PDF = Buffer.from("%PDF-1.7 a trade license");
 const visitor = { ip: "10.0.0.1", network: "10.0.0.1", userAgent: "admin", cookie: "" };
-const person = { ownerName: "Nusrat Jahan", nid: "১৯৯০ 1234 567890123" };
-const shop = { businessName: "Nusrat Fashion", senderName: "NUSRAT" };
 
 beforeEach(() => void delivered.mockReset().mockResolvedValue({ state: "SENT", supplierRef: "test" }));
 
-const newStarter = () => newCustomer("OWN_BUSINESS", "STARTER");
-const upload = (browser: Browser, step: KycStep, kind: KycFileKind, data = JPG) => browser.upload(`/kyc/${step}/files/${kind}`, data);
 const view = async (browser: Browser) => (await browser.read("/kyc")).body.data;
-
-async function handIn(browser: Browser, step: KycStep = "IDENTITY") {
-  const kinds: KycFileKind[] = step === "IDENTITY" ? ["NID_FRONT", "NID_BACK", "SELFIE"] : ["TRADE_LICENSE", "TIN", "LETTER"];
-  const saved = await Promise.all(kinds.map((kind) => upload(browser, step, kind)));
-  expect(saved.map(({ status }) => status)).toEqual([200, 200, 200]);
-  expect((await browser.write(`/kyc/${step}`, step === "IDENTITY" ? person : shop)).status).toBe(200);
-}
 
 /** Someone who works for us */
 const newAdmin = async () => ({ id: (await newCustomer()).userId }) as Me;
