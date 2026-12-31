@@ -4,6 +4,7 @@ import { AuthRoutes } from "../module/auth/auth.route.js";
 import { CampaignRoutes } from "../module/campaign/campaign.route.js";
 import { ContactRoutes } from "../module/contacts/contacts.route.js";
 import { HealthRoutes } from "../module/health/health.route.js";
+import { KycRoutes } from "../module/kyc/kyc.route.js";
 import { ReplyRoutes } from "../module/reply/reply.route.js";
 import { WalletRoutes } from "../module/wallet/wallet.route.js";
 import { WebhookRoutes } from "../module/webhook/webhook.route.js";
@@ -23,7 +24,8 @@ const moduleRoutes = [
 ];
 
 moduleRoutes.forEach(({ path, route }) => router.use(path, smallBody, route));
-// Takes uploads, so it reads larger bodies itself
+// These take uploads, so they read larger bodies themselves
 router.use("/contacts", ContactRoutes);
+router.use("/kyc", KycRoutes);
 
 export const indexRoute = router;
