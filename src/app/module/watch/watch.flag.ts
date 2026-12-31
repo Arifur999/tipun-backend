@@ -2,6 +2,7 @@ import type { FlagEnding, FlagKind } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
+import { inPieces } from "../../lib/pieces.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import { isClearScam } from "../sms/sms.rules.js";
@@ -66,21 +67,20 @@ type Who = Pick<Try, "businessId" | "kind" | "userId" | "apiKeyId"> & {
   isTest?: boolean;
 };
 
-/** Refuses texts that threaten or abuse someone, before anything is sent or charged. */
-export async function forbidHarm(texts: string[], { isTest = false, ...who }: Who) {
-  const text = texts.find(isHarmful);
-  if (text === undefined) return;
-  if (!isTest) await raiseFlag({ ...who, rule: "HARM", text });
-  throw new AppError("TEXT_HARMFUL");
+async function forbid(texts: string[], looksWrong: (text: string) => boolean, rule: "HARM" | "SCAM", { isTest = false, ...who }: Who) {
+  for await (const piece of inPieces(texts)) {
+    const text = piece.find(looksWrong);
+    if (text === undefined) continue;
+    if (!isTest) await raiseFlag({ ...who, rule, text });
+    throw new AppError(rule === "HARM" ? "TEXT_HARMFUL" : "TEXT_NOT_ALLOWED");
+  }
 }
 
+/** Refuses texts that threaten or abuse someone, before anything is sent or charged. */
+export const forbidHarm = (texts: string[], who: Who) => forbid(texts, isHarmful, "HARM", who);
+
 /** The same for scams. How strict that is depends on where the text comes from, because nobody reads what software sends. */
-export async function forbidScam(texts: string[], { isTest = false, ...who }: Who, looksWrong = isClearScam) {
-  const text = texts.find(looksWrong);
-  if (text === undefined) return;
-  if (!isTest) await raiseFlag({ ...who, rule: "SCAM", text });
-  throw new AppError("TEXT_NOT_ALLOWED");
-}
+export const forbidScam = (texts: string[], who: Who, looksWrong = isClearScam) => forbid(texts, looksWrong, "SCAM", who);
 
 /** Closes what a Super Admin has looked at. With no harmful text left, the customer may send again. */
 export async function closeFlags(tx: Tx, businessId: string, { ending, reason = null, until }: { ending: FlagEnding; reason?: string | null; until?: Date }) {
