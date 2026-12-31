@@ -2,13 +2,16 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { dhakaDay, startOfDhakaDay } from "./daytime.js";
 import { prisma } from "./prisma.js";
 
-/** What customers paid for since a moment: every SMS that went out and every call somebody picked up. One row for each. */
+/** What customers paid for since a moment: every SMS that went out, every call somebody picked up and every order by area that is done. One row for each. */
 export const soldSince = (from: Date) => Prisma.sql`(
   SELECT "businessId", "apiKeyId", "claimedAt", parts AS sms, 0 AS calls, price, cost FROM sms
   WHERE status = 'SENT' AND NOT "isTest" AND "claimedAt" >= ${from}
   UNION ALL
   SELECT "businessId", "apiKeyId", "claimedAt", 0 AS sms, 1 AS calls, price, cost FROM calls
   WHERE status = 'ANSWERED' AND NOT "isTest" AND "claimedAt" >= ${from}
+  UNION ALL
+  SELECT "businessId", NULL::uuid, "settledAt", CASE channel WHEN 'SMS' THEN reached ELSE 0 END, CASE channel WHEN 'CALL' THEN reached ELSE 0 END, spent, cost
+  FROM area_orders WHERE status = 'DONE' AND "settledAt" >= ${from}
 ) AS sold`;
 
 interface Sold {
