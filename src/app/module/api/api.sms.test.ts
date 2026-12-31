@@ -6,7 +6,7 @@ import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
 import { readRef } from "../sms/sms.ref.js";
 import { giveUpOnStuck, sendWaiting } from "../sms/sms.send.js";
-import { API_LIMITS } from "./api.limits.js";
+import { API_LIMITS, countedAs } from "./api.limits.js";
 
 const parcel = { to: "01712345678", text: "Your order is on its way." };
 const send = (software: Software, form: object = {}, once?: string) => software.send("/sms", { ...parcel, ...form }, once ? { "Idempotency-Key": once } : {});
@@ -105,7 +105,10 @@ describe("sending an SMS", () => {
 
   it("answers 429 to too many requests", async () => {
     const { software, businessId } = await newSoftware();
-    await fillUp(API_LIMITS.requests, businessId);
+    const isFull = (isTest: boolean) => fillUp(API_LIMITS.requests, countedAs({ business: { id: businessId, name: "" }, isTest }));
+    await isFull(true);
+    expect((await software.read("/balance")).status).toBe(200);
+    await isFull(false);
     expect((await send(software)).status).toBe(429);
   });
 });

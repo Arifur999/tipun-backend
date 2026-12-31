@@ -6,7 +6,7 @@ import notFound from "../../middleware/notFound.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import catchAsync from "../../shared/catchAsync.js";
 import { apiErrorHandler } from "./api.errors.js";
-import { API_LIMITS } from "./api.limits.js";
+import { API_LIMITS, countedAs } from "./api.limits.js";
 import { ApiOtpService } from "./api.otp.js";
 import { ApiSmsService } from "./api.sms.js";
 import { ApiValidation } from "./api.validation.js";
@@ -14,7 +14,7 @@ import { ApiValidation } from "./api.validation.js";
 const callerOf = (res: Response) => res.locals.caller as Caller;
 
 const limit = catchAsync(async (_req, res, next) => {
-  await countTry(API_LIMITS.requests, callerOf(res).business.id);
+  await countTry(API_LIMITS.requests, countedAs(callerOf(res)));
   next();
 });
 

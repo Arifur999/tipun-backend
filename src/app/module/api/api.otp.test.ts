@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { newSoftware, type Software } from "../../../test/software.js";
+import { newSoftware, Software } from "../../../test/software.js";
 import { balance } from "../../../test/wallet.js";
 import { delivered, wrongCode } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
@@ -50,6 +50,14 @@ describe("sending a code", () => {
     for (let sent = 0; sent < API_LIMITS.codes.max; sent++) expect((await start(software)).status).toBe(201);
     expect((await start(software)).status).toBe(429);
     expect((await start(software, { to: "01812345678" })).status).toBe(201);
+  });
+
+  it("counts codes of a test key apart, so they never block a real one", async () => {
+    const { software, browser } = await newSoftware();
+    const test = new Software((await browser.write("/api-keys", { kind: "TEST", name: "On my computer" })).body.data.key);
+    for (let sent = 0; sent < API_LIMITS.codes.max; sent++) await start(test);
+    expect((await start(test)).status).toBe(429);
+    expect((await start(software)).status).toBe(201);
   });
 });
 

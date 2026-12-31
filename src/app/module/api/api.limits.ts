@@ -1,4 +1,5 @@
 import type { Limit } from "../../lib/throttle.js";
+import type { Caller } from "../../middleware/checkKey.js";
 
 /** For the software of customers */
 export const API_LIMITS = {
@@ -8,3 +9,6 @@ export const API_LIMITS = {
   codes: { name: "api:codes", max: 5, minutes: 10 },
   codesPerDay: { name: "api:codes-day", max: 20, minutes: 24 * 60 },
 } satisfies Record<string, Limit>;
+
+/** Test keys count for themselves. They work from anywhere, so a lost one must not stop the real SMS of a customer. */
+export const countedAs = ({ business, isTest }: Pick<Caller, "business" | "isTest">) => `${isTest ? "test" : "live"}:${business.id}`;

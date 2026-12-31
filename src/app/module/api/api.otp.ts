@@ -7,7 +7,7 @@ import type { Caller } from "../../middleware/checkKey.js";
 import { keyedHash, sameText } from "../../utils/secrets.js";
 import { readRef, refOf } from "../sms/sms.ref.js";
 import { sendOne } from "../sms/sms.send.js";
-import { API_LIMITS } from "./api.limits.js";
+import { API_LIMITS, countedAs } from "./api.limits.js";
 import type { OtpInput, VerifyInput } from "./api.validation.js";
 
 const SECONDS = 300;
@@ -29,9 +29,10 @@ const makeCode = (length: number) =>
     .padStart(length, "0");
 const hashOf = (phone: string, code: string) => keyedHash(`otp:${phone}:${code}`);
 
-async function start({ to: phone, length, language, brand }: OtpInput, { keyId, isTest, business }: Caller): Promise<OtpAnswer> {
-  await countTry(API_LIMITS.codes, `${business.id}:${phone}`);
-  await countTry(API_LIMITS.codesPerDay, `${business.id}:${phone}`);
+async function start({ to: phone, length, language, brand }: OtpInput, caller: Caller): Promise<OtpAnswer> {
+  const { keyId, isTest, business } = caller;
+  await countTry(API_LIMITS.codes, `${countedAs(caller)}:${phone}`);
+  await countTry(API_LIMITS.codesPerDay, `${countedAs(caller)}:${phone}`);
   const code = isTest ? TEST_CODE.slice(0, length) : makeCode(length);
   const otp = await prisma.otp.create({
     data: { businessId: business.id, phone, isTest, codeHash: hashOf(phone, code), expiresAt: new Date(Date.now() + SECONDS * 1000) },
