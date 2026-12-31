@@ -27,14 +27,14 @@ const SHORTENERS = new Set(
 
 /** Endings that are surely a website. "in", "me" or "be" only count with something behind them, because "Call.me" is a missing space. */
 const SURE =
-  "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|io|co|bd|ly|gl|gd|cc|tk|ml|ga|cf|gq|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech|sbs|cfd|cam|ru|cn|zip|cyou|bond|pw|ws|lol";
+  "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|io|co|bd|ly|gl|gd|cc|tk|ml|ga|cf|gq|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech|sbs|cfd|cam|cyou|ru|cn";
 const HOST = "(?:[a-z0-9-]+\\.)+";
 /** "https://shop.com@bit.ly/x" and "https://bit.ly\x" both open bit.ly, and "https://evil.com,.shop.com" opens evil.com */
 const WHOLE = "(?:https?://|www\\.)(?:[^\\s/?#\\\\]*@)?(?<full>\\[[^\\]\\s]+\\]|[\\p{L}\\p{M}\\p{N}.-]+)";
 /** A longer name counts as a whole: "shop.com.evil.example" does not belong to shop.com */
 const SURE_END = `(?:${SURE})(?:\\.[a-z0-9-]+)*(?![\\p{L}\\p{N}-])`;
 const ADDRESS = "(?:\\d{1,3}\\.){3}\\d{1,3}(?=[/:]\\S)";
-const LINKS = new RegExp(`${WHOLE}|(?<![\\p{L}\\p{N}.@-])(?<bare>${ADDRESS}|${HOST}(?:${SURE_END}|[a-z]{2,}(?=/)))`, "giu");
+const LINKS = new RegExp(`${WHOLE}|(?<![\\p{L}\\p{N}@-])(?<![^\\s.]\\.)(?<bare>${ADDRESS}|${HOST}(?:${SURE_END}|[a-z]{2,}(?=/)))`, "giu");
 
 /** The same letters written in odd ways, and invisible ones between them, are an old trick */
 export const plain = (text: string) =>
@@ -43,13 +43,24 @@ export const plain = (text: string) =>
     .replace(/\p{Default_Ignorable_Code_Point}/gu, "");
 
 const isUnder = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
+/** "Hotel 71 (2009)" is a name, "0171-2345" is not, and neither is a number with a letter here and there */
+const PHONE = /(?:\p{Nd}[^\p{L}\p{Nd}]*){7}|(?:\p{Nd}\P{Nd}*){9}/u;
 /** A link or a phone number inside a name takes people somewhere else: "Helpline 01712345678" in front of a code is a trap. */
-export const leadsAway = (name: string) => sitesIn(name).length > 0 || /(?:\p{Nd}[^\p{L}\p{Nd}]*){6}/u.test(plain(name));
+export const leadsAway = (name: string) => sitesIn(name).length > 0 || PHONE.test(plain(name));
 
 const isShort = (host: string) => [...SHORTENERS].some((site) => isUnder(host, site));
 
-/** A phone ends a link at a sign nobody sees, so the text counts with a space there as well. Some browsers read these two as a dot. */
-const waysToRead = (text: string) => [text, text.replace(/\p{Default_Ignorable_Code_Point}/gu, " ")].map((way) => plain(way).replace(/。|%2e/giu, "."));
+/**
+ * Phones do not agree on where a link ends: at a sign nobody sees, at a letter that is not English, or at "%2e", which others read
+ * as a dot. Every reading counts, so nobody can pass one site off as another.
+ */
+const waysToRead = (text: string) =>
+  [text, text.replace(/\p{Default_Ignorable_Code_Point}/gu, " ")]
+    .map(plain)
+    .flatMap((way) => [way, way.replace(/。|%2e/giu, "."), way.replace(/\P{ASCII}+/gu, " ")]);
+
+/** "https://bit" opens nothing, but a whole number is an address */
+const opens = (host: string) => /[.\]]|^\d+$/.test(host);
 
 /** The websites in a text, without our own */
 export function sitesIn(text: string) {
@@ -57,7 +68,7 @@ export function sitesIn(text: string) {
   const found = waysToRead(text)
     .flatMap((way) => [...way.matchAll(LINKS)])
     .map(({ groups }) => (groups?.full ?? groups?.bare ?? "").toLowerCase().replace(/^www\.|[.,!)।]+$/gu, ""));
-  return [...new Set(found)].filter((host) => host && host !== ours);
+  return [...new Set(found)].filter((host) => opens(host) && host !== ours);
 }
 
 /** The ones a Super Admin may remember for a customer. Behind a short link can be something else tomorrow. */
@@ -80,11 +91,12 @@ export function isScam(text: string) {
   return sitesIn(text).some(isShort) || (met.includes("PRIZE") && met.length > 1);
 }
 
-/** "Never tell anyone your PIN, even if they say you won" is what a bank writes. Someone reads such a campaign first. */
+/** "Never tell anyone your PIN, even if they say you won" is what a bank writes. "Send your PIN. Tell nobody." is not. */
 const WARNING = wordsOf("(?:never|do not|don['’]t) (?:ever )?(?:share|give|tell|send)", "দেবেন না|দিবেন না|বলবেন না|জানাবেন না|শেয়ার করবেন না");
 
 /** A prize for a PIN or a code. No honest shop writes that, so a campaign with it does not even wait for a Super Admin. */
 export function isClearScam(text: string) {
   const met = rulesMetBy(text);
-  return met.includes("PRIZE") && met.includes("SECRET") && !WARNING.test(plain(text));
+  const sentences = plain(text).split(/।|[.!?]\s/u);
+  return met.includes("PRIZE") && met.includes("SECRET") && !sentences.some((sentence) => WARNING.test(sentence) && SECRET.test(sentence));
 }

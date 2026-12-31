@@ -53,14 +53,18 @@ describe("what looks like spam in a text", () => {
     ["https://bit%2Ely/abc", "bit.ly"],
     ["1.2.3.4/login", "1.2.3.4"],
     ["nusrat-offer.sbs", "nusrat-offer.sbs"],
+    ["বিস্তারিত...bit.ly/abc", "bit.ly"],
+    ["অফার দেখুনbit.ly/abc", "bit.ly"],
   ])("reads %s like a phone does", (link, host) => {
     expect(sitesIn(`Open ${link}`)).toEqual([host]);
     expect(rulesMetBy(`Open ${link}`, ["nusrat.com"])).toEqual(["LINK"]);
   });
 
-  it("ends a link at a sign nobody sees, like a phone", () => {
-    expect(rulesMetBy("Open https://evil.com\u200D.nusrat.com/x", ["nusrat.com"])).toEqual(["LINK"]);
-  });
+  // A phone may end the link at the odd sign, and then it opens evil.com
+  it.each(["https://evil.com\u200D.nusrat.com/x", "https://evil.com%2enusrat.com/x", "https://evil.com。nusrat.com/x", "https://evil.comа.nusrat.com/x"])(
+    "does not take %s for a known site",
+    (link) => expect(rulesMetBy(`Open ${link}`, ["nusrat.com"])).toEqual(["LINK"]),
+  );
 
   it("never remembers a short link, because it can lead somewhere else tomorrow", () => {
     expect(rememberable("bit.ly/a and nusrat.com/b")).toEqual(["nusrat.com"]);
@@ -72,15 +76,19 @@ describe("what a campaign refuses without a look", () => {
   it("is a prize for a secret, but not a warning about one", () => {
     expect(isClearScam("You won a prize, send your PIN")).toBe(true);
     expect(isClearScam("Never share your PIN or OTP, even if they say you won a prize")).toBe(false);
+    expect(isClearScam("You won a prize! Send your PIN to claim it. Do not tell anyone.")).toBe(true);
     expect(isClearScam("লটারি জেতার কথা বলে কেউ পিন চাইলে দেবেন না")).toBe(false);
   });
 });
 
 describe("a name in front of a code", () => {
-  it.each(["Helpline 01612345678", "Helpline 01  61  23  45", "Helpline 0161'2345'678", "Helpline 0161&2345", "bit.ly"])("leads away in %s", (name) =>
-    expect(leadsAway(name)).toBe(true),
+  it.each(["Helpline 01612345678", "Helpline 01  61  23  45", "Helpline 0161'2345'678", "Helpline 0161&2345", "Call 01712x34567x8", "bit.ly"])(
+    "leads away in %s",
+    (name) => expect(leadsAway(name)).toBe(true),
   );
-  it.each(["Room 101 Cafe 2024", "Studio 2000 BD", "নুসরাত ফ্যাশন", "Hotel 71"])("is fine in %s", (name) => expect(leadsAway(name)).toBe(false));
+  it.each(["Room 101 Cafe 2024", "Studio 2000 BD", "নুসরাত ফ্যাশন", "Hotel 71 (2009)", "Shop 24/7 365"])("is fine in %s", (name) =>
+    expect(leadsAway(name)).toBe(false),
+  );
 });
 
 describe("what the SMS API refuses", () => {
