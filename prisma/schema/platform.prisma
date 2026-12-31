@@ -1,9 +1,11 @@
 enum PaidService {
   SMS
+  /// An SMS that shows the name of the business in place of a number
+  BRAND_SMS
   CALL_MINUTE
 }
 
-/// What one SMS or one minute of calling costs from a moment on. The newest one that has started counts, older ones stay as history.
+/// What one SMS part or one minute of calling costs from a moment on. The newest one that has started counts, older ones stay as history.
 model Price {
   id        String      @id @default(uuid(7)) @db.Uuid
   service   PaidService

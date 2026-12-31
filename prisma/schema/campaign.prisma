@@ -40,6 +40,8 @@ model Campaign {
   name       String
   /// May hold {name} and {link}, or the same in Bangla
   text       String
+  /// The name it goes out under. Empty means our usual number.
+  sender     String?
   /// Played in a call to everyone who did not answer the SMS. Empty when nobody is called.
   voiceId    String?        @db.Uuid
   /// Hours between the SMS and that call
@@ -89,6 +91,8 @@ model Sms {
   phone       String
   name        String?
   text        String
+  /// The name phones show. Empty means our usual number.
+  sender      String?
   /// A long text goes out as several SMS
   parts       Int
   price       Decimal   @db.Decimal(12, 2)
