@@ -51,6 +51,10 @@ export interface CampaignDetail extends CampaignView {
   counts: Record<SmsStatus, number>;
   calls: Record<CallStatus, number>;
   replies: Record<SmsReply, number>;
+  /** The SMS reached them, and they answered neither it nor a call */
+  noReply: number;
+  /** The SMS did not reach them, and they answered no call either */
+  unsent: number;
 }
 
 export interface CampaignSmsView {

@@ -43,6 +43,9 @@ async function all(tab: keyof typeof tabs, me: Customer, { take, skip }: Paging)
   return { campaigns: rows.map(viewOf), total };
 }
 
+/** An SMS that will not reach anybody any more */
+const UNSENT: SmsStatus[] = ["REFUSED", "STOPPED", "CANCELLED"];
+
 const zeros = <T extends string>(names: T[]) => Object.fromEntries(names.map((name) => [name, 0])) as Record<T, number>;
 
 /** Why a running campaign does not move: it is night, or this customer sent all they may today. */
@@ -76,9 +79,13 @@ async function get(id: string, me: Customer): Promise<CampaignDetail> {
   const counts = zeros(Object.values(SmsStatus));
   const replies = zeros(Object.values(SmsReply));
   let spentSoFar = new Prisma.Decimal(0);
+  let noReply = 0;
+  let unsent = 0;
   for (const { status, reply, _count, _sum } of groups) {
     counts[status] += _count;
     if (reply) replies[reply] += _count;
+    else if (status === "SENT") noReply += _count;
+    else if (UNSENT.includes(status)) unsent += _count;
     if (status === "SENT") spentSoFar = spentSoFar.plus(_sum.price ?? 0);
   }
   const { calls, spentOnCalls, ...calling } = await callsOf(campaign);
@@ -95,6 +102,8 @@ async function get(id: string, me: Customer): Promise<CampaignDetail> {
     spentSoFar: spentSoFar.plus(spentOnCalls).toFixed(2),
     counts,
     replies,
+    noReply,
+    unsent,
   };
 }
 
@@ -106,7 +115,7 @@ const results = {
   callme: { reply: "CALL_ME" },
   none: { status: "SENT", reply: null },
   // Someone the SMS did not reach may have answered the call
-  unsent: { status: { in: ["REFUSED", "STOPPED", "CANCELLED"] }, reply: null },
+  unsent: { status: { in: UNSENT }, reply: null },
 } satisfies Record<string, Prisma.SmsWhereInput>;
 export const RESULT_TABS = Object.keys(results) as [keyof typeof results];
 

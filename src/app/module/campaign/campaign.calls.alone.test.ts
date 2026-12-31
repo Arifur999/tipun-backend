@@ -97,7 +97,15 @@ describe("a campaign with calls", () => {
     expect(called.mock.calls[0]?.[0]).toMatchObject({ sound: wav(), keys: ["1", "2", "3", "9"] });
     await sendDue(later);
     const calls = { NOT_NEEDED: 1, ANSWERED: 1, MISSED: 1, QUEUED: 0 };
-    expect(await report(browser, id)).toMatchObject({ state: "FINISHED", spent: "1.80", calls, replies: { CONFIRMED: 2 }, nextCallAt: null });
+    expect(await report(browser, id)).toMatchObject({
+      state: "FINISHED",
+      spent: "1.80",
+      calls,
+      replies: { CONFIRMED: 2 },
+      noReply: 1,
+      unsent: 0,
+      nextCallAt: null,
+    });
     expect(await moves(businessId)).toEqual(["ADJUSTMENT 10.00", "SMS -1.20", "CALL -1.80", "REFUND 1.20"]);
     const seen = (await browser.read(`/campaigns/${id}/people`)).body.data;
     expect(seen.map(({ call }: { call: unknown }) => call)).toEqual([
@@ -153,7 +161,7 @@ describe("a campaign with calls", () => {
     const id = await sent(customer);
     await callDue(later);
     await sendDue(later);
-    expect(await report(customer.browser, id)).toMatchObject({ spent: "1.80", counts: { REFUSED: 3 }, replies: { CONFIRMED: 3 } });
+    expect(await report(customer.browser, id)).toMatchObject({ spent: "1.80", counts: { REFUSED: 3 }, replies: { CONFIRMED: 3 }, unsent: 0, noReply: 0 });
     expect((await customer.browser.read(`/campaigns/${id}/people?tab=unsent`)).body.meta.total).toBe(0);
   });
 
