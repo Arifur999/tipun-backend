@@ -1,4 +1,4 @@
-import express, { Router, type Response } from "express";
+import express, { Router, type Request, type Response } from "express";
 import status from "http-status";
 import { countTry } from "../../lib/throttle.js";
 import { checkKey, type Caller } from "../../middleware/checkKey.js";
@@ -7,6 +7,7 @@ import { validateRequest } from "../../middleware/validateRequest.js";
 import catchAsync from "../../shared/catchAsync.js";
 import { apiErrorHandler } from "./api.errors.js";
 import { API_LIMITS, countedAs } from "./api.limits.js";
+import { ApiCallService } from "./api.calls.js";
 import { ApiOtpService } from "./api.otp.js";
 import { ApiSmsService } from "./api.sms.js";
 import { ApiValidation } from "./api.validation.js";
@@ -18,13 +19,22 @@ const limit = catchAsync(async (_req, res, next) => {
   next();
 });
 
+const onceKeyOf = (req: Request) => ApiValidation.onceKey.parse({ "Idempotency-Key": req.get("idempotency-key") ?? null })["Idempotency-Key"];
+
 const sendSms = catchAsync(async (req, res) => {
-  const { "Idempotency-Key": onceKey } = ApiValidation.onceKey.parse({ "Idempotency-Key": req.get("idempotency-key") ?? null });
-  res.status(status.CREATED).json(await ApiSmsService.send(req.body, onceKey, callerOf(res)));
+  res.status(status.CREATED).json(await ApiSmsService.send(req.body, onceKeyOf(req), callerOf(res)));
 });
 
 const sms = catchAsync(async (req, res) => {
   res.json(await ApiSmsService.get(String(req.params.id), callerOf(res)));
+});
+
+const makeCall = catchAsync(async (req, res) => {
+  res.status(status.CREATED).json(await ApiCallService.make(req.body, onceKeyOf(req), callerOf(res)));
+});
+
+const call = catchAsync(async (req, res) => {
+  res.json(await ApiCallService.get(String(req.params.id), callerOf(res)));
 });
 
 const sendOtp = catchAsync(async (req, res) => {
@@ -45,6 +55,8 @@ const router = Router();
 router.use(checkKey, limit, express.json({ limit: "20kb" }));
 router.post("/sms", validateRequest(ApiValidation.sms), sendSms);
 router.get("/sms/:id", sms);
+router.post("/calls", validateRequest(ApiValidation.call), makeCall);
+router.get("/calls/:id", call);
 router.post("/otp", validateRequest(ApiValidation.otp), sendOtp);
 router.post("/otp/verify", validateRequest(ApiValidation.verify), verifyOtp);
 router.get("/balance", balance);
