@@ -1,6 +1,8 @@
 enum CampaignStatus {
   /// Written but not started. Costs nothing yet.
   DRAFT
+  /// Started, but something in it looks like spam. A Super Admin looks at it first.
+  REVIEW
   /// Sending, or waiting for its start time
   ACTIVE
   PAUSED
@@ -45,6 +47,10 @@ model Campaign {
   /// The real cost. The rest of `held` went back to the balance at `settledAt`.
   spent      Decimal?       @db.Decimal(12, 2)
   settledAt  DateTime?      @db.Timestamptz(3)
+  /// Why it has to be looked at, as names of rules in campaign.rules.ts
+  doubts     String[]       @default([])
+  /// Why a Super Admin did not let it go out, exactly as the customer reads it
+  refusedFor String?
   createdAt  DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime       @updatedAt @db.Timestamptz(3)
 
@@ -77,6 +83,8 @@ model Sms {
   /// A long text goes out as several SMS
   parts       Int
   price       Decimal   @db.Decimal(12, 2)
+  /// What we pay the supplier for it
+  cost        Decimal   @default(0) @db.Decimal(12, 4)
   status      SmsStatus @default(QUEUED)
   supplierRef String?
   /// Why the supplier did not take it
