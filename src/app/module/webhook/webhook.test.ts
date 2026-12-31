@@ -63,7 +63,14 @@ describe("setting it up", () => {
 
   it("refuses what is no web address", async () => {
     const { browser } = await newCustomer();
-    for (const address of ["shop.example.com", "ftp://shop.example.com", "javascript:alert(1)", "https://a:b@shop.example.com", ""])
+    for (const address of [
+      "shop.example.com",
+      "ftp://shop.example.com",
+      "javascript:alert(1)",
+      "https://a:b@shop.example.com",
+      "https://shop.example.com/a\u0000b",
+      "",
+    ])
       expect((await save(browser, address)).code).toBe("VALIDATION_FAILED");
   });
 

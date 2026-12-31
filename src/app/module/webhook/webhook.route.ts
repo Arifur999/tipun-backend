@@ -14,6 +14,7 @@ const webhookBody = z.object({
   url: z
     .url()
     .max(500)
+    .regex(/^\P{Cc}*$/u)
     .refine((url) => mayOpen(url)),
 });
 
