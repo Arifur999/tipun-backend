@@ -6,6 +6,7 @@ import { RATES } from "../../lib/rates.js";
 import { sms as supplier, type SmsResult } from "../../lib/sms.js";
 import { logger } from "../../shared/logger.js";
 import { giveBack, spend } from "../apikey/apikey.spend.js";
+import { checkDailySms } from "../kyc/kyc.level.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { tell } from "../webhook/webhook.events.js";
 import { refOf } from "./sms.ref.js";
@@ -63,6 +64,12 @@ export async function handOver(sms: Sms, { mayWait }: { mayWait: boolean }) {
   return result.state;
 }
 
+/** Takes the price of SMS that were just written down, and refuses more than the customer may send on one day. */
+export async function payFor(tx: Tx, { businessId, price, reference }: { businessId: string; price: Prisma.Decimal; reference: string }) {
+  await moveMoney(tx, { businessId, kind: "SMS", amount: price.negated(), reference });
+  await checkDailySms(tx, businessId);
+}
+
 interface OneSms {
   businessId: string;
   phone: string;
@@ -82,7 +89,7 @@ export async function sendOne(sms: OneSms, code?: { keyId: string; kept: string 
     const about = { text: code?.kept ?? sms.text, apiKeyId: code?.keyId, isCode: Boolean(code) };
     const created = await tx.sms.create({ data: { ...sms, ...about, parts, price, status: "SENDING", claimedAt: new Date() } });
     if (code) await spend(tx, code.keyId, price);
-    await moveMoney(tx, { businessId: sms.businessId, kind: "SMS", amount: price.negated(), reference: `sms:${created.id}` });
+    await payFor(tx, { businessId: sms.businessId, price, reference: `sms:${created.id}` });
     return created;
   });
   if ((await handOver({ ...row, text: sms.text }, { mayWait: false })) === "SENT") return row;
@@ -103,7 +110,7 @@ export async function queueOne(sms: OneSms & { apiKeyId: string; onceKey: string
     const created = await tx.sms.create({ data: { ...sms, parts, price } });
     if (sms.isTest) return created;
     await spend(tx, sms.apiKeyId, price);
-    await moveMoney(tx, { businessId: sms.businessId, kind: "SMS", amount: price.negated(), reference: `sms:${created.id}` });
+    await payFor(tx, { businessId: sms.businessId, price, reference: `sms:${created.id}` });
     return created;
   });
   inBackground("Sending an SMS", () => sendNow(row.id));
