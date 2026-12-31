@@ -2,13 +2,13 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import app from "../../../app.js";
 import { HERE, newSoftware, Software } from "../../../test/software.js";
-import { fillUp, newCustomer, type Browser } from "../../../test/website.js";
+import { fillUp, newCustomer, PASSWORD, type Browser } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
 import { WRONG_KEY_LIMIT } from "../../middleware/checkKey.js";
 import type { KeyView } from "./apikey.interface.js";
 import { KEY_LIMITS } from "./apikey.limits.js";
 
-const live = { kind: "LIVE", name: "Shop website", allowedIps: ["103.0.113.10"], dailyLimit: 300 };
+const live = { kind: "LIVE", name: "Shop website", allowedIps: ["103.0.113.10"], dailyLimit: 300, password: PASSWORD };
 const keysOf = async (browser: Browser) => (await browser.read("/api-keys")).body.data as KeyView[];
 
 describe("making a key", () => {
@@ -50,7 +50,9 @@ describe("changing a key", () => {
   it("takes a new name, other servers and another limit", async () => {
     const { browser, keyId, software } = await newSoftware();
     expect((await software.read("/balance")).status).toBe(200);
-    expect((await browser.change(`/api-keys/${keyId}`, { name: "New shop", allowedIps: ["103.0.113.24"], dailyLimit: 500 })).status).toBe(200);
+    expect((await browser.change(`/api-keys/${keyId}`, { name: "New shop", allowedIps: ["103.0.113.24"], dailyLimit: 500, password: PASSWORD })).status).toBe(
+      200,
+    );
     expect((await browser.read(`/api-keys/${keyId}`)).body.data).toMatchObject({ name: "New shop", allowedIps: ["103.0.113.24"], dailyLimit: "500.00" });
     expect((await software.read("/balance")).status).toBe(403);
   });
@@ -65,8 +67,23 @@ describe("changing a key", () => {
     const { browser, keyId, software } = await newSoftware();
     await browser.write(`/api-keys/${keyId}/turn`, { on: false });
     expect((await software.read("/balance")).body).toMatchObject({ error: "key_wrong" });
-    await browser.write(`/api-keys/${keyId}/turn`, { on: true });
+    await browser.write(`/api-keys/${keyId}/turn`, { on: true, password: PASSWORD });
     expect((await software.read("/balance")).status).toBe(200);
+  });
+
+  it("needs the password to open a live key up, but not to shut it", async () => {
+    const { browser, keyId } = await newSoftware();
+    const change = { name: "Shop", allowedIps: ["103.0.113.24"], dailyLimit: 100_000 };
+    for (const [password, code] of [
+      [undefined, "VALIDATION_FAILED"],
+      ["not-the-password-9", "WRONG_PASSWORD"],
+    ]) {
+      expect((await browser.write("/api-keys", { ...live, password })).body.code).toBe(code);
+      expect((await browser.change(`/api-keys/${keyId}`, { ...change, password })).body.code).toBe(code);
+      expect((await browser.write(`/api-keys/${keyId}/turn`, { on: true, password })).body.code).toBe(code);
+    }
+    expect((await keysOf(browser)).map(({ dailyLimit }) => dailyLimit)).toEqual(["300.00"]);
+    expect((await browser.write(`/api-keys/${keyId}/turn`, { on: false })).status).toBe(200);
   });
 
   it("hides the keys of another customer", async () => {

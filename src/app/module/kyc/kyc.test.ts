@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { handIn, JPG, newStarter, PDF, person, shop, upload } from "../../../test/kyc.js";
 import { Software } from "../../../test/software.js";
 import { giveMoney, start as startRecharge } from "../../../test/wallet.js";
-import { type Browser, delivered, fillUp, lastSms, mailSent, newCustomer, smsSent } from "../../../test/website.js";
+import { type Browser, delivered, fillUp, lastSms, mailSent, newCustomer, PASSWORD, smsSent } from "../../../test/website.js";
 import type { KycStep } from "../../../generated/prisma/client.js";
 import { backgroundDone } from "../../lib/background.js";
 import { removeExpired } from "../../lib/cleanup.js";
@@ -166,7 +166,7 @@ describe("before the NID is checked", () => {
   it("there is no recharge and no live key", async () => {
     const { browser } = await newStarter();
     expect((await startRecharge(browser)).body.code).toBe("KYC_NEEDED");
-    const key = { name: "Shop", allowedIps: ["127.0.0.1"], dailyLimit: 300 };
+    const key = { name: "Shop", allowedIps: ["127.0.0.1"], dailyLimit: 300, password: PASSWORD };
     expect((await browser.write("/api-keys", { ...key, kind: "LIVE" })).body.code).toBe("KYC_NEEDED");
     const test = new Software((await browser.write("/api-keys", { ...key, kind: "TEST" })).body.data.key);
     expect((await test.send("/sms", { to: "01712345678", text: "Hello" })).status).toBe(201);
@@ -174,7 +174,7 @@ describe("before the NID is checked", () => {
 
   it("a live key stops as soon as the level is taken away", async () => {
     const { browser, businessId } = await newCustomer();
-    const made = await browser.write("/api-keys", { name: "Shop", kind: "LIVE", allowedIps: ["127.0.0.1"], dailyLimit: 300 });
+    const made = await browser.write("/api-keys", { name: "Shop", kind: "LIVE", allowedIps: ["127.0.0.1"], dailyLimit: 300, password: PASSWORD });
     const live = new Software(made.body.data.key);
     expect((await live.read("/balance")).status).toBe(200);
     await prisma.business.update({ where: { id: businessId }, data: { level: "STARTER" } });
@@ -208,7 +208,7 @@ describe("before the business papers are checked", () => {
         { ...row, parts: 500, status: "SENT", createdAt: new Date(Date.now() - 86_400_000) },
       ],
     });
-    const made = await customer.browser.write("/api-keys", { name: "Shop", kind: "LIVE", allowedIps: ["127.0.0.1"], dailyLimit: 300 });
+    const made = await customer.browser.write("/api-keys", { name: "Shop", kind: "LIVE", allowedIps: ["127.0.0.1"], dailyLimit: 300, password: PASSWORD });
     return { ...customer, software: new Software(made.body.data.key) };
   }
 

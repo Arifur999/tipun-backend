@@ -33,7 +33,7 @@ const change = catchAsync(async (req, res) => {
 });
 
 const turn = catchAsync(async (req, res) => {
-  await ApiKeyService.turn(readId(req), req.body.on, customerOf(res), visitorOf(res));
+  await ApiKeyService.turn(readId(req), req.body, customerOf(res), visitorOf(res));
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Done" });
 });
 

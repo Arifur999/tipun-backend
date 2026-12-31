@@ -1,7 +1,7 @@
 import request from "supertest";
 import app from "../app.js";
 import { giveMoney } from "./wallet.js";
-import { newCustomer } from "./website.js";
+import { newCustomer, PASSWORD } from "./website.js";
 
 /** The software of a customer, which talks to /v1 with a key. The tests run on this computer, so that is its address. */
 export class Software {
@@ -24,7 +24,7 @@ export async function newSoftware(
 ) {
   const customer = await newCustomer("SOFTWARE_COMPANY");
   await giveMoney(customer.businessId, money);
-  const made = await customer.browser.write("/api-keys", { kind, name: "Shop website", allowedIps: [HERE], dailyLimit: 300, ...form });
+  const made = await customer.browser.write("/api-keys", { kind, name: "Shop website", allowedIps: [HERE], dailyLimit: 300, password: PASSWORD, ...form });
   const { id, key } = made.body.data as { id: string; key: string };
   return { ...customer, keyId: id, software: new Software(key) };
 }
