@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer } from "../auth/auth.interface.js";
 import { roomToday } from "../kyc/kyc.level.js";
+import { findQuiet } from "../safety/safety.quiet.js";
 import { hasLink } from "../sms/sms.text.js";
 import { findMine } from "./campaign.draft.js";
 import type { CampaignDetail, CampaignSmsView, CampaignState, CampaignView } from "./campaign.interface.js";
@@ -59,8 +60,10 @@ async function waitsFor({ id, businessId }: Campaign) {
 }
 
 /** When the phone of the next person rings: not at night, and not while the campaign stands still. */
-function nextCallOf({ status }: Campaign, plannedFor: Date | null) {
+async function nextCallOf({ status, businessId }: Campaign, plannedFor: Date | null) {
   if (status !== "ACTIVE" || !plannedFor) return null;
+  const isQuiet = await findQuiet([businessId]);
+  if (isQuiet(businessId)) return null;
   return nextDaytime(new Date(Math.max(plannedFor.getTime(), Date.now())));
 }
 
@@ -76,7 +79,7 @@ async function callsOf(campaign: Campaign) {
   ]);
   for (const { status, _count } of groups) calls[status] = _count;
   const spentOnCalls = groups.find(({ status }) => status === "ANSWERED")?._sum.price ?? 0;
-  return { call: { voiceId, name: voice?.name ?? null, after: callAfter }, nextCallAt: nextCallOf(campaign, next._min.callAt), calls, spentOnCalls };
+  return { call: { voiceId, name: voice?.name ?? null, after: callAfter }, nextCallAt: await nextCallOf(campaign, next._min.callAt), calls, spentOnCalls };
 }
 
 /** One campaign with what came of it so far. */

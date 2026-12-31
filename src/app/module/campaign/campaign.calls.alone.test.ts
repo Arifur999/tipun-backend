@@ -83,6 +83,8 @@ describe("a campaign with calls", () => {
     await prisma.call.updateMany({ where: { campaignId: id }, data: { callAt: night } });
     const morning = new Date(night.getTime() + 11 * HOUR).toISOString();
     expect((await report(customer.browser, id)).nextCallAt).toBe(morning);
+    await customer.browser.write("/safety/stop");
+    expect((await report(customer.browser, id)).nextCallAt).toBeNull();
   });
 
   it("calls only who did not answer, waits as long as it should, and gives back the rest", async () => {
