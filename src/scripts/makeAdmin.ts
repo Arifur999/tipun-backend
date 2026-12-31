@@ -19,11 +19,12 @@ const screen = new Writable({
 const terminal = createInterface({ input: process.stdin, output: screen, terminal: process.stdin.isTTY });
 
 async function ask(question: string, { secret = false } = {}) {
+  if (!secret) return terminal.question(`${question}: `);
   process.stdout.write(`${question}: `);
-  hidden = secret;
+  hidden = true;
   const answer = await terminal.question("");
   hidden = false;
-  if (secret) say("");
+  say("");
   return answer;
 }
 
