@@ -19,8 +19,15 @@ export function readPaging(req: Request): Paging {
 
 export const metaOf = ({ page, take }: Paging, total: number) => ({ page, limit: take, total, totalPage: Math.max(1, Math.ceil(total / take)) });
 
-/** ?find=rahim, what someone looks for in a list. */
-export const readFind = (req: Request) => z.string().trim().max(60).catch("").parse(req.query.find);
+/** ?find=rahim, what someone looks for in a list. Without invisible signs, because the database refuses some of them. */
+export const readFind = (req: Request) =>
+  z
+    .string()
+    .max(60)
+    .catch("")
+    .parse(req.query.find)
+    .replace(/\p{Cc}/gu, "")
+    .trim();
 
 /** For `contains`, where % and _ would otherwise stand for any letters. */
 export const asTyped = (find: string) => find.replace(/[\\%_]/g, "\\$&");

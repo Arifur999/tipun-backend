@@ -22,6 +22,7 @@ describe("customers", () => {
     expect(found).toMatchObject({ id: businessId, kind: "SOFTWARE_COMPANY", balance: "99.60", spentThisMonth: "0.40", smsPrice: "0.40", suspendedAt: null });
     expect(await find(admin, `find=${phone.slice(-8)}&tab=shops`)).toEqual([]);
     expect(await find(admin, "find=nobody%20has%20this%20name")).toEqual([]);
+    expect(await find(admin, `find=${phone.slice(-8)}%00`)).toHaveLength(1);
     // Letters that mean something in SQL mean nothing here
     expect(await find(admin, "find=%25%25%25%25")).toEqual([]);
     expect(await detail(admin, businessId)).toMatchObject({
