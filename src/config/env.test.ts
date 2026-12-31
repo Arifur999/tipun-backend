@@ -17,6 +17,10 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...good, NODE_ENV: "production", WEB_URL: "https://tipun.test" })).toThrow("SMS_SUPPLIER");
   });
 
+  it("refuses to start production with payments anyone can make up", () => {
+    expect(() => parseEnv({ ...good, NODE_ENV: "production", WEB_URL: "https://tipun.test" })).toThrow("PAYMENT_SUPPLIER");
+  });
+
   it("refuses a production website without https", () => {
     expect(() => parseEnv({ ...good, NODE_ENV: "production", WEB_URL: "http://tipun.test" })).toThrow("WEB_URL");
   });

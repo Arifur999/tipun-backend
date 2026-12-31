@@ -17,12 +17,19 @@ const envSchema = z
     // A real supplier gets its own name here once one is chosen
     SMS_SUPPLIER: z.enum(["log"]).default("log"),
     MAIL_SUPPLIER: z.enum(["log"]).default("log"),
+    PAYMENT_SUPPLIER: z.enum(["test"]).default("test"),
+    // Where bank transfers go, as the customer should read it. Without it the bank is not offered.
+    BANK_ACCOUNT: z.string().trim().min(1).max(500).optional(),
   })
   .refine((e) => e.AUTH_SECRET !== e.WEB_APP_KEY, { path: ["WEB_APP_KEY"], message: "must not be the same as AUTH_SECRET" })
   .refine((e) => e.NODE_ENV !== "production" || e.WEB_URL.startsWith("https://"), { path: ["WEB_URL"], message: "must be https in production" })
   .refine((e) => e.NODE_ENV !== "production" || (e.SMS_SUPPLIER !== "log" && e.MAIL_SUPPLIER !== "log"), {
     path: ["SMS_SUPPLIER"],
     message: "production needs a real SMS and mail supplier, or login codes would only end up in the log",
+  })
+  .refine((e) => e.NODE_ENV !== "production" || e.PAYMENT_SUPPLIER !== "test", {
+    path: ["PAYMENT_SUPPLIER"],
+    message: "production needs a real payment company, or customers could give themselves money",
   });
 
 export type Env = z.infer<typeof envSchema>;
