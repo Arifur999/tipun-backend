@@ -21,6 +21,8 @@ const REASONS = {
   NOT_ALLOWED: [status.FORBIDDEN, "You are not allowed to do this"],
   NOT_FOUND: [status.NOT_FOUND, "Not found"],
   NOT_ENOUGH_BALANCE: [status.PAYMENT_REQUIRED, "The balance is too low"],
+  PRICE_CHANGED: [status.CONFLICT, "The campaign costs more now, look at the price again"],
+  NOBODY_LEFT: [status.CONFLICT, "Nobody in this list can get the SMS"],
   LISTS_FULL: [status.CONFLICT, "There is no room for more people, delete an old list first"],
   SMS_NOT_SENT: [status.BAD_GATEWAY, "The SMS could not be sent"],
   UNAVAILABLE: [status.SERVICE_UNAVAILABLE, "The service is not available right now"],
