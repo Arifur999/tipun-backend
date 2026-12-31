@@ -1,7 +1,7 @@
 import type { ApiKey } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
-import { dhakaDay } from "../../lib/daytime.js";
+import { spentToday } from "../../lib/dailySpend.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import { plainHash, randomText } from "../../utils/secrets.js";
@@ -13,15 +13,14 @@ import type { ChangeKeyInput, NewKeyInput } from "./apikey.validation.js";
 
 const PREFIX = { LIVE: "sk_live_", TEST: "sk_test_" };
 
-const view = ({ id, name, kind, ending, allowedIps, dailyLimit, spentToday, spentOn, enabled, lastUsedAt, createdAt }: ApiKey): KeyView => ({
+const view = ({ id, name, kind, ending, allowedIps, dailyLimit, spentToday: spent, spentOn, enabled, lastUsedAt, createdAt }: ApiKey): KeyView => ({
   id,
   name,
   kind,
   ending,
   allowedIps,
   dailyLimit: dailyLimit?.toFixed(2) ?? null,
-  // What it spent on an earlier day no longer counts
-  spentToday: spentOn?.toISOString().slice(0, 10) === dhakaDay() ? spentToday.toFixed(2) : "0.00",
+  spentToday: spentToday({ spentToday: spent, spentOn }),
   enabled,
   lastUsedAt,
   createdAt,
