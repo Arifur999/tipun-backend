@@ -1,0 +1,14 @@
+import { prisma, type Tx } from "./prisma.js";
+
+export type Action = "account.created" | "login" | "logout" | "password.changed";
+
+interface Entry {
+  action: Action;
+  userId: string;
+  businessId?: string;
+  visitor: { ip: string; userAgent: string };
+}
+
+/** Writes down who did what. Pass the transaction when the note must only exist together with the change itself. */
+export const logActivity = ({ action, userId, businessId, visitor }: Entry, db: Tx = prisma) =>
+  db.activityLog.create({ data: { action, userId, businessId, ipAddress: visitor.ip, userAgent: visitor.userAgent } });
