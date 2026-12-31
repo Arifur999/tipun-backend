@@ -33,7 +33,7 @@ const textsTo = (phone: string) => delivered.mock.calls.filter(([to]) => to === 
 
 beforeEach(async () => {
   // A round sends every campaign that is due, also one an earlier test left behind
-  await prisma.campaign.updateMany({ where: { settledAt: null }, data: { status: "CANCELLED", settledAt: new Date() } });
+  await prisma.campaign.updateMany({ where: { settledAt: null, status: { not: "DRAFT" } }, data: { status: "CANCELLED", settledAt: new Date() } });
   delivered.mockReset().mockResolvedValue({ state: "SENT", supplierRef: "test" });
 });
 
