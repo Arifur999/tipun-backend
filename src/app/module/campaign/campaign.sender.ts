@@ -8,15 +8,23 @@ import { RunService } from "./campaign.run.js";
 /** In one round. With a round about every second this is as fast as suppliers here take them. */
 const CUSTOMERS = 10;
 const PER_CAMPAIGN = 50;
+const HOUR = 3_600_000;
+
+interface Due {
+  id: string;
+  businessId: string;
+  /** Hours until who did not answer gets a call, or null */
+  callAfter: number | null;
+}
 
 /**
  * Whose turn it is: one campaign for each customer, picked by chance. A customer with many or huge campaigns
  * does not make the others wait, and a small campaign does not have to wait for a huge one of the same customer.
  * Campaigns wait while their owner, or a Super Admin, has stopped the sending, and until tomorrow when the owner sent all they may today.
  */
-const findDue = (now: Date) => prisma.$queryRaw<{ id: string; businessId: string }[]>`
+const findDue = (now: Date) => prisma.$queryRaw<Due[]>`
   SELECT * FROM (
-    SELECT DISTINCT ON ("businessId") id, "businessId" FROM campaigns
+    SELECT DISTINCT ON ("businessId") id, "businessId", "callAfter" FROM campaigns
     WHERE status = 'ACTIVE' AND "settledAt" IS NULL AND "startAt" <= ${now}
       AND NOT EXISTS (SELECT 1 FROM platform WHERE "stoppedAt" IS NOT NULL)
       AND EXISTS (
@@ -45,13 +53,22 @@ const claimForToday = (campaignId: string, businessId: string) =>
     return claim(tx, campaignId, await roomToday(businessId, tx));
   });
 
-async function sendNext({ id, businessId }: { id: string; businessId: string }) {
+/** From now on it is known when these people get a call, if they do not answer before that. */
+const planCalls = (messages: Sms[], hours: number) =>
+  prisma.call.updateMany({
+    where: { smsId: { in: messages.map(({ id }) => id) }, status: "QUEUED" },
+    data: { callAt: new Date(Date.now() + hours * HOUR) },
+  });
+
+async function sendNext({ id, businessId, callAfter }: Due) {
   const claimed = await claimForToday(id, businessId);
   // Someone may have asked to stop after the campaign started
   const stopped = await prisma.stoppedNumber.findMany({ where: { businessId, phone: { in: claimed.map(({ phone }) => phone) } }, select: { phone: true } });
   const quiet = new Set(stopped.map(({ phone }) => phone));
   const skipped = claimed.filter(({ phone }) => quiet.has(phone)).map((sms) => sms.id);
   await prisma.sms.updateMany({ where: { id: { in: skipped }, status: "SENDING" }, data: { status: "STOPPED" } });
+  await prisma.call.updateMany({ where: { smsId: { in: skipped }, status: "QUEUED" }, data: { status: "STOPPED" } });
+  if (callAfter) await planCalls(claimed, callAfter);
   await Promise.all(claimed.filter(({ phone }) => !quiet.has(phone)).map((sms) => handOver(sms, { mayWait: true })));
 }
 
