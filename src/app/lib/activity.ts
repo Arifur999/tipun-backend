@@ -10,7 +10,9 @@ export type Action =
   | "list.saved"
   | "list.deleted"
   | "number.stopped"
-  | "number.allowed";
+  | "number.allowed"
+  | "campaign.started"
+  | "campaign.cancelled";
 
 interface Entry {
   action: Action;
