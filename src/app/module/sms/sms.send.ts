@@ -1,13 +1,13 @@
 import { Prisma, type Sms } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { inBackground } from "../../lib/background.js";
-import { readPlatform } from "../../lib/platform.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { smsRate, type Rate } from "../../lib/prices.js";
 import { sms as supplier, type SmsResult } from "../../lib/sms.js";
 import { logger } from "../../shared/logger.js";
 import { giveBack, spend } from "../apikey/apikey.spend.js";
 import { checkDailySms } from "../kyc/kyc.level.js";
+import { findQuiet } from "../safety/safety.quiet.js";
 import { spendToday, unspendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { tell } from "../webhook/webhook.events.js";
@@ -146,14 +146,9 @@ export async function sendWaiting() {
       SELECT id FROM sms WHERE "campaignId" IS NULL AND status = 'QUEUED' AND "createdAt" < ${new Date(now - 3000)}
       ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED
     ) RETURNING *`;
-  const stopped = await prisma.business.findMany({
-    where: { id: { in: claimed.map(({ businessId }) => businessId) }, OR: [{ stoppedAt: { not: null } }, { suspendedAt: { not: null } }] },
-    select: { id: true },
-  });
-  const allStopped = claimed.length > 0 && (await readPlatform()).stoppedAt !== null;
-  const quiet = new Set(stopped.map(({ id }) => id));
+  const isQuiet = await findQuiet(claimed.map(({ businessId }) => businessId));
   const settle = (sms: Sms) => {
-    if ((allStopped || quiet.has(sms.businessId)) && !sms.isTest) return refuse(sms, "SENDING_STOPPED");
+    if (isQuiet(sms.businessId) && !sms.isTest) return refuse(sms, "SENDING_STOPPED");
     return now - sms.createdAt.getTime() >= MAX_WAIT ? refuse(sms, "TOO_LATE") : handOver(sms, { mayWait: true });
   };
   await Promise.all(claimed.map(settle));
