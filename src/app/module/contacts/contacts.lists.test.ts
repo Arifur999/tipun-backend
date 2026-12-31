@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Browser, fillUp, newCustomer } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
 import { CONTACT_LIMITS } from "./contacts.limits.js";
+import { MAX_STORED } from "./contacts.validation.js";
 
 const people = [{ name: "রহিমা বেগম", phone: "01711000001" }, { name: "Karim", phone: "+8801711000002" }, { phone: "০১৭১১০০০০০৩" }];
 const save = (browser: Browser, form: object = {}) => browser.write("/contacts/lists", { name: "Winter offer", people, ...form });
@@ -57,6 +58,15 @@ describe("saving a list", () => {
     const { browser, businessId } = await newCustomer();
     await fillUp(CONTACT_LIMITS.saveList, businessId);
     expect((await save(browser)).body.code).toBe("TOO_MANY_TRIES");
+  });
+
+  it("keeps the limit for all lists together, also with uploads at the same moment", async () => {
+    const { browser, businessId } = await newCustomer();
+    const { id } = await prisma.contactList.create({ data: { businessId, name: "Almost full" } });
+    await prisma.$executeRaw`
+      INSERT INTO contacts (id, "listId", phone) SELECT gen_random_uuid(), ${id}::uuid, '+88019' || lpad(n::text, 8, '0') FROM generate_series(1, ${MAX_STORED - 1500}::int) n`;
+    const answers = await Promise.all(["A", "B", "C", "D"].map((name) => save(browser, { name, people: numbers(1000) })));
+    expect(answers.map(({ body }) => body.code).sort()).toEqual(["LISTS_FULL", "LISTS_FULL", "LISTS_FULL", undefined]);
   });
 
   it("asks for a login before it reads a large upload", async () => {

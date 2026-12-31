@@ -6,8 +6,8 @@ import { toEnglishDigits } from "../../utils/phone.js";
 import type { Customer } from "../auth/auth.interface.js";
 import type { PersonView } from "./contacts.interface.js";
 import { CONTACT_LIMITS } from "./contacts.limits.js";
-import { ListService } from "./contacts.lists.js";
-import { MAX_PEOPLE, MAX_STORED, type PersonInput } from "./contacts.validation.js";
+import { ListService, makeRoom } from "./contacts.lists.js";
+import { MAX_PEOPLE, type PersonInput } from "./contacts.validation.js";
 
 /** Digits look for a number, anything else for a name. */
 function matching(find: string) {
@@ -36,11 +36,13 @@ async function all(listId: string, find: string, me: Customer, { take, skip }: P
 
 async function add(listId: string, person: PersonInput, me: Customer) {
   await countTry(CONTACT_LIMITS.change, me.business.id);
-  const list = await ListService.get(listId, me);
-  const stored = await prisma.contact.count({ where: { list: { businessId: me.business.id } } });
-  if (list.people >= MAX_PEOPLE || stored >= MAX_STORED) throw new AppError("LISTS_FULL");
-  // The same number twice breaks the unique rule of the table and comes back as ALREADY_EXISTS
-  await prisma.contact.create({ data: { listId, ...person } });
+  await ListService.get(listId, me);
+  await prisma.$transaction(async (tx) => {
+    await makeRoom(tx, me.business.id, 1);
+    if ((await tx.contact.count({ where: { listId } })) >= MAX_PEOPLE) throw new AppError("LISTS_FULL");
+    // The same number twice breaks the unique rule of the table and comes back as ALREADY_EXISTS
+    await tx.contact.create({ data: { listId, ...person } });
+  });
 }
 
 async function remove(listId: string, id: string, me: Customer) {
