@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { logger } from "../shared/logger.js";
 
 /** The path for the log, without the code of a link in an SMS: whoever has it can answer for that person. */
-export const loggedPath = (path: string) => path.replace(/(\/replies\/)[^/]+/, "$1…");
+export const loggedPath = (path: string) => path.replace(/(\/replies\/)[^/]+/i, "$1…");
 
 /** Logs method, path, status and time taken once each response is sent. */
 export const requestLogger = (req: Request, res: Response, next: NextFunction) => {
