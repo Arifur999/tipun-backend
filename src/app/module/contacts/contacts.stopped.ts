@@ -13,7 +13,7 @@ async function all(me: Customer, { take, skip }: Paging) {
   const [numbers, total] = await Promise.all([
     prisma.stoppedNumber.findMany({
       where,
-      select: { id: true, phone: true, createdAt: true },
+      select: { id: true, phone: true, byThemself: true, createdAt: true },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take,
       skip,
@@ -33,12 +33,15 @@ async function add(phone: string, me: Customer, visitor: Visitor) {
   });
 }
 
+/** Takes off a number the customer added by hand. Someone who pressed "stop" stays on the list. */
 async function remove(id: string, me: Customer, visitor: Visitor) {
   const businessId = me.business.id;
   await countTry(CONTACT_LIMITS.change, businessId);
   await prisma.$transaction(async (tx) => {
-    const { count } = await tx.stoppedNumber.deleteMany({ where: { id, businessId } });
-    if (count === 0) throw new AppError("NOT_FOUND");
+    const number = await tx.stoppedNumber.findFirst({ where: { id, businessId } });
+    if (!number) throw new AppError("NOT_FOUND");
+    if (number.byThemself) throw new AppError("NOT_ALLOWED");
+    await tx.stoppedNumber.deleteMany({ where: { id, byThemself: false } });
     await logActivity({ action: "number.allowed", userId: me.id, businessId, visitor }, tx);
   });
 }
