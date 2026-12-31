@@ -1,3 +1,4 @@
+import type { UserRole } from "../../../generated/prisma/enums.js";
 import AppError, { type ErrorCode } from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { auth, sendLoginCode } from "../../lib/auth.js";
@@ -34,6 +35,9 @@ async function sendCode(user: { phone: string; twoFactor: Lock }, headers: Heade
   await sendLoginCode(headers);
 }
 
+/** Whoever can see every customer needs a code at every login. */
+const provesEveryTime = ({ role }: { role: UserRole }) => role === "SUPER_ADMIN";
+
 /** First step: the password. A remembered device is in right away. Any other needs a code: from the authenticator app when there is one, else by SMS. */
 async function login({ identifier, password }: LoginInput, visitor: Visitor): Promise<WithCookies<LoginStep>> {
   await countTry(LIMITS.loginByIp, visitor.network);
@@ -66,12 +70,13 @@ async function login({ identifier, password }: LoginInput, visitor: Visitor): Pr
     await logActivity({ action: "login", userId: user.id, visitor });
     return { data: { step: "done" }, cookies };
   }
+  const everyTime = provesEveryTime(user) && { everyTime: true };
   if (user.twoFactor?.verified) {
     refuseIfLocked(user.twoFactor);
-    return { data: { step: "app" }, cookies };
+    return { data: { step: "app", ...everyTime }, cookies };
   }
   await sendCode(user, authHeaders(visitor, { ignoreSession: true, add: cookies }));
-  return { data: { step: "code", phone: maskPhone(user.phone) }, cookies };
+  return { data: { step: "code", phone: maskPhone(user.phone), ...everyTime }, cookies };
 }
 
 /** Whose password was right a moment ago */
@@ -103,8 +108,7 @@ async function finishLogin(code: string, rememberDevice: boolean, visitor: Visit
   const user = await findHalfLoggedIn(headers);
   // Better Auth counts wrong codes as well, but only after it has checked them. This one also holds when many arrive at once.
   const tries = await countTry(LIMITS.loginCode, user.id);
-  // Whoever can see every customer proves it every time
-  const mayRemember = rememberDevice && user.role !== "SUPER_ADMIN";
+  const mayRemember = rememberDevice && !provesEveryTime(user);
   const { cookies } = await checkSecondStep(user, code, mayRemember, headers).catch(async (error: unknown) => {
     // Whoever this was knows the password
     if (tries === LIMITS.loginCode.max && isCode(error, "WRONG_CODE")) await logActivity({ action: "login.code_blocked", userId: user.id, visitor });

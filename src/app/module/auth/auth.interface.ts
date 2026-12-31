@@ -24,6 +24,8 @@ export interface LoginStep {
   step: "code" | "app" | "done";
   /** Which phone the code went to, for example 017•••••678 */
   phone?: string;
+  /** This person needs a code every time, so there is nothing to remember */
+  everyTime?: boolean;
 }
 
 export interface Me {
