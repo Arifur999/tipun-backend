@@ -61,6 +61,8 @@ const login = z.object({
   password: z.string().min(1).max(PASSWORD_MAX),
 });
 
+const admin = z.object({ name: z.string().trim().min(2).max(80).regex(NO_CONTROL_CHARACTERS), phone, email, password: newPassword });
+
 const linkToken = z.string().regex(/^[\w-]{10,200}$/);
 
 export const AuthValidation = {
@@ -72,7 +74,10 @@ export const AuthValidation = {
   forgotPassword: z.object({ email }),
   resetPassword: z.object({ token: linkToken, password: newPassword }),
   confirmEmail: z.object({ token: linkToken }),
+  /** Typed on the server, see scripts/makeAdmin.ts */
+  admin,
 };
 
 export type SignupInput = z.output<typeof signup>;
+export type AdminInput = z.output<typeof admin>;
 export type LoginInput = z.output<typeof login>;

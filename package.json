@@ -20,6 +20,7 @@
     "migrate": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "studio": "prisma studio",
+    "make-admin": "tsx src/scripts/makeAdmin.ts",
     "db:up": "docker compose up -d --wait",
     "postinstall": "prisma generate",
     "test": "vitest run",
