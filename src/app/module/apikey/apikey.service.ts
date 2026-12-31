@@ -1,0 +1,75 @@
+import type { ApiKey } from "../../../generated/prisma/client.js";
+import AppError from "../../errorHelpers/AppError.js";
+import { logActivity } from "../../lib/activity.js";
+import { dhakaDay } from "../../lib/daytime.js";
+import { prisma } from "../../lib/prisma.js";
+import { countTry } from "../../lib/throttle.js";
+import { plainHash, randomText } from "../../utils/secrets.js";
+import type { Customer, Visitor } from "../auth/auth.interface.js";
+import type { KeyView, NewKey } from "./apikey.interface.js";
+import { KEY_LIMITS, MAX_KEYS } from "./apikey.limits.js";
+import type { ChangeKeyInput, NewKeyInput } from "./apikey.validation.js";
+
+const PREFIX = { LIVE: "sk_live_", TEST: "sk_test_" };
+
+const view = ({ id, name, kind, ending, allowedIps, dailyLimit, spentToday, spentOn, enabled, lastUsedAt, createdAt }: ApiKey): KeyView => ({
+  id,
+  name,
+  kind,
+  ending,
+  allowedIps,
+  dailyLimit: dailyLimit?.toFixed(2) ?? null,
+  // What it spent on an earlier day no longer counts
+  spentToday: spentOn?.toISOString().slice(0, 10) === dhakaDay() ? spentToday.toFixed(2) : "0.00",
+  enabled,
+  lastUsedAt,
+  createdAt,
+});
+
+async function find(id: string, me: Customer) {
+  const key = await prisma.apiKey.findFirst({ where: { id, businessId: me.business.id } });
+  if (!key) throw new AppError("NOT_FOUND");
+  return key;
+}
+
+const all = async (me: Customer) =>
+  (await prisma.apiKey.findMany({ where: { businessId: me.business.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })).map(view);
+
+const get = async (id: string, me: Customer) => view(await find(id, me));
+
+async function create(input: NewKeyInput, me: Customer, visitor: Visitor): Promise<NewKey> {
+  const businessId = me.business.id;
+  await countTry(KEY_LIMITS.create, businessId);
+  if ((await prisma.apiKey.count({ where: { businessId } })) >= MAX_KEYS) throw new AppError("KEYS_FULL");
+  const key = PREFIX[input.kind] + randomText(40);
+  return prisma.$transaction(async (tx) => {
+    const { id } = await tx.apiKey.create({ data: { ...input, businessId, userId: me.id, hash: plainHash(key), ending: key.slice(-4) } });
+    await logActivity({ action: "key.created", userId: me.id, businessId, visitor }, tx);
+    return { id, key };
+  });
+}
+
+/** A new name, other servers or another daily limit. The key itself stays the same. */
+async function change(id: string, { name, allowedIps, dailyLimit }: ChangeKeyInput, me: Customer, visitor: Visitor) {
+  const businessId = me.business.id;
+  await countTry(KEY_LIMITS.change, businessId);
+  const { kind } = await find(id, me);
+  const guards = kind === "LIVE" ? { allowedIps, dailyLimit } : {};
+  await prisma.$transaction(async (tx) => {
+    await tx.apiKey.update({ where: { id, businessId }, data: { name, ...guards } });
+    await logActivity({ action: "key.changed", userId: me.id, businessId, visitor }, tx);
+  });
+}
+
+/** A key that is off is refused from the very next request on. */
+async function turn(id: string, on: boolean, me: Customer, visitor: Visitor) {
+  const businessId = me.business.id;
+  await countTry(KEY_LIMITS.change, businessId);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.apiKey.updateMany({ where: { id, businessId }, data: { enabled: on } });
+    if (count === 0) throw new AppError("NOT_FOUND");
+    await logActivity({ action: on ? "key.on" : "key.off", userId: me.id, businessId, visitor }, tx);
+  });
+}
+
+export const ApiKeyService = { all, get, create, change, turn };
