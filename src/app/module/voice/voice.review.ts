@@ -7,6 +7,7 @@ import { prisma } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
+import { raiseFlag, type Refusal } from "../watch/watch.flag.js";
 import type { VoiceToHear } from "./voice.interface.js";
 
 const business = { select: { id: true, name: true, kind: true, createdAt: true } } as const;
@@ -40,18 +41,22 @@ async function sound(id: string) {
  * Lets a recording be used in calls, or says why not. The customer hears about it. An approved one can still be refused:
  * from then on soundOf() gives nothing, so calls that wait are not made and their money goes back.
  */
-async function decide(id: string, reason: string | null, admin: Me, visitor: Visitor) {
+async function decide(id: string, refusal: Refusal | null, admin: Me, visitor: Visitor) {
+  const reason = refusal?.reason ?? null;
   const where: Prisma.VoiceWhereInput = { id, status: reason ? { in: ["WAITING", "APPROVED"] } : "WAITING" };
   const decision = { status: reason ? ("REFUSED" as const) : ("APPROVED" as const), refusedFor: reason, decidedAt: new Date() };
-  const businessId = await prisma.$transaction(async (tx) => {
+  const { businessId, name } = await prisma.$transaction(async (tx) => {
     const [voice] = await tx.voice.updateManyAndReturn({ where, data: decision, select: { businessId: true, name: true } });
     if (!voice) throw new AppError("ALREADY_DONE");
     const note = reason ? `${voice.name}: ${reason}` : voice.name;
     await logActivity({ action: reason ? "voice.refused" : "voice.approved", userId: admin.id, businessId: voice.businessId, note, visitor }, tx);
-    return voice.businessId;
+    return voice;
   });
+  if (refusal?.harmful) await raiseFlag({ businessId, kind: "VOICE", rule: "MARKED", text: name, reason: refusal.reason });
   const { user } = await prisma.businessMember.findFirstOrThrow({ where: { businessId, role: "OWNER" }, include: { user: true } });
-  inBackground("SMS about a recording", () => sms.send(user.phone, smsText.voice(user.language, reason)));
+  inBackground("SMS about a recording", () =>
+    sms.send(user.phone, refusal?.harmful ? smsText.warned(user.language, refusal.reason) : smsText.voice(user.language, reason)),
+  );
 }
 
 export const VoiceReview = { list, sound, decide };
