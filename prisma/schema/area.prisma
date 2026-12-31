@@ -1,0 +1,68 @@
+enum AreaChannel {
+  SMS
+  CALL
+}
+
+enum AreaStatus {
+  /// Waits for a price from us
+  ASKED
+  /// Has a price, and waits for the customer
+  PRICED
+  /// The customer agreed and the money is set aside. Our supplier is on it.
+  ACCEPTED
+  DONE
+  /// We do not do it. Money that was set aside is back.
+  REFUSED
+  /// The customer changed their mind before saying yes to the price
+  CANCELLED
+}
+
+/// SMS or calls to people in one area. The customer has no numbers and never gets any: a supplier who can reach that area sends it, and we ask them by hand.
+model AreaOrder {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  businessId String      @db.Uuid
+  userId     String?     @db.Uuid
+  channel    AreaChannel
+  /// One of area.districts.ts
+  district   String
+  /// Upazilas, thanas or markets in it, the way the customer wrote them. Empty means the whole district.
+  places     String?
+  /// The SMS. Empty for calls.
+  text       String?
+  /// What is played in a call. Empty for SMS.
+  voiceId    String?     @db.Uuid
+  /// How many people the customer wants to reach
+  people     Int
+  /// Not before this moment. Empty means as soon as possible.
+  startAt    DateTime?   @db.Timestamptz(3)
+  /// Who should get it, in the customer's words
+  note       String?
+  status     AreaStatus  @default(ASKED)
+
+  /// Our offer: so many people for so much money, until that moment
+  offerPeople Int?
+  offerTotal  Decimal?  @db.Decimal(12, 2)
+  offerNote   String?
+  offerUntil  DateTime? @db.Timestamptz(3)
+  /// What the supplier takes from us
+  cost        Decimal?  @db.Decimal(12, 2)
+
+  acceptedAt DateTime? @db.Timestamptz(3)
+  /// How many people really got it, and what that cost. The rest of `offerTotal` went back to the balance.
+  reached    Int?
+  spent      Decimal?  @db.Decimal(12, 2)
+  settledAt  DateTime? @db.Timestamptz(3)
+  /// Why we do not do it, exactly as the customer reads it
+  refusedFor String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  voice    Voice?   @relation(fields: [voiceId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([status, updatedAt])
+  @@index([voiceId])
+  @@map("area_orders")
+}

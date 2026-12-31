@@ -3,6 +3,8 @@ enum WalletEntryKind {
   RECHARGE
   SMS
   CALL
+  /// SMS or calls to people in one area
+  AREA
   /// Money that was set aside and not used
   REFUND
   /// Changed by a Super Admin

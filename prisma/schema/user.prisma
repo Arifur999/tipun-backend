@@ -43,6 +43,7 @@ model User {
   apiKeys     ApiKey[]
   kycDecided  KycCheck[]
   flags       Flag[]
+  areaOrders  AreaOrder[]
 
   @@map("users")
 }

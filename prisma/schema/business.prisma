@@ -39,21 +39,22 @@ model Business {
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
 
-  members   BusinessMember[]
-  activity  ActivityLog[]
-  wallet    WalletEntry[]
-  recharges Recharge[]
-  lists     ContactList[]
-  stopped   StoppedNumber[]
-  campaigns Campaign[]
-  voices    Voice[]
-  sms       Sms[]
-  calls     Call[]
-  apiKeys   ApiKey[]
-  otps      Otp[]
-  webhook   Webhook?
-  kycChecks KycCheck[]
-  flags     Flag[]
+  members    BusinessMember[]
+  activity   ActivityLog[]
+  wallet     WalletEntry[]
+  recharges  Recharge[]
+  lists      ContactList[]
+  stopped    StoppedNumber[]
+  campaigns  Campaign[]
+  voices     Voice[]
+  sms        Sms[]
+  calls      Call[]
+  apiKeys    ApiKey[]
+  otps       Otp[]
+  webhook    Webhook?
+  kycChecks  KycCheck[]
+  flags      Flag[]
+  areaOrders AreaOrder[]
 
   @@map("businesses")
 }
