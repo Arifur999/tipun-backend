@@ -106,6 +106,19 @@ describe("starting", () => {
     expect(await report(browser, price.id)).toMatchObject({ state: "FINISHED", sender: "NUSRAT", spent: "1.65" });
   });
 
+  it("does not go out under a name that was taken away in the meantime, and costs nothing", async () => {
+    const { browser, businessId, listId } = await customerWith("10");
+    const named = (senderName: string | null) => prisma.business.update({ where: { id: businessId }, data: { senderName } });
+    await named("NUSRAT");
+    const price = await draft(browser, { listId, asBrand: true });
+    await start(browser, price);
+    await named(null);
+    await sendDue(daytime);
+    expect(delivered).not.toHaveBeenCalled();
+    expect(await report(browser, price.id)).toMatchObject({ state: "FINISHED", counts: { REFUSED: 3 }, spent: "0.00" });
+    expect(await balance(browser)).toBe("10.00");
+  });
+
   it("starts once, however often the button is pressed", async () => {
     const { browser, businessId, listId } = await customerWith("10");
     const price = await draft(browser, { listId });
@@ -286,6 +299,21 @@ describe("sending", () => {
     expect((await report(browser, price.id)).state).toBe("CANCELLED");
   });
 
+  it.each(["stoppedAt", "heldAt", "suspendedAt"])("sends nothing any more when %s is set in the middle of a round", async (field) => {
+    const { browser, businessId, listId } = await customerWith("10");
+    await prisma.business.update({ where: { id: businessId }, data: { level: "VERIFIED" } });
+    await start(browser, await draft(browser, { listId }));
+    let round = Promise.resolve();
+    await prisma.$transaction(async (tx) => {
+      await tx.business.update({ where: { id: businessId }, data: { [field]: new Date() } });
+      // It finds the campaign, because nobody else can see our change yet, and then waits for us
+      round = sendDue(daytime);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await round;
+    expect(delivered).not.toHaveBeenCalled();
+  });
+
   it("also ends a cancelled campaign whose last SMS came back from a busy supplier", async () => {
     const { browser, listId } = await customerWith("10", three.slice(0, 1));
     const price = await draft(browser, { listId });
@@ -336,6 +364,15 @@ describe("a draft", () => {
     await browser.write(`/campaigns/${id}/test`);
     expect((await browser.write(`/campaigns/${id}/test`)).body.code).toBe("NOT_ENOUGH_BALANCE");
     expect(textsTo(phone)).toHaveLength(3);
+  });
+
+  it("puts nobody else's name into it when its own list is gone", async () => {
+    const { browser, listId, phone } = await customerWith("1");
+    const { id } = await draft(browser, { listId, text: "Dear {name}, hello" });
+    await browser.write("/contacts/lists", { name: "Other", people: [{ name: "Salma", phone: "01711000009" }] });
+    await prisma.contactList.delete({ where: { id: listId } });
+    await browser.write(`/campaigns/${id}/test`);
+    expect(textsTo(phone)).toEqual(["Dear, hello"]);
   });
 });
 

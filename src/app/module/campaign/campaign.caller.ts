@@ -2,6 +2,7 @@ import { Prisma, type Call } from "../../../generated/prisma/client.js";
 import { isDaytime } from "../../lib/daytime.js";
 import { prisma } from "../../lib/prisma.js";
 import { giveUpOnLost, placeCall, soundOf } from "../call/call.send.js";
+import { mayStillRun, MAY_RUN } from "./campaign.mayRun.js";
 
 /** In one round. Phone lines are few, so a round takes less than one for SMS. */
 const CUSTOMERS = 10;
@@ -21,9 +22,7 @@ const isDue = (now: Date) => Prisma.sql`calls.status = 'QUEUED' AND "callAt" <= 
 const findDue = (now: Date) => prisma.$queryRaw<Due[]>`
   SELECT * FROM (
     SELECT DISTINCT ON ("businessId") id, "businessId", "voiceId" FROM campaigns
-    WHERE status = 'ACTIVE' AND "settledAt" IS NULL AND "callAfter" IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM platform WHERE "stoppedAt" IS NOT NULL)
-      AND EXISTS (SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND "suspendedAt" IS NULL AND "heldAt" IS NULL)
+    WHERE ${MAY_RUN} AND "callAfter" IS NOT NULL
       AND EXISTS (SELECT 1 FROM calls WHERE "campaignId" = campaigns.id AND ${isDue(now)})
     ORDER BY "businessId", random()
   ) due ORDER BY random() LIMIT ${CUSTOMERS}`;
@@ -31,7 +30,7 @@ const findDue = (now: Date) => prisma.$queryRaw<Due[]>`
 /** Takes the next calls of a campaign. Two servers never get the same one, because each skips what the other holds. */
 const claim = (campaignId: string, now: Date) => prisma.$queryRaw<Call[]>`
   UPDATE calls SET status = 'CALLING', "claimedAt" = now() WHERE id IN (
-    SELECT id FROM calls WHERE "campaignId" = ${campaignId}::uuid AND ${isDue(now)}
+    SELECT id FROM calls WHERE "campaignId" = ${campaignId}::uuid AND ${isDue(now)} AND ${mayStillRun(campaignId)}
     ORDER BY "callAt", id LIMIT ${PER_CAMPAIGN} FOR UPDATE SKIP LOCKED
   ) RETURNING *`;
 

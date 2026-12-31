@@ -3,6 +3,7 @@ import { isDaytime, startOfDhakaDay } from "../../lib/daytime.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { DAILY_SMS, roomToday } from "../kyc/kyc.level.js";
 import { giveUpOnStuck, handOver } from "../sms/sms.send.js";
+import { MAY_RUN, mayStillRun } from "./campaign.mayRun.js";
 import { RunService } from "./campaign.run.js";
 
 /** In one round. With a round about every second this is as fast as suppliers here take them. */
@@ -25,10 +26,9 @@ interface Due {
 const findDue = (now: Date) => prisma.$queryRaw<Due[]>`
   SELECT * FROM (
     SELECT DISTINCT ON ("businessId") id, "businessId", "callAfter" FROM campaigns
-    WHERE status = 'ACTIVE' AND "settledAt" IS NULL AND "startAt" <= ${now}
-      AND NOT EXISTS (SELECT 1 FROM platform WHERE "stoppedAt" IS NOT NULL)
+    WHERE ${MAY_RUN} AND "startAt" <= ${now}
       AND EXISTS (
-        SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND "suspendedAt" IS NULL AND "heldAt" IS NULL AND (level = 'FULL' OR ${DAILY_SMS} > (
+        SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND (level = 'FULL' OR ${DAILY_SMS} > (
           SELECT COALESCE(SUM(parts), 0) FROM sms
           WHERE sms."businessId" = businesses.id AND NOT "isTest" AND "claimedAt" >= ${startOfDhakaDay()} AND sms.status IN ('SENDING', 'SENT')
         )))
@@ -41,7 +41,7 @@ const claim = (tx: Tx, campaignId: string, room: number | null) => tx.$queryRaw<
   UPDATE sms SET status = 'SENDING', "claimedAt" = now() WHERE id IN (
     SELECT id FROM (
       SELECT id, SUM(parts) OVER (ORDER BY id) AS total FROM (
-        SELECT id, parts FROM sms WHERE "campaignId" = ${campaignId}::uuid AND status = 'QUEUED' ORDER BY id LIMIT ${PER_CAMPAIGN} FOR UPDATE SKIP LOCKED
+        SELECT id, parts FROM sms WHERE "campaignId" = ${campaignId}::uuid AND status = 'QUEUED' AND ${mayStillRun(campaignId)} ORDER BY id LIMIT ${PER_CAMPAIGN} FOR UPDATE SKIP LOCKED
       ) next
     ) counted WHERE ${room}::int IS NULL OR total <= ${room}::int
   ) RETURNING *`;
