@@ -344,7 +344,7 @@ describe("the link in an SMS", () => {
     expect(page).toEqual({ business: "Nusrat Fashion", text: "Confirm your order:", reply: null, stopped: false });
     await visitor.write(`/replies/${code}`, { answer: "CANCELLED" });
     await visitor.write(`/replies/${code}`, { answer: "CONFIRMED" });
-    expect((await report(browser, price.id)).replies).toEqual({ CONFIRMED: 1, CANCELLED: 0 });
+    expect((await report(browser, price.id)).replies).toEqual({ CONFIRMED: 1, CANCELLED: 0, CALL_ME: 0 });
 
     const tab = async (name: string) => (await browser.read(`/campaigns/${price.id}/people?tab=${name}`)).body.meta.total;
     expect([await tab("all"), await tab("confirmed"), await tab("cancelled"), await tab("none")]).toEqual([3, 1, 0, 2]);

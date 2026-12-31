@@ -12,7 +12,7 @@ import type { Me, Visitor } from "../auth/auth.interface.js";
 import { rememberable, rulesMetBy, TEXT_RULES } from "../sms/sms.rules.js";
 import type { ReviewView } from "./campaign.interface.js";
 import { RULES, type Rule } from "./campaign.rules.js";
-import { RunService } from "./campaign.run.js";
+import { dropWaiting, RunService } from "./campaign.run.js";
 
 const EXAMPLES = 3;
 
@@ -75,7 +75,7 @@ async function refuse(id: string, reason: string, admin: Me, visitor: Visitor) {
   const businessId = await prisma.$transaction(async (tx) => {
     const [campaign] = await tx.campaign.updateManyAndReturn(decide(id, { status: "CANCELLED", refusedFor: reason }));
     if (!campaign) throw new AppError("ALREADY_DONE");
-    await tx.sms.updateMany({ where: { campaignId: id, status: "QUEUED" }, data: { status: "CANCELLED" } });
+    await dropWaiting(tx, id);
     await logActivity({ action: "campaign.refused", userId: admin.id, businessId: campaign.businessId, note: `${campaign.name}: ${reason}`, visitor }, tx);
     return campaign.businessId;
   });

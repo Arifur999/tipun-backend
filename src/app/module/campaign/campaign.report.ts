@@ -1,4 +1,4 @@
-import { Prisma, SmsReply, SmsStatus, type Campaign } from "../../../generated/prisma/client.js";
+import { CallStatus, Prisma, SmsReply, SmsStatus, type Campaign } from "../../../generated/prisma/client.js";
 import { isDaytime } from "../../lib/daytime.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Paging } from "../../shared/paging.js";
@@ -55,6 +55,20 @@ async function waitsFor({ id, businessId }: Campaign) {
   return next && room !== null && next.parts > room ? "TOMORROW" : null;
 }
 
+/** The calls of a campaign to people who did not answer its SMS */
+async function callsOf({ id, voiceId, callAfter }: Campaign) {
+  const calls = zeros(Object.values(CallStatus));
+  if (!callAfter) return { call: null, nextCallAt: null, calls, spentOnCalls: 0 };
+  const [groups, voice, next] = await Promise.all([
+    prisma.call.groupBy({ by: ["status"], where: { campaignId: id }, _count: true, _sum: { price: true } }),
+    voiceId ? prisma.voice.findUnique({ where: { id: voiceId }, select: { name: true } }) : null,
+    prisma.call.aggregate({ where: { campaignId: id, status: "QUEUED" }, _min: { callAt: true } }),
+  ]);
+  for (const { status, _count } of groups) calls[status] = _count;
+  const spentOnCalls = groups.find(({ status }) => status === "ANSWERED")?._sum.price ?? 0;
+  return { call: { voiceId, name: voice?.name ?? null, after: callAfter }, nextCallAt: next._min.callAt, calls, spentOnCalls };
+}
+
 /** One campaign with what came of it so far. */
 async function get(id: string, me: Customer): Promise<CampaignDetail> {
   const campaign = await findMine(id, me);
@@ -67,15 +81,18 @@ async function get(id: string, me: Customer): Promise<CampaignDetail> {
     if (reply) replies[reply] += _count;
     if (status === "SENT") spentSoFar = spentSoFar.plus(_sum.price ?? 0);
   }
+  const { calls, spentOnCalls, ...calling } = await callsOf(campaign);
   return {
     ...viewOf(campaign),
+    ...calling,
+    calls,
     listId: campaign.listId,
     text: campaign.text,
     hasLink: hasLink(campaign.text),
     refusedFor: campaign.refusedFor,
     settledAt: campaign.settledAt,
     waitsFor: stateOf(campaign) === "LIVE" ? await waitsFor(campaign) : null,
-    spentSoFar: spentSoFar.toFixed(2),
+    spentSoFar: spentSoFar.plus(spentOnCalls).toFixed(2),
     counts,
     replies,
   };
@@ -86,12 +103,17 @@ const results = {
   all: {},
   confirmed: { reply: "CONFIRMED" },
   cancelled: { reply: "CANCELLED" },
+  callme: { reply: "CALL_ME" },
   none: { status: "SENT", reply: null },
-  unsent: { status: { in: ["REFUSED", "STOPPED", "CANCELLED"] } },
+  // Someone the SMS did not reach may have answered the call
+  unsent: { status: { in: ["REFUSED", "STOPPED", "CANCELLED"] }, reply: null },
 } satisfies Record<string, Prisma.SmsWhereInput>;
 export const RESULT_TABS = Object.keys(results) as [keyof typeof results];
 
-const shown = { id: true, name: true, phone: true, status: true, reply: true, sentAt: true, repliedAt: true } as const;
+const shown = {
+  ...{ id: true, name: true, phone: true, status: true, reply: true, sentAt: true, repliedAt: true },
+  call: { select: { status: true, pressed: true } },
+} as const;
 
 async function people(id: string, tab: keyof typeof results, me: Customer, { take, skip }: Paging) {
   await findMine(id, me);
