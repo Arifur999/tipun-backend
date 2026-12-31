@@ -8,6 +8,7 @@ import { lowestSmsPrice, usualRate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import { countTry } from "../../lib/throttle.js";
+import { logOutEverywhere } from "../../lib/trust.js";
 import { asTyped, type Paging } from "../../shared/paging.js";
 import { toEnglishDigits } from "../../utils/phone.js";
 import { forgetApp } from "../account/account.app.js";
@@ -22,8 +23,8 @@ const tabs = {
   all: {},
   shops: { kind: "OWN_BUSINESS" },
   companies: { kind: "SOFTWARE_COMPANY" },
-  suspended: { suspendedAt: { not: null } },
   ownprice: { smsPrice: { not: null } },
+  suspended: { suspendedAt: { not: null } },
 } satisfies Record<string, Prisma.BusinessWhereInput>;
 export const CUSTOMER_TABS = Object.keys(tabs) as [keyof typeof tabs];
 
@@ -117,8 +118,8 @@ async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) 
     const userIds = people.map(({ userId }) => userId);
     await tx.user.updateMany({ where: { id: { in: userIds } }, data: { status: "SUSPENDED" } });
     await tx.session.deleteMany({ where: { userId: { in: userIds } } });
-    // Remembered devices, half-finished logins and reset links
     await tx.campaign.updateMany({ where: { businessId: id, status: "ACTIVE", settledAt: null }, data: { status: "PAUSED" } });
+    // Remembered devices, half-finished logins and reset links
     await tx.verification.deleteMany({ where: { value: { in: userIds } } });
     await logActivity({ action: "customer.suspended", userId: admin.id, businessId: id, note: reason, visitor }, tx);
   });
@@ -165,13 +166,14 @@ async function setPrice(id: string, { smsPrice, password }: { smsPrice: string |
   });
 }
 
-/** For someone who lost their phone and their backup codes. Login then sends codes by SMS again. */
+/** For someone who lost their phone and their backup codes. Login then sends codes by SMS again, and whoever has the phone is logged out. */
 async function turnOffApp(id: string, password: string, admin: Me, visitor: Visitor) {
   const { owner } = await find(id);
   if (!owner.twoFactor?.verified) throw new AppError("ALREADY_DONE");
   await requirePassword(password, admin, visitor);
   await prisma.$transaction(async (tx) => {
     await forgetApp(owner.id, tx);
+    await logOutEverywhere(owner.id, tx);
     await logActivity({ action: "app.off", userId: admin.id, businessId: id, visitor }, tx);
   });
   inBackground("Telling about the app", () => sms.send(owner.phone, smsText.appOff(owner.language)));

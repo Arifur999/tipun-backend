@@ -92,6 +92,7 @@ describe("a price of their own", () => {
     await software.send("/sms", parcel);
     expect((await browser.read("/wallet")).body.data).toMatchObject({ balance: "99.65", prices: { sms: "0.35" } });
     expect(await detail(admin, businessId)).toMatchObject({ smsPrice: "0.35", hasOwnPrice: true });
+    expect((await everyPage<CustomerView>(admin, "/admin/customers?tab=ownprice")).map(({ id }) => id)).toContain(businessId);
     expect(await setPrice(admin, businessId, null)).toBeUndefined();
     await software.send("/sms", parcel);
     expect((await browser.read("/wallet")).body.data.balance).toBe("99.25");
@@ -105,14 +106,16 @@ describe("a price of their own", () => {
   });
 });
 
-it("a lost authenticator app can be turned off, and login codes come by SMS again", async () => {
-  const [{ browser: admin }, { businessId, userId, phone }] = [await newAdmin(), await newCustomer()];
+it("a lost authenticator app can be turned off, which logs the lost phone out, and login codes come by SMS again", async () => {
+  const [{ browser: admin }, { browser, businessId, userId, phone }] = [await newAdmin(), await newCustomer()];
   await prisma.twoFactor.update({ where: { userId }, data: { verified: true } });
-    expect((await everyPage<CustomerView>(admin, "/admin/customers?tab=ownprice")).map(({ id }) => id)).toContain(businessId);
+  await prisma.verification.create({ data: { identifier: `trust-device-${userId}`, value: userId, expiresAt: new Date(Date.now() + 60_000) } });
   const off = async (password: string) => (await admin.write(`/admin/customers/${businessId}/app-off`, { password })).body.code;
   expect(await off(WRONG)).toBe("WRONG_PASSWORD");
   expect(await off(PASSWORD)).toBeUndefined();
   expect(await off(PASSWORD)).toBe("ALREADY_DONE");
+  expect((await browser.get("/me")).status).toBe(401);
+  expect(await prisma.verification.count({ where: { value: userId } })).toBe(0);
   await backgroundDone();
   expect(lastSms(phone)).toBe(smsText.appOff("bn"));
   expect((await new Browser().post("/login", { identifier: phone, password: PASSWORD })).body.data.step).toBe("code");
