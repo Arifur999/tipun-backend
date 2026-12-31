@@ -21,3 +21,14 @@ export const resetMail = (language: Language, url: string) =>
         subject: "Set a new password",
         text: `Open this link to set a new password. It works for 15 minutes.\n\n${url}\n\nIf you did not ask for this, you can ignore it.`,
       };
+
+export const confirmMail = (language: Language, url: string) =>
+  language === "bn"
+    ? {
+        subject: "ইমেইল নিশ্চিত করুন",
+        text: `Tipun অ্যাকাউন্টে এই ইমেইল দেওয়া হয়েছে। আপনি দিয়ে থাকলে লিংকে গিয়ে নিশ্চিত করুন। লিংকটা ২৪ ঘণ্টা চলবে।\n\n${url}\n\nআপনি না দিয়ে থাকলে কিছু করতে হবে না।`,
+      }
+    : {
+        subject: "Confirm your email",
+        text: `This email was entered for a Tipun account. If that was you, open this link to confirm it. It works for 24 hours.\n\n${url}\n\nIf it was not you, you can ignore this.`,
+      };
