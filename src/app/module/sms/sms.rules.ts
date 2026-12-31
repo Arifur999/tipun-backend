@@ -65,3 +65,9 @@ export function isScam(text: string) {
   const met = rulesMetBy(text);
   return sitesIn(text).some(isShort) || (met.includes("PRIZE") && met.length > 1);
 }
+
+/** A prize for a PIN or a code. No honest shop writes that, so a campaign with it does not even wait for a Super Admin. */
+export function isClearScam(text: string) {
+  const met = rulesMetBy(text);
+  return met.includes("PRIZE") && met.includes("SECRET");
+}
