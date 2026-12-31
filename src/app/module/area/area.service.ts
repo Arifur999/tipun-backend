@@ -4,7 +4,7 @@ import { prisma, type Tx } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
-import { requireVerified } from "../kyc/kyc.level.js";
+import { requireRoom, requireVerified } from "../kyc/kyc.level.js";
 import { spendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { forbidHarm, forbidScam } from "../watch/watch.flag.js";
@@ -33,6 +33,7 @@ async function requireVoice(tx: Tx, voiceId: string | null, businessId: string) 
 async function ask(input: AskInput, me: Customer, visitor: Visitor): Promise<AreaView> {
   const businessId = me.business.id;
   requireVerified(me.business);
+  requireRoom(input.people, me.business);
   const written = [input.channel === "SMS" ? input.text : null, input.places, input.note].filter((text) => text !== null);
   const who = { businessId, kind: "AREA" as const, userId: me.id };
   await forbidHarm(written, who);

@@ -31,6 +31,11 @@ export async function checkDailySms(tx: Tx, businessId: string, plannedFor = new
   if ((row?.parts ?? 0) > DAILY_SMS) throw new AppError("SMS_LIMIT");
 }
 
+/** The same limit for an order by area, which goes to everyone on one day. */
+export function requireRoom(people: number, { level }: { level: AccountLevel }) {
+  if (level !== "FULL" && people > DAILY_SMS) throw new AppError("SMS_LIMIT");
+}
+
 /** Calls of a customer's own software, until the business papers are checked. Campaigns call only people who got an SMS, and those are counted already. */
 export const DAILY_CALLS = 1000;
 
