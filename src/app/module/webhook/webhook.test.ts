@@ -129,9 +129,11 @@ it("a new secret signs together with the old one for a day", async () => {
   const { secret } = (await browser.write("/webhook/secret")).body.data;
   await browser.write("/webhook/test");
   expect(got.map((message) => [isSignedWith(old, message), isSignedWith(secret, message)])).toEqual([[true, true]]);
+  expect((await browser.write("/webhook/secret")).body.code).toBe("SECRET_JUST_CHANGED");
   await prisma.webhook.update({ where: { businessId }, data: { oldSecretUntil: new Date(Date.now() - 1000) } });
   await browser.write("/webhook/test");
   expect(got[1] && [isSignedWith(old, got[1]), isSignedWith(secret, got[1])]).toEqual([false, true]);
+  expect((await browser.write("/webhook/secret")).status).toBe(200);
 });
 
 describe("telling a customer's server", () => {

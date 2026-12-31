@@ -25,6 +25,7 @@ const REASONS = {
   NOBODY_LEFT: [status.CONFLICT, "Nobody in this list can get the SMS"],
   LISTS_FULL: [status.CONFLICT, "There is no room for more people, delete an old list first"],
   KEYS_FULL: [status.CONFLICT, "There are too many API keys"],
+  SECRET_JUST_CHANGED: [status.CONFLICT, "The old webhook secret still works, change it again tomorrow"],
   KEY_WRONG: [status.UNAUTHORIZED, "The API key is wrong or turned off"],
   IP_NOT_ALLOWED: [status.FORBIDDEN, "This key does not work from this IP address"],
   DAILY_LIMIT: [status.PAYMENT_REQUIRED, "This key has spent its limit for today"],

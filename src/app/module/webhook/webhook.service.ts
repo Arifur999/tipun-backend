@@ -45,11 +45,12 @@ async function save(url: string, me: Customer, visitor: Visitor): Promise<NewSec
   });
 }
 
-/** A new secret. The one before it signs along for a day. */
+/** A new secret. The one before it signs along for a day, so until then there is no other new one. */
 async function changeSecret(me: Customer, visitor: Visitor): Promise<NewSecret> {
   const businessId = me.business.id;
   await countTry(WEBHOOK_LIMITS.change, businessId);
-  const { secret: oldSecret } = await find(me);
+  const { secret: oldSecret, oldSecretUntil } = await find(me);
+  if (oldSecretUntil && oldSecretUntil > new Date()) throw new AppError("SECRET_JUST_CHANGED");
   const secret = makeSecret();
   await prisma.$transaction(async (tx) => {
     const data = { secret: seal(secret, aboutWebhook(businessId)), oldSecret, oldSecretUntil: new Date(Date.now() + DAY) };
