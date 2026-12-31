@@ -1,28 +1,40 @@
-import AppError from "../../errorHelpers/AppError.js";
+import AppError, { type ErrorCode } from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { auth, sendLoginCode } from "../../lib/auth.js";
+import { inBackground } from "../../lib/background.js";
+import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
+import { sms } from "../../lib/sms.js";
 import { clearTries, countTry } from "../../lib/throttle.js";
 import { isGuessable } from "../../utils/password.js";
 import { maskPhone } from "../../utils/phone.js";
 import { authHeaders, callAuth } from "./auth.better.js";
-import type { LoginStep, Me, Visitor, WithCookies } from "./auth.interface.js";
+import { useAppCode } from "./auth.app.js";
+import type { Login, LoginStep, Me, Visitor, WithCookies } from "./auth.interface.js";
 import { LIMITS } from "./auth.limits.js";
 import type { LoginInput } from "./auth.validation.js";
 
 /** Better Auth hashes the password for this address as well, so an unknown number takes as long to refuse as a wrong password. */
 const NOBODY = "nobody@tipun.invalid";
 
+const isCode = (error: unknown, code: ErrorCode) => error instanceof AppError && error.code === code;
+
+type Lock = { lockedUntil: Date | null } | null;
+
+function refuseIfLocked(twoFactor: Lock) {
+  const left = (twoFactor?.lockedUntil?.getTime() ?? 0) - Date.now();
+  if (left > 0) throw new AppError("ACCOUNT_LOCKED", Math.ceil(left / 1000));
+}
+
 /** Sends the login code, unless it could not be used or this number already got too many today. */
-async function sendCode(user: { phone: string; twoFactor: { lockedUntil: Date | null } | null }, headers: Headers) {
-  const lockedUntil = user.twoFactor?.lockedUntil?.getTime() ?? 0;
-  if (lockedUntil > Date.now()) throw new AppError("ACCOUNT_LOCKED", Math.ceil((lockedUntil - Date.now()) / 1000));
+async function sendCode(user: { phone: string; twoFactor: Lock }, headers: Headers) {
+  refuseIfLocked(user.twoFactor);
   await countTry(LIMITS.loginSms, user.phone);
   await countTry(LIMITS.loginSmsPerDay, user.phone);
   await sendLoginCode(headers);
 }
 
-/** First step: the password. A remembered device is in right away, any other gets a code by SMS. */
+/** First step: the password. A remembered device is in right away. Any other needs a code: from the authenticator app when there is one, else by SMS. */
 async function login({ identifier, password }: LoginInput, visitor: Visitor): Promise<WithCookies<LoginStep>> {
   await countTry(LIMITS.loginByIp, visitor.network);
   const headers = authHeaders(visitor, { ignoreSession: true });
@@ -34,12 +46,19 @@ async function login({ identifier, password }: LoginInput, visitor: Visitor): Pr
   // Counted per person, so the number and the email of one account share the same tries
   const who = user?.id ?? identifier;
   const here = `${who}|${visitor.network}`;
-  await countTry(LIMITS.loginHere, here);
-  const { remembered } = await auth.api.isRememberedDevice({ body: { userId: user?.id ?? "" }, headers });
+  const tries = await countTry(LIMITS.loginHere, here);
+  const remembered = await auth.api.findRememberedDevice({ body: { userId: user?.id ?? "" }, headers });
   // A stranger who guesses from everywhere fills this one up. The owner's own devices do not have to wait for it.
-  if (!remembered) await countTry(LIMITS.loginAnywhere, who);
+  if (!remembered.identifier) await countTry(LIMITS.loginAnywhere, who);
 
-  const { response, cookies } = await callAuth(() => auth.api.signInEmail({ body: { email: user?.email ?? NOBODY, password }, headers, returnHeaders: true }));
+  const { response, cookies } = await callAuth(() =>
+    auth.api.signInEmail({ body: { email: user?.email ?? NOBODY, password }, headers, returnHeaders: true }),
+  ).catch((error: unknown) => {
+    // After the answer, so it takes no longer than for a number nobody has
+    if (user && tries === LIMITS.loginHere.max && isCode(error, "WRONG_LOGIN"))
+      inBackground("Noting a blocked login", () => logActivity({ action: "login.blocked", userId: user.id, visitor }));
+    throw error;
+  });
   if (!user) throw new AppError("WRONG_LOGIN");
   await Promise.all([clearTries(LIMITS.loginHere, here), clearTries(LIMITS.loginAnywhere, who)]);
 
@@ -47,35 +66,57 @@ async function login({ identifier, password }: LoginInput, visitor: Visitor): Pr
     await logActivity({ action: "login", userId: user.id, visitor });
     return { data: { step: "done" }, cookies };
   }
+  if (user.twoFactor?.verified) {
+    refuseIfLocked(user.twoFactor);
+    return { data: { step: "app" }, cookies };
+  }
   await sendCode(user, authHeaders(visitor, { ignoreSession: true, add: cookies }));
   return { data: { step: "code", phone: maskPhone(user.phone) }, cookies };
 }
 
-const findHalfLoggedIn = async (headers: Headers) => (await callAuth(() => auth.api.findHalfLoggedInUser({ headers, returnHeaders: true }))).response.userId;
+/** Whose password was right a moment ago */
+async function findHalfLoggedIn(headers: Headers) {
+  const { response } = await callAuth(() => auth.api.findHalfLoggedInUser({ headers, returnHeaders: true }));
+  const user = await prisma.user.findUnique({ where: { id: response.userId }, include: { twoFactor: true } });
+  if (!user) throw new AppError("STEP_EXPIRED");
+  return user;
+}
 
-/** Sends another code to someone whose password was right. */
+/** Sends another code to someone whose password was right. Never next to the app: then a stolen SIM card would be enough again. */
 async function resendLoginCode(visitor: Visitor) {
   const headers = authHeaders(visitor, { ignoreSession: true });
-  const user = await prisma.user.findUnique({ where: { id: await findHalfLoggedIn(headers) }, include: { twoFactor: true } });
-  if (!user) throw new AppError("STEP_EXPIRED");
+  const user = await findHalfLoggedIn(headers);
+  if (user.twoFactor?.verified) throw new AppError("NOT_ALLOWED");
   await sendCode(user, headers);
 }
+
+/** Checks the code of the second step, from the app or from the SMS. */
+const checkSecondStep = (user: { id: string; twoFactor: { verified: boolean } | null }, code: string, trustDevice: boolean, headers: Headers) =>
+  user.twoFactor?.verified
+    ? useAppCode(user.id, code, { headers, trustDevice })
+    : callAuth(() => auth.api.verifyTwoFactorOTP({ body: { code, trustDevice }, headers, returnHeaders: true }));
 
 /** Second step: the code. Five wrong ones lock the account for 15 minutes. */
 async function finishLogin(code: string, rememberDevice: boolean, visitor: Visitor): Promise<WithCookies<null>> {
   await countTry(LIMITS.codeByIp, visitor.network);
   const headers = authHeaders(visitor, { ignoreSession: true });
-  const userId = await findHalfLoggedIn(headers);
+  const user = await findHalfLoggedIn(headers);
   // Better Auth counts wrong codes as well, but only after it has checked them. This one also holds when many arrive at once.
-  await countTry(LIMITS.loginCode, userId);
-  const { cookies } = await callAuth(() => auth.api.verifyTwoFactorOTP({ body: { code, trustDevice: rememberDevice }, headers, returnHeaders: true }));
-  await clearTries(LIMITS.loginCode, userId);
-  await logActivity({ action: "login", userId, visitor });
+  const tries = await countTry(LIMITS.loginCode, user.id);
+  const { cookies } = await checkSecondStep(user, code, rememberDevice, headers).catch(async (error: unknown) => {
+    // Whoever this was knows the password
+    if (tries === LIMITS.loginCode.max && isCode(error, "WRONG_CODE")) await logActivity({ action: "login.code_blocked", userId: user.id, visitor });
+    throw error;
+  });
+  await clearTries(LIMITS.loginCode, user.id);
+  await logActivity({ action: "login", userId: user.id, visitor });
+  // Without the app the code already came by SMS, so then the owner knows
+  if (user.twoFactor?.verified) inBackground("Telling about a new login", () => sms.send(user.phone, smsText.newLogin(user.language)));
   return { data: null, cookies };
 }
 
 /** Whoever holds this session, read fresh from the database so a suspension works at once. */
-async function whoIs(visitor: Visitor): Promise<Me | null> {
+async function whoIs(visitor: Visitor): Promise<Login | null> {
   const session = await auth.api.getSession({ headers: authHeaders(visitor) });
   if (!session) return null;
   const user = await prisma.user.findUnique({
@@ -83,25 +124,26 @@ async function whoIs(visitor: Visitor): Promise<Me | null> {
     include: { memberships: { include: { business: true }, orderBy: { createdAt: "asc" }, take: 1 } },
   });
   if (!user) return null;
-  const { id, name, phone, role, language, emailVerified, memberships } = user;
-  const email = user.pendingEmail ?? user.email;
+  const { id, name, phone, role, language, emailVerified, pendingEmail, memberships } = user;
   const [first] = memberships;
-  return {
+  const me: Me = {
     id,
     name,
-    email,
+    email: emailVerified ? user.email : (pendingEmail ?? user.email),
     emailVerified,
+    newEmail: emailVerified ? pendingEmail : null,
     phone,
     role,
     language,
     business: first ? { id: first.business.id, name: first.business.name, kind: first.business.kind, level: first.business.level, role: first.role } : null,
   };
+  return { me, sessionId: session.session.id };
 }
 
 async function logout(visitor: Visitor): Promise<WithCookies<null>> {
-  const me = await whoIs(visitor);
+  const login = await whoIs(visitor);
   const { cookies } = await callAuth(() => auth.api.signOut({ headers: authHeaders(visitor), returnHeaders: true }));
-  if (me) await logActivity({ action: "logout", userId: me.id, businessId: me.business?.id, visitor });
+  if (login) await logActivity({ action: "logout", userId: login.me.id, businessId: login.me.business?.id, visitor });
   return { data: null, cookies };
 }
 
