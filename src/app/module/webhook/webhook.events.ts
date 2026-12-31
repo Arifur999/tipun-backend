@@ -9,6 +9,7 @@ import { bring, isFine } from "./webhook.request.js";
 const WAITS = [1, 5, 30, 120, 360, 720];
 /** One round takes this many messages of a customer */
 const PER_CUSTOMER = 20;
+/** So many customers at the same time, so slow servers cannot use up all our connections */
 const CUSTOMERS = 100;
 
 export type EventName = "sms.sent" | "sms.failed" | "sms.reply" | "call.ended" | "webhook.test";
@@ -75,7 +76,7 @@ export async function deliverDue() {
   const due = await prisma.webhook.findMany({
     where: { businessId: { notIn: [...busy] }, events: { some: { status: "WAITING", nextAt: { lte: new Date() } } } },
     select: { businessId: true },
-    take: CUSTOMERS,
+    take: Math.max(0, CUSTOMERS - busy.size),
   });
   for (const { businessId } of due) inBackground("Telling a webhook", () => deliverTo(businessId));
 }
