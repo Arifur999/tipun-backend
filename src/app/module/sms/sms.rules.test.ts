@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isScam, rememberable, rulesMetBy, sitesIn } from "./sms.rules.js";
+import { isClearScam, isScam, leadsAway, rememberable, rulesMetBy, sitesIn } from "./sms.rules.js";
 
 describe("what looks like spam in a text", () => {
   it.each([
@@ -37,6 +37,8 @@ describe("what looks like spam in a text", () => {
     expect(rulesMetBy("See www.nusrat.example and shop.nusrat.example/a", ["nusrat.example"])).toEqual([]);
     expect(rulesMetBy("See notnusrat.com", ["nusrat.com"])).toEqual(["LINK"]);
     expect(rulesMetBy("See nusrat.com.evil.xyz", ["nusrat.com"])).toEqual(["LINK"]);
+    expect(rulesMetBy("See nusrat.com.evil.example?next=pay", ["nusrat.com"])).toEqual(["LINK"]);
+    expect(rulesMetBy("আজই দেখুন nusrat.com। ধন্যবাদ", ["nusrat.com"])).toEqual([]);
   });
 
   it.each([
@@ -45,15 +47,40 @@ describe("what looks like spam in a text", () => {
     ["https://bit.ly\\abc", "bit.ly"],
     ["https://evil.com\\.nusrat.com/login", "evil.com"],
     ["https://evil.com/@nusrat.com", "evil.com"],
+    ["https://evil.com,.nusrat.com", "evil.com"],
+    ["www.evil.com'.nusrat.com", "evil.com"],
+    ["https://nusrat.com@nusrat.com@bit.ly/abc", "bit.ly"],
+    ["https://bit%2Ely/abc", "bit.ly"],
+    ["1.2.3.4/login", "1.2.3.4"],
+    ["nusrat-offer.sbs", "nusrat-offer.sbs"],
   ])("reads %s like a phone does", (link, host) => {
     expect(sitesIn(`Open ${link}`)).toEqual([host]);
     expect(rulesMetBy(`Open ${link}`, ["nusrat.com"])).toEqual(["LINK"]);
+  });
+
+  it("ends a link at a sign nobody sees, like a phone", () => {
+    expect(rulesMetBy("Open https://evil.com\u200D.nusrat.com/x", ["nusrat.com"])).toEqual(["LINK"]);
   });
 
   it("never remembers a short link, because it can lead somewhere else tomorrow", () => {
     expect(rememberable("bit.ly/a and nusrat.com/b")).toEqual(["nusrat.com"]);
     expect(rulesMetBy("bit.ly/a", ["bit.ly"])).toEqual(["LINK"]);
   });
+});
+
+describe("what a campaign refuses without a look", () => {
+  it("is a prize for a secret, but not a warning about one", () => {
+    expect(isClearScam("You won a prize, send your PIN")).toBe(true);
+    expect(isClearScam("Never share your PIN or OTP, even if they say you won a prize")).toBe(false);
+    expect(isClearScam("লটারি জেতার কথা বলে কেউ পিন চাইলে দেবেন না")).toBe(false);
+  });
+});
+
+describe("a name in front of a code", () => {
+  it.each(["Helpline 01612345678", "Helpline 01  61  23  45", "Helpline 0161'2345'678", "Helpline 0161&2345", "bit.ly"])("leads away in %s", (name) =>
+    expect(leadsAway(name)).toBe(true),
+  );
+  it.each(["Room 101 Cafe 2024", "Studio 2000 BD", "নুসরাত ফ্যাশন", "Hotel 71"])("is fine in %s", (name) => expect(leadsAway(name)).toBe(false));
 });
 
 describe("what the SMS API refuses", () => {
