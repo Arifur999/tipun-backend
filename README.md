@@ -32,7 +32,7 @@ All under `/v1`, with the header `Authorization: Bearer sk_live_...` or `sk_test
 | `GET /v1/sms/:id`     | What became of it                                                             |
 | `POST /v1/otp`        | Makes a code and sends it                                                     |
 | `POST /v1/otp/verify` | Says whether a code is right                                                  |
-| `GET /v1/balance`     | The balance                                                                   |
+| `GET /v1/balance`     | The balance. With a test key always 100.00                                    |
 
 An error looks like `{ "error": "not_enough_balance", "message": "...", "request_id": "..." }`.
 
@@ -114,6 +114,8 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - A live key works from 1 to 10 IP addresses its owner names, and spends at most its daily limit. Requests at the same moment cannot get past it.
 - A test key sends nothing and costs nothing. Its code is always `123456`, and numbers ending in 0000 fail.
 - One phone gets at most 5 codes in 10 minutes and 20 a day from one customer. A code allows five tries in five minutes.
+- Test keys work from anywhere, so they have limits of their own and never see the real balance. A lost one cannot stop real SMS.
+- An SMS that could not leave within 5 minutes is not sent any more, and its money goes back.
 - Webhooks go only to public addresses. The address is checked again at the moment of connecting, and redirects are not followed.
 - Webhook secrets are encrypted with AES-256-GCM.
 
