@@ -51,8 +51,8 @@ async function setLimit({ dailyLimit, password }: LimitInput, me: Customer, visi
   });
 }
 
-/** What we look at ourselves is nothing the customer did or has to know */
-const OURS: string[] = ["kyc.opened", "kyc.nid_seen", "log.downloaded", "messages.read", "watch.fine"] satisfies Action[];
+/** What we look at ourselves is nothing the customer did or has to know. A campaign that waited for us was just "in line" for them. */
+const OURS: string[] = ["kyc.opened", "kyc.nid_seen", "log.downloaded", "messages.read", "watch.fine", "campaign.released"] satisfies Action[];
 const FROM_STRANGERS: string[] = ["login.blocked", "login.code_blocked"] satisfies Action[];
 
 function whoDid(action: string, role: string | undefined): ActivityView["by"] {

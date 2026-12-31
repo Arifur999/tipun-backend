@@ -121,12 +121,14 @@ describe("what happened in an account", () => {
     ]);
   });
 
-  it("does not tell from which address one of us worked", async () => {
+  it("does not tell from which address one of us worked, nor that we looked at anything", async () => {
     const { browser, businessId } = await newCustomer();
     const admin = await newCustomer();
     await prisma.user.update({ where: { id: admin.userId }, data: { role: "SUPER_ADMIN" } });
     const about = { businessId, userId: admin.userId, ipAddress: "10.1.2.3", userAgent: "Office" };
-    await prisma.activityLog.createMany({ data: ["kyc.opened", "kyc.approved"].map((action) => ({ ...about, action })) });
+    await prisma.activityLog.createMany({
+      data: ["kyc.opened", "kyc.nid_seen", "messages.read", "watch.fine", "campaign.released", "kyc.approved"].map((action) => ({ ...about, action })),
+    });
     expect(await activity(browser)).toMatchObject([{ action: "kyc.approved", by: "TIPUN", ip: null, userAgent: null }]);
   });
 });
