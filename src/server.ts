@@ -1,8 +1,11 @@
 import app from "./app.js";
+import { backgroundDone } from "./app/lib/background.js";
 import { removeExpired } from "./app/lib/cleanup.js";
 import { prisma } from "./app/lib/prisma.js";
 import { sendDue } from "./app/module/campaign/campaign.sender.js";
+import { sendWaiting } from "./app/module/sms/sms.send.js";
 import { RechargeService } from "./app/module/wallet/wallet.recharge.js";
+import { deliverDue } from "./app/module/webhook/webhook.events.js";
 import { logger } from "./app/shared/logger.js";
 import { env } from "./config/env.js";
 
@@ -17,21 +20,26 @@ const every = (minutes: number, name: string, job: () => Promise<unknown>) =>
 
 const jobs = [every(60, "Cleanup", removeExpired), every(5, "Checking unfinished recharges", () => RechargeService.checkUnfinished())];
 
-/** Sends campaigns in rounds. The next round starts a second after the last one has ended, so rounds never pile up. */
+/** Runs a round of work again and again. The next one starts a second after the last one has ended, so rounds never pile up. */
 let stopping = false;
-async function keepSending() {
+async function keepDoing(name: string, round: () => Promise<unknown>) {
   while (!stopping) {
-    await sendDue().catch((error) => logger.error("Sending campaigns failed", error));
+    await round().catch((error) => logger.error(`${name} failed`, error));
     await new Promise((done) => setTimeout(done, SECOND));
   }
 }
-const sending = keepSending();
+const rounds = [keepDoing("Sending campaigns", () => sendDue()), keepDoing("Sending waiting SMS", sendWaiting), keepDoing("Telling webhooks", deliverDue)];
 
-/** Lets running requests and SMS finish before the process ends, for example during a deploy. */
+/** Lets running requests, SMS and webhooks finish before the process ends, for example during a deploy. */
+async function finish() {
+  await Promise.all(rounds);
+  await backgroundDone();
+  await prisma.$disconnect();
+}
 const stop = () => {
   stopping = true;
   jobs.forEach(clearInterval);
-  server.close(() => void sending.then(() => prisma.$disconnect()).finally(() => process.exit(0)));
+  server.close(() => void finish().finally(() => process.exit(0)));
 };
 process.once("SIGTERM", stop);
 process.once("SIGINT", stop);
