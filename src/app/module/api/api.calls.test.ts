@@ -175,6 +175,33 @@ describe("a call that has to wait", () => {
   });
 });
 
+describe("a call that waited too long to be allowed", () => {
+  /** A call that found all lines busy, and is tried again a minute later */
+  async function tryAgain(customer: Awaited<ReturnType<typeof shop>>, before: () => Promise<unknown>) {
+    called.mockResolvedValue({ state: "BUSY" });
+    const { body } = await ring(customer.software);
+    await backgroundDone();
+    await prisma.call.update({ where: { id: readRef("call", body.id) }, data: { createdAt: new Date(Date.now() - 60_000) } });
+    called.mockClear();
+    await before();
+    await callWaiting();
+    expect(called).not.toHaveBeenCalled();
+    expect((await customer.software.read(`/calls/${body.id}`)).body).toMatchObject({ status: "failed", cost: "0.00" });
+    expect(await balance(customer.browser)).toBe("100.00");
+  }
+
+  it("is not made after 9 PM", async () => {
+    const customer = await shop();
+    vi.setSystemTime(startOfDhakaDay().getTime() + 21 * 3_600_000 - 30_000);
+    await tryAgain(customer, async () => vi.setSystemTime(Date.now() + 60_000));
+  });
+
+  it("is not made to someone who asked to stop in the meantime", async () => {
+    const customer = await shop();
+    await tryAgain(customer, () => customer.browser.write("/contacts/stopped", { phone: order.to }));
+  });
+});
+
 describe("a test key", () => {
   it("calls nobody, at any time, and the end of the number says what happens", async () => {
     atHour(2);

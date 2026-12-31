@@ -1,6 +1,7 @@
 import { Prisma, type Call } from "../../../generated/prisma/client.js";
 import { inBackground } from "../../lib/background.js";
 import { calls as supplier, type CallEnd, type CallResult } from "../../lib/call.js";
+import { isDaytime } from "../../lib/daytime.js";
 import { callRate } from "../../lib/prices.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { logger } from "../../shared/logger.js";
@@ -88,9 +89,22 @@ export async function placeCall(call: Call, sound: Buffer | null) {
   if (result.end) await endCall(call.id, result.end);
 }
 
+/** Why a phone may not ring at this moment. It was all fine when the request came in, but a call can wait for minutes. */
+async function obstacleTo({ isTest, businessId, phone }: Call) {
+  if (isTest) return null;
+  if (!isDaytime(new Date())) return "NIGHT";
+  return (await prisma.stoppedNumber.count({ where: { businessId, phone } })) > 0 ? "PERSON_STOPPED" : null;
+}
+
+/** Makes one claimed call of a customer's software. */
+async function callOne(call: Call) {
+  const obstacle = await obstacleTo(call);
+  return obstacle ? refuse(call.id, obstacle) : placeCall(call, await soundOf(call.voiceId));
+}
+
 async function callNow(id: string) {
   const [claimed] = await prisma.call.updateManyAndReturn({ where: { id, status: "QUEUED" }, data: { status: "CALLING", claimedAt: new Date() } });
-  if (claimed) await placeCall(claimed, await soundOf(claimed.voiceId));
+  if (claimed) await callOne(claimed);
 }
 
 export interface NewCall {
@@ -132,7 +146,7 @@ export async function callWaiting() {
   const isQuiet = await findQuiet(claimed.map(({ businessId }) => businessId));
   const settle = async (call: Call) => {
     if (isQuiet(call.businessId) && !call.isTest) return refuse(call.id, "SENDING_STOPPED");
-    return now - call.createdAt.getTime() >= MAX_WAIT ? refuse(call.id, "TOO_LATE") : placeCall(call, await soundOf(call.voiceId));
+    return now - call.createdAt.getTime() >= MAX_WAIT ? refuse(call.id, "TOO_LATE") : callOne(call);
   };
   await Promise.all(claimed.map(settle));
 }
