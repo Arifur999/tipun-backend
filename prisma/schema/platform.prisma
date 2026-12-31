@@ -1,0 +1,30 @@
+enum PaidService {
+  SMS
+  CALL_MINUTE
+}
+
+/// What one SMS or one minute of calling costs from a moment on. The newest one that has started counts, older ones stay as history.
+model Price {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  service   PaidService
+  /// What customers pay, unless they have a price of their own
+  sell      Decimal     @db.Decimal(12, 2)
+  /// What we pay the supplier. Zero until someone fills it in.
+  buy       Decimal     @db.Decimal(12, 4)
+  startsAt  DateTime    @db.Timestamptz(3)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([service, startsAt])
+  @@map("prices")
+}
+
+/// Switches for everyone at once. There is exactly one row.
+model Platform {
+  id        Int       @id @default(1)
+  /// A Super Admin stopped the sending of every customer at this moment
+  stoppedAt DateTime? @db.Timestamptz(3)
+  /// Rules in module/review that do not hold campaigns back any more
+  rulesOff  String[]  @default([])
+
+  @@map("platform")
+}
