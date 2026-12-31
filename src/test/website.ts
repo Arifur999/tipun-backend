@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { createHmac, randomBytes, randomInt } from "node:crypto";
 import request from "supertest";
 import { vi } from "vitest";
 import app from "../app.js";
@@ -81,6 +81,30 @@ export async function signUp(form = newForm()) {
   const finished = await browser.post("/signup/verify", { signupId, code: lastCode(saved(form.phone)) });
   if (finished.status !== 200) throw new Error(`Sign up failed: ${JSON.stringify(finished.body)}`);
   return { browser, form };
+}
+
+/**
+ * A logged-in customer put straight into the database. Tests that are not about signing up use this one:
+ * hashing passwords is slow on purpose, and hundreds of them would make every test run slow too.
+ */
+export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "OWN_BUSINESS") {
+  const { phone, email, businessName } = newForm();
+  const token = randomBytes(24).toString("base64url");
+  const user = await prisma.user.create({
+    data: {
+      name: businessName,
+      email,
+      emailVerified: true,
+      phone: saved(phone),
+      sessions: { create: { token, expiresAt: new Date(Date.now() + 86_400_000) } },
+      memberships: { create: { role: "OWNER", business: { create: { name: businessName, kind } } } },
+    },
+    include: { memberships: true },
+  });
+  const browser = new Browser();
+  const signature = createHmac("sha256", env.AUTH_SECRET).update(token).digest("base64");
+  browser.cookies.set("tipun.session_token", encodeURIComponent(`${token}.${signature}`));
+  return { browser, userId: user.id, businessId: user.memberships[0]?.businessId ?? "" };
 }
 
 /** Signs up and opens the link in the mail, so the email works for login and password links too. */

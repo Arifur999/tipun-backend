@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { signUp } from "../../../test/website.js";
+import { newCustomer } from "../../../test/website.js";
 import { balance, press, start, startOne } from "../../../test/wallet.js";
 import { payment, type PaymentResult } from "../../lib/payment.js";
 import { prisma } from "../../lib/prisma.js";
@@ -29,7 +29,7 @@ describe("recharge", () => {
   });
 
   it("sends the customer back to the page in their language", async () => {
-    const { browser } = await signUp();
+    const { browser } = await newCustomer();
     expect((await start(browser)).body.data.payUrl).toMatch(/^http:\/\/localhost:3000\/en\/dashboard\/recharge\/[\w-]+$/);
     expect((await start(browser, { language: "bn" })).body.data.payUrl).toMatch(/^http:\/\/localhost:3000\/dashboard\/recharge\/[\w-]+$/);
   });

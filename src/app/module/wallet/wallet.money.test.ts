@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { idOf, signUp } from "../../../test/website.js";
+import { newCustomer } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
 import { moveMoney } from "./wallet.money.js";
 
@@ -8,8 +8,7 @@ const taka = (amount: string) => new Prisma.Decimal(amount);
 
 /** A business with this much money in it. */
 async function businessWith(amount: string) {
-  const { form } = await signUp();
-  const { businessId } = await prisma.businessMember.findFirstOrThrow({ where: { userId: await idOf(form.phone) } });
+  const { businessId } = await newCustomer();
   await prisma.$transaction((tx) => moveMoney(tx, { businessId, kind: "ADJUSTMENT", amount: taka(amount), reference: `test:${businessId}` }));
   return businessId;
 }
