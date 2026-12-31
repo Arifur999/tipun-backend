@@ -28,7 +28,12 @@ describe("customers", () => {
     expect(await detail(admin, businessId)).toMatchObject({
       owner: { phone, appOn: false },
       liveKeys: 1,
-      hasOwnPrice: false,
+      prices: [
+        { service: "SMS", usual: "0.40", own: null },
+        { service: "BRAND_SMS", usual: "0.65", own: null },
+        { service: "CALL_MINUTE", usual: "0.60", own: null },
+      ],
+      sender: { on: null, asked: null },
       entries: [{ kind: "SMS" }, { kind: "ADJUSTMENT" }],
     });
   });
@@ -84,16 +89,17 @@ describe("suspending a customer", () => {
 });
 
 describe("a price of their own", () => {
-  const setPrice = async (admin: Browser, id: string, smsPrice: string | null, password = PASSWORD) =>
-    (await admin.change(`/admin/customers/${id}/price`, { smsPrice, password })).body.code;
+  const setPrice = async (admin: Browser, id: string, SMS: string | null, password = PASSWORD) =>
+    (await admin.change(`/admin/customers/${id}/prices`, { SMS, BRAND_SMS: null, CALL_MINUTE: null, password })).body.code;
 
   it("counts for the next SMS, and the customer sees it", async () => {
     const [{ browser: admin }, { browser, software, businessId }] = [await newAdmin(), await newSoftware()];
     expect(await setPrice(admin, businessId, "0.35")).toBeUndefined();
     await software.send("/sms", parcel);
-    expect((await browser.read("/wallet")).body.data).toMatchObject({ balance: "99.65", prices: { sms: "0.35" } });
-    expect(await detail(admin, businessId)).toMatchObject({ smsPrice: "0.35", hasOwnPrice: true });
+    expect((await browser.read("/wallet")).body.data).toMatchObject({ balance: "99.65", prices: { SMS: { now: "0.35", next: null } } });
+    expect(await detail(admin, businessId)).toMatchObject({ smsPrice: "0.35", prices: [{ own: "0.35" }, { own: null }, { own: null }] });
     expect((await everyPage<CustomerView>(admin, "/admin/customers?tab=ownprice")).map(({ id }) => id)).toContain(businessId);
+    expect(await prisma.activityLog.findFirst({ where: { businessId, action: "price.agreed" } })).toMatchObject({ note: "SMS - > 0.35" });
     expect(await setPrice(admin, businessId, null)).toBeUndefined();
     await software.send("/sms", parcel);
     expect((await browser.read("/wallet")).body.data.balance).toBe("99.25");
@@ -103,7 +109,7 @@ describe("a price of their own", () => {
     const [{ browser: admin }, { businessId }] = [await newAdmin(), await newCustomer()];
     expect(await setPrice(admin, businessId, "0.35", WRONG)).toBe("WRONG_PASSWORD");
     for (const odd of ["-1", "abc", "0.355", ""]) expect(await setPrice(admin, businessId, odd)).toBe("VALIDATION_FAILED");
-    expect((await detail(admin, businessId)).hasOwnPrice).toBe(false);
+    expect((await detail(admin, businessId)).prices.every(({ own }) => own === null)).toBe(true);
   });
 });
 

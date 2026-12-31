@@ -17,8 +17,8 @@ const nid = z
   .transform((value) => toEnglishDigits(value).replace(/[\s-]/g, ""))
   .refine((value) => /^(\d{10}|\d{13}|\d{17})$/.test(value), "Must have 10, 13 or 17 digits");
 
-/** The name phones show instead of a number. Networks take up to 11 English letters or digits. */
-const senderName = z
+/** The name phones show instead of a number. Networks take up to 11 English letters or digits. Empty is none. */
+export const senderName = z
   .string()
   .trim()
   .transform((value) => value || null)

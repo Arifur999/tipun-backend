@@ -4,7 +4,7 @@ import { logActivity } from "../../lib/activity.js";
 import { callsAreOn } from "../../lib/call.js";
 import { startOfDhakaDay } from "../../lib/daytime.js";
 import { changePlatform, readPlatform } from "../../lib/platform.js";
-import { callRate, usualRate } from "../../lib/prices.js";
+import { usualRate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
 import { soldPerDay, soldSince } from "../../lib/sales.js";
 import { requirePassword } from "../account/account.password.js";
@@ -40,15 +40,18 @@ async function whatWaits(): Promise<TodayView["waiting"]> {
 }
 
 async function get(): Promise<TodayView> {
-  const [platform, days, top, waiting, sms, call] = await Promise.all([
+  const [platform, days, top, waiting, sms, brandSms, call, brands] = await Promise.all([
     readPlatform(),
     lastDays(),
     spentMostToday(),
     whatWaits(),
     usualRate("SMS"),
-    callRate(),
+    usualRate("BRAND_SMS"),
+    usualRate("CALL_MINUTE"),
+    prisma.business.count({ where: { senderName: { not: null } } }),
   ]);
-  return { stoppedAt: platform.stoppedAt, days, costUnknown: sms.buy.isZero() || (callsAreOn && call.buy.isZero()), top, waiting };
+  const costUnknown = sms.buy.isZero() || (brands > 0 && brandSms.buy.isZero()) || (callsAreOn && call.buy.isZero());
+  return { stoppedAt: platform.stoppedAt, days, costUnknown, top, waiting };
 }
 
 /** Nothing of any customer goes out from this moment on. Our own SMS, such as login codes, still do. No password: this has to work in a second. */

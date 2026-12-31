@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PASSWORD_MAX } from "../../utils/password.js";
 import { toEnglishDigits } from "../../utils/phone.js";
 import { RULES } from "../campaign/campaign.rules.js";
+import { senderName } from "../kyc/kyc.validation.js";
 import { bankRef, MAX_RECHARGE } from "../wallet/wallet.validation.js";
 
 const password = z.string().min(1).max(PASSWORD_MAX);
@@ -60,10 +61,14 @@ export const AdminValidation = {
     password,
   }),
   /** Null goes back to the usual price */
-  smsPrice: z.object({ smsPrice: taka(2).nullable(), password }),
-  prices: z.object({ SMS: rate, CALL_MINUTE: rate, password }),
+  ownPrices: z.object({ SMS: taka(2).nullable(), BRAND_SMS: taka(2).nullable(), CALL_MINUTE: taka(2).nullable(), password }),
+  prices: z.object({ SMS: rate, BRAND_SMS: rate, CALL_MINUTE: rate, password }),
+  /** Null takes the name away */
+  sender: z.object({ senderName, password }),
   rules: z.object({ off: z.array(z.enum(RULES)).max(RULES.length), password }),
 };
 
 export type BalanceInput = z.output<typeof AdminValidation.changeBalance>;
+export type OwnPricesInput = z.output<typeof AdminValidation.ownPrices>;
+export type SenderInput = z.output<typeof AdminValidation.sender>;
 export type PricesInput = z.output<typeof AdminValidation.prices>;

@@ -69,8 +69,12 @@ describe("stopping everything", () => {
 
 describe("prices", () => {
   const SMS = { sell: "0.45", buy: "0.2875" };
+  const BRAND_SMS = { sell: "0.70", buy: "0.55" };
   const CALL_MINUTE = { sell: "0.65", buy: "0.5" };
-  const save = async (admin: Browser, form: object = {}) => (await admin.change("/admin/prices", { SMS, CALL_MINUTE, password: PASSWORD, ...form })).body.code;
+  const save = async (admin: Browser, form: object = {}) =>
+    (await admin.change("/admin/prices", { SMS, BRAND_SMS, CALL_MINUTE, password: PASSWORD, ...form })).body.code;
+  const agree = async (admin: Browser, businessId: string, own: object) =>
+    (await admin.change(`/admin/customers/${businessId}/prices`, { SMS: null, BRAND_SMS: null, CALL_MINUTE: null, ...own, password: PASSWORD })).body.code;
   const prices = async (admin: Browser) => (await admin.read("/admin/prices")).body.data as PriceView[];
 
   it("start at midnight, are shown to customers before, and can be changed until then", async () => {
@@ -80,12 +84,15 @@ describe("prices", () => {
     expect(await save(admin, { SMS: { ...SMS, sell: "0.50" } })).toBeUndefined();
     expect(await prices(admin)).toEqual([
       { service: "SMS", now: { sell: "0.40", buy: "0.00" }, next: { sell: "0.50", buy: "0.2875", startsAt: midnight } },
+      { service: "BRAND_SMS", now: { sell: "0.65", buy: "0.00" }, next: { sell: "0.70", buy: "0.55", startsAt: midnight } },
       { service: "CALL_MINUTE", now: { sell: "0.60", buy: "0.00" }, next: { sell: "0.65", buy: "0.50", startsAt: midnight } },
     ]);
-    expect((await browser.read("/wallet")).body.data).toMatchObject({ prices: { sms: "0.40" }, nextPrice: { sms: "0.50", from: midnight } });
+    expect((await browser.read("/wallet")).body.data).toMatchObject({
+      prices: { SMS: { now: "0.40", next: { price: "0.50", from: midnight } }, CALL_MINUTE: { now: "0.60", next: { price: "0.65" } } },
+    });
 
     await prisma.price.updateMany({ data: { startsAt: new Date(Date.now() - 1000) } });
-    expect((await browser.read("/wallet")).body.data).toMatchObject({ prices: { sms: "0.50" }, nextPrice: null });
+    expect((await browser.read("/wallet")).body.data).toMatchObject({ prices: { SMS: { now: "0.50", next: null } } });
   });
 
   it("are never lower than what we pay, neither the usual one nor one for a single customer", async () => {
@@ -95,22 +102,24 @@ describe("prices", () => {
     expect(await save(admin, { password: WRONG })).toBe("WRONG_PASSWORD");
     await save(admin);
     await prisma.price.updateMany({ data: { startsAt: new Date(Date.now() - 1000) } });
-    const agree = async (smsPrice: string) => (await admin.change(`/admin/customers/${businessId}/price`, { smsPrice, password: PASSWORD })).body.code;
-    expect(await agree("0.28")).toBe("PRICE_TOO_LOW");
-    expect(await agree("0.29")).toBeUndefined();
+    expect(await agree(admin, businessId, { SMS: "0.28" })).toBe("PRICE_TOO_LOW");
+    expect(await agree(admin, businessId, { SMS: "0.29", CALL_MINUTE: "0.49" })).toBe("PRICE_TOO_LOW");
+    expect(await agree(admin, businessId, { SMS: "0.29", BRAND_SMS: "0.54" })).toBe("PRICE_TOO_LOW");
+    expect(await agree(admin, businessId, { SMS: "0.29", BRAND_SMS: "0.55", CALL_MINUTE: "0.50" })).toBeUndefined();
   });
 
   it("cannot make us lose money on a customer with a price of their own", async () => {
     const [{ browser: admin }, { businessId }] = [await newAdmin(), await newCustomer()];
-    const agree = async (smsPrice: string | null) => (await admin.change(`/admin/customers/${businessId}/price`, { smsPrice, password: PASSWORD })).body.code;
-    expect(await agree("0.20")).toBeUndefined();
-    expect(await save(admin)).toBe("OWN_PRICE_TOO_LOW");
-    await agree(null);
+    for (const own of [{ SMS: "0.20" }, { CALL_MINUTE: "0.20" }]) {
+      expect(await agree(admin, businessId, own)).toBeUndefined();
+      expect(await save(admin)).toBe("OWN_PRICE_TOO_LOW");
+    }
+    await agree(admin, businessId, {});
     expect(await save(admin)).toBeUndefined();
     // The new buying price only starts at midnight, but it counts from now on
-    expect(await agree("0.20")).toBe("PRICE_TOO_LOW");
-    expect(await agree("0.29")).toBeUndefined();
-    await agree(null);
+    expect(await agree(admin, businessId, { SMS: "0.20" })).toBe("PRICE_TOO_LOW");
+    expect(await agree(admin, businessId, { SMS: "0.29" })).toBeUndefined();
+    await agree(admin, businessId, {});
   });
 
   it("keep the old price for a draft the customer has seen, or ask again", async () => {
@@ -124,7 +133,8 @@ describe("prices", () => {
 it("today counts what went out, what it cost us and what is left", async () => {
   const { browser: admin } = await newAdmin();
   await prisma.price.create({ data: { service: "SMS", sell: "0.40", buy: "0.25", startsAt: new Date(Date.now() - 1000) } });
-  // Earlier tests sent SMS and made calls as well
+  // Earlier tests sent SMS, made calls and turned names on as well
+  await prisma.business.updateMany({ data: { senderName: null } });
   const longAgo = { data: { claimedAt: new Date(Date.now() - 30 * DAY) } };
   await Promise.all([prisma.sms.updateMany(longAgo), prisma.call.updateMany(longAgo)]);
   const [{ software, businessId, phone }, test] = [await newSoftware(), await newSoftware("TEST")];
@@ -151,6 +161,9 @@ it("today counts what went out, what it cost us and what is left", async () => {
   expect(costUnknown).toBe(true);
   await prisma.price.create({ data: { service: "CALL_MINUTE", sell: "0.60", buy: "0.46", startsAt: new Date(Date.now() - 1000) } });
   expect((await today(admin)).costUnknown).toBe(false);
+  // SMS under a name cost us something else, and we do not know what yet
+  await prisma.business.update({ where: { id: businessId }, data: { senderName: "NUSRAT" } });
+  expect((await today(admin)).costUnknown).toBe(true);
   const [customer] = (await admin.read(`/admin/customers?find=${phone.slice(-8)}`)).body.data;
   expect(customer).toMatchObject({ id: businessId, spentThisMonth: "1.80" });
 });

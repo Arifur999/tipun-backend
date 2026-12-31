@@ -39,7 +39,8 @@ router.get("/customers/:id", AdminController.customer);
 router.post("/customers/:id/suspend", validateRequest(AdminValidation.reason), AdminController.suspend);
 router.post("/customers/:id/allow", validateRequest(AdminValidation.password), AdminController.allow);
 router.post("/customers/:id/balance", validateRequest(AdminValidation.changeBalance), AdminController.changeBalance);
-router.put("/customers/:id/price", validateRequest(AdminValidation.smsPrice), AdminController.setPrice);
+router.put("/customers/:id/prices", validateRequest(AdminValidation.ownPrices), AdminController.setOwnPrices);
+router.put("/customers/:id/sender", validateRequest(AdminValidation.sender), AdminController.setSender);
 router.post("/customers/:id/app-off", validateRequest(AdminValidation.password), AdminController.turnOffApp);
 
 router.get("/prices", AdminController.prices);

@@ -37,6 +37,7 @@ export const ACTIONS = {
   "voice.deleted": "sending",
   "voice.approved": "sending",
   "voice.refused": "sending",
+  "sender.changed": "sending",
   "key.created": "sending",
   "key.changed": "sending",
   "key.on": "sending",

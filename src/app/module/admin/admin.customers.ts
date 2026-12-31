@@ -4,7 +4,7 @@ import { logActivity } from "../../lib/activity.js";
 import { inBackground } from "../../lib/background.js";
 import { startOfDhakaMonth } from "../../lib/daytime.js";
 import { smsText } from "../../lib/messages.js";
-import { lowestSmsPrice, usualRate } from "../../lib/prices.js";
+import { lowestPrice, OWN_PRICE, SERVICES, usualRate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
 import { soldSince } from "../../lib/sales.js";
 import { sms } from "../../lib/sms.js";
@@ -15,16 +15,17 @@ import { toEnglishDigits } from "../../utils/phone.js";
 import { forgetApp } from "../account/account.app.js";
 import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
+import { openDetails } from "../kyc/kyc.details.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import type { CustomerDetail, CustomerView } from "./admin.interface.js";
 import { ADMIN_LIMITS } from "./admin.limits.js";
-import type { BalanceInput } from "./admin.validation.js";
+import type { BalanceInput, OwnPricesInput, SenderInput } from "./admin.validation.js";
 
 const tabs = {
   all: {},
   shops: { kind: "OWN_BUSINESS" },
   companies: { kind: "SOFTWARE_COMPANY" },
-  ownprice: { smsPrice: { not: null } },
+  ownprice: { OR: SERVICES.map((service) => ({ [OWN_PRICE[service]]: { not: null } })) },
   suspended: { suspendedAt: { not: null } },
 } satisfies Record<string, Prisma.BusinessWhereInput>;
 export const CUSTOMER_TABS = Object.keys(tabs) as [keyof typeof tabs];
@@ -80,15 +81,20 @@ async function find(id: string) {
 
 async function get(id: string): Promise<CustomerDetail> {
   const { business, owner } = await find(id);
-  const [[view], liveKeys, entries] = await Promise.all([
+  const [[view], prices, papers, liveKeys, entries] = await Promise.all([
     viewsOf([business]),
+    Promise.all(
+      SERVICES.map(async (service) => ({ service, usual: (await usualRate(service)).sell.toFixed(2), own: business[OWN_PRICE[service]]?.toFixed(2) ?? null })),
+    ),
+    prisma.kycCheck.findUnique({ where: { businessId_step: { businessId: id, step: "PAPERS" }, status: { not: "OPEN" } } }),
     prisma.apiKey.count({ where: { businessId: id, kind: "LIVE", enabled: true } }),
     prisma.walletEntry.findMany({ where: { businessId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 10 }),
   ]);
   return {
     ...(view as CustomerView),
     createdAt: business.createdAt,
-    hasOwnPrice: business.smsPrice !== null,
+    prices,
+    sender: { on: business.senderName, asked: openDetails<"PAPERS">(papers ?? undefined)?.senderName ?? null },
     stoppedAt: business.stoppedAt,
     liveKeys,
     owner: {
@@ -149,19 +155,40 @@ async function changeBalance(businessId: string, { id, way, amount, reason, pass
   });
 }
 
-/** A price we agreed on with this customer. Null goes back to the usual one. SMS that are already in line keep their old price. */
-async function setPrice(id: string, { smsPrice, password }: { smsPrice: string | null; password: string }, admin: Me, visitor: Visitor) {
+/** Prices we agreed on with this customer. Null goes back to the usual one. What is already in line keeps its old price. */
+async function setOwnPrices(id: string, { password, ...prices }: OwnPricesInput, admin: Me, visitor: Visitor) {
   const { business } = await find(id);
   await countTry(ADMIN_LIMITS.change, admin.id);
-  if (smsPrice !== null && (await lowestSmsPrice()).greaterThan(smsPrice)) throw new AppError("PRICE_TOO_LOW");
+  for (const service of SERVICES) {
+    const price = prices[service];
+    if (price !== null && (await lowestPrice(service)).greaterThan(price)) throw new AppError("PRICE_TOO_LOW");
+  }
+  await requirePassword(password, admin, visitor);
+  const textOf = (price: Prisma.Decimal | string | null) => (price === null ? "-" : new Prisma.Decimal(price).toFixed(2));
+  const changes = SERVICES.map((service) => ({ service, before: textOf(business[OWN_PRICE[service]]), after: textOf(prices[service]) }));
+  const changed = changes.filter(({ before, after }) => before !== after);
+  const note = changed.map(({ service, before, after }) => `${service} ${before} > ${after}`).join(", ") || undefined;
+  await prisma.$transaction(async (tx) => {
+    await tx.business.update({ where: { id }, data: Object.fromEntries(SERVICES.map((service) => [OWN_PRICE[service], prices[service]])) });
+    await logActivity({ action: "price.agreed", userId: admin.id, businessId: id, note, visitor }, tx);
+  });
+}
+
+/** Lets a customer send SMS under their own name, once the supplier has registered it, or takes the name away again. */
+async function setSender(id: string, { senderName, password }: SenderInput, admin: Me, visitor: Visitor) {
+  const { business, owner } = await find(id);
+  if (senderName === business.senderName) throw new AppError("ALREADY_DONE");
+  // Only the papers show whose name it is
+  if (senderName && business.level !== "FULL") throw new AppError("KYC_NEEDED");
   await requirePassword(password, admin, visitor);
   await prisma.$transaction(async (tx) => {
-    await tx.business.update({ where: { id }, data: { smsPrice } });
+    await tx.business.update({ where: { id }, data: { senderName } });
     await logActivity(
-      { action: "price.agreed", userId: admin.id, businessId: id, note: `SMS ${business.smsPrice?.toFixed(2) ?? "-"} > ${smsPrice ?? "-"}`, visitor },
+      { action: "sender.changed", userId: admin.id, businessId: id, note: `${business.senderName ?? "-"} > ${senderName ?? "-"}`, visitor },
       tx,
     );
   });
+  if (senderName) inBackground("SMS about a sender name", () => sms.send(owner.phone, smsText.senderOn(owner.language, senderName)));
 }
 
 /** For someone who lost their phone and their backup codes. Login then sends codes by SMS again, and whoever has the phone is logged out. */
@@ -177,4 +204,4 @@ async function turnOffApp(id: string, password: string, admin: Me, visitor: Visi
   inBackground("Telling about the app", () => sms.send(owner.phone, smsText.appOff(owner.language)));
 }
 
-export const CustomerService = { list, get, suspend, allow, changeBalance, setPrice, turnOffApp };
+export const CustomerService = { list, get, suspend, allow, changeBalance, setOwnPrices, setSender, turnOffApp };

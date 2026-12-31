@@ -141,9 +141,14 @@ const changeBalance = catchAsync(async (req, res) => {
   answer(res, "Balance changed");
 });
 
-const setPrice = catchAsync(async (req, res) => {
-  await CustomerService.setPrice(readId(req), req.body, adminOf(res), visitorOf(res));
-  answer(res, "Price saved");
+const setOwnPrices = catchAsync(async (req, res) => {
+  await CustomerService.setOwnPrices(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Prices saved");
+});
+
+const setSender = catchAsync(async (req, res) => {
+  await CustomerService.setSender(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Name saved");
 });
 
 const turnOffApp = catchAsync(async (req, res) => {
@@ -192,7 +197,8 @@ export const AdminController = {
   suspend,
   allow,
   changeBalance,
-  setPrice,
+  setOwnPrices,
+  setSender,
   turnOffApp,
   prices,
   savePrices,

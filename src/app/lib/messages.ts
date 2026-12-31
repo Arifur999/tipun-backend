@@ -41,6 +41,9 @@ export const smsText = {
     if (language === "bn") return reason ? `Tipun: আপনার অডিওটা কলে ব্যবহার করা যাবে না। ${reason}` : "Tipun: আপনার অডিও ঠিক আছে। এখন কলে ব্যবহার করতে পারবেন।";
     return reason ? `Tipun: your recording cannot be used in calls. ${reason}` : "Tipun: your recording is approved. You can use it in calls now.";
   },
+  /** Their SMS can now show their own name */
+  senderOn: (language: Language, name: string) =>
+    language === "bn" ? `Tipun: এখন ${name} নামে SMS পাঠাতে পারবেন।` : `Tipun: you can now send SMS under the name ${name}.`,
   recharged: (language: Language, taka: string) =>
     language === "bn" ? `Tipun: আপনার ব্যালেন্সে ৳${taka} যোগ হয়েছে।` : `Tipun: BDT ${taka} was added to your balance.`,
   suspended: (language: Language, reason: string) =>

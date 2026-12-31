@@ -41,8 +41,10 @@ export interface CustomerView {
 
 export interface CustomerDetail extends CustomerView {
   createdAt: Date;
-  /** True when we agreed on a price with them */
-  hasOwnPrice: boolean;
+  /** The usual price of each service, and the one we agreed on with them */
+  prices: { service: PaidService; usual: Taka; own: Taka | null }[];
+  /** The name their SMS may go out under, and the one they asked for with their papers */
+  sender: { on: string | null; asked: string | null };
   stoppedAt: Date | null;
   liveKeys: number;
   owner: { name: string; phone: string; email: string; emailVerified: boolean; appOn: boolean };
