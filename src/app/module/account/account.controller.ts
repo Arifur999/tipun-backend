@@ -14,7 +14,7 @@ const loginOf = ({ locals: { me, sessionId } }: Response): Login => ({ me, sessi
 const visitorOf = (res: Response) => res.locals.visitor as Visitor;
 
 const get = catchAsync(async (_req, res) => {
-  sendResponse(res, { httpStatus: status.OK, success: true, message: "How you log in", data: await AccountService.get(loginOf(res)) });
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "How you log in", data: await AccountService.get(loginOf(res), visitorOf(res)) });
 });
 
 const password = catchAsync(async (req, res) => {
@@ -24,8 +24,8 @@ const password = catchAsync(async (req, res) => {
 });
 
 const email = catchAsync(async (req, res) => {
-  await EmailService.change(req.body, loginOf(res).me, visitorOf(res));
-  sendResponse(res, { httpStatus: status.OK, success: true, message: "Open the link in the mail to confirm it" });
+  const data = await EmailService.change(req.body, loginOf(res).me, visitorOf(res));
+  sendResponse(res, { httpStatus: status.OK, success: true, message: data.sent ? "Open the link in the mail to confirm it" : "Nothing to change", data });
 });
 
 const logOutOne = catchAsync(async (req, res) => {

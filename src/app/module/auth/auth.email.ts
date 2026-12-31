@@ -51,16 +51,23 @@ async function resend(me: Me) {
   await sendConfirmMail({ id: me.id, pendingEmail, language: me.language });
 }
 
-/** Another address. A confirmed one stays in use until the link in the new mailbox was opened. Typing the current one drops the change. */
-async function change({ email, password }: { email: string; password: string }, me: Me, visitor: Visitor) {
+/**
+ * Another address. A confirmed one stays in use until the link in the new mailbox was opened. Typing the current one drops the change,
+ * and then no link is sent.
+ */
+async function change({ email, password }: { email: string; password: string }, me: Me, visitor: Visitor): Promise<{ sent: boolean }> {
   await requirePassword(password, me, visitor);
-  if (me.emailVerified && email === me.email) return void (await prisma.user.update({ where: { id: me.id }, data: { pendingEmail: null } }));
+  if (me.emailVerified && email === me.email) {
+    await prisma.user.update({ where: { id: me.id }, data: { pendingEmail: null } });
+    return { sent: false };
+  }
   await countTry(LIMITS.confirmMail, me.id);
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: me.id }, data: { pendingEmail: email } });
     await logActivity({ action: "email.changed", userId: me.id, businessId: me.business?.id, visitor }, tx);
   });
   await sendConfirmMail({ id: me.id, pendingEmail: email, language: me.language });
+  return { sent: true };
 }
 
 /** Links to set a new password that wait in the old mailbox stop working. */
