@@ -59,6 +59,7 @@ model Call {
   @@unique([apiKeyId, onceKey])
   @@index([campaignId, status, callAt])
   @@index([businessId, createdAt])
+  @@index([businessId, claimedAt])
   @@index([status, claimedAt])
   @@index([voiceId])
   @@map("calls")

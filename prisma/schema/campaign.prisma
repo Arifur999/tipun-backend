@@ -114,6 +114,8 @@ model Sms {
   @@unique([apiKeyId, onceKey])
   @@index([campaignId, status])
   @@index([businessId, createdAt])
+  @@index([businessId, claimedAt])
+  @@index([businessId, repliedAt])
   @@index([status, claimedAt])
   @@map("sms")
 }
