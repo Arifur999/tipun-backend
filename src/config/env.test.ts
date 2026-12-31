@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { parseEnv } from "./env.js";
+
+const good = { DATABASE_URL: "postgresql://x", AUTH_SECRET: "a".repeat(32), WEB_APP_KEY: "b".repeat(32) };
+
+describe("parseEnv", () => {
+  it("fills in what is safe to leave out", () => {
+    expect(parseEnv(good)).toMatchObject({ NODE_ENV: "development", PORT: 5000, SMS_SUPPLIER: "log" });
+  });
+
+  it("refuses short or shared secrets", () => {
+    expect(() => parseEnv({ ...good, AUTH_SECRET: "short" })).toThrow("AUTH_SECRET");
+    expect(() => parseEnv({ ...good, WEB_APP_KEY: good.AUTH_SECRET })).toThrow("WEB_APP_KEY");
+  });
+
+  it("refuses to start production with codes going to the log", () => {
+    expect(() => parseEnv({ ...good, NODE_ENV: "production", WEB_URL: "https://tipun.test" })).toThrow("SMS_SUPPLIER");
+  });
+
+  it("refuses a production website without https", () => {
+    expect(() => parseEnv({ ...good, NODE_ENV: "production", WEB_URL: "http://tipun.test" })).toThrow("WEB_URL");
+  });
+});
