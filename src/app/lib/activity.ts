@@ -12,7 +12,14 @@ export type Action =
   | "number.stopped"
   | "number.allowed"
   | "campaign.started"
-  | "campaign.cancelled";
+  | "campaign.cancelled"
+  | "key.created"
+  | "key.changed"
+  | "key.on"
+  | "key.off"
+  | "webhook.changed"
+  | "webhook.secret"
+  | "webhook.removed";
 
 interface Entry {
   action: Action;
