@@ -1,7 +1,8 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
-import { ACTIONS, type Action, type ActionGroup } from "../../lib/activity.js";
+import { ACTIONS, logActivity, type Action, type ActionGroup } from "../../lib/activity.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Paging } from "../../shared/paging.js";
+import type { Me, Visitor } from "../auth/auth.interface.js";
 import type { LogView } from "./admin.interface.js";
 
 const actionsOf = (group: ActionGroup) => (Object.keys(ACTIONS) as Action[]).filter((action) => ACTIONS[action] === group);
@@ -24,7 +25,10 @@ const about = (businessId: string): Prisma.ActivityLogWhereInput => ({
 
 const shown = { user: { select: { name: true, role: true } }, business: { select: { id: true, name: true } } } as const;
 
-async function list(tab: keyof typeof tabs, businessId: string | null, { take, skip }: Paging) {
+/** More does not go into one file. */
+const MAX_IN_FILE = 5_000;
+
+async function list(tab: keyof typeof tabs, businessId: string | null, { take, skip }: Pick<Paging, "take" | "skip">) {
   const where = { AND: [tabs[tab], businessId ? about(businessId) : {}] };
   const [rows, total] = await Promise.all([
     prisma.activityLog.findMany({ where, include: shown, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take, skip }),
@@ -42,4 +46,11 @@ async function list(tab: keyof typeof tabs, businessId: string | null, { take, s
   return { entries, total };
 }
 
-export const LogService = { list };
+/** The newest entries at once, for the Excel file. Taking the log along is written in the log too. */
+async function file(tab: keyof typeof tabs, businessId: string | null, admin: Me, visitor: Visitor) {
+  const { entries } = await list(tab, businessId, { take: MAX_IN_FILE, skip: 0 });
+  await logActivity({ action: "log.downloaded", userId: admin.id, businessId: businessId ?? undefined, visitor });
+  return entries;
+}
+
+export const LogService = { list, file };

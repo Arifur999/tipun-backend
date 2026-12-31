@@ -171,6 +171,10 @@ const log = catchAsync(async (req, res) => {
   answerPage(res, "Who did what", entries, paging, total);
 });
 
+const logFile = catchAsync(async (req, res) =>
+  answer(res, "Who did what, for a file", await LogService.file(readTab(req, LOG_TABS), readBusiness(req), adminOf(res), visitorOf(res))),
+);
+
 export const AdminController = {
   today,
   stopAll,
@@ -203,4 +207,5 @@ export const AdminController = {
   prices,
   savePrices,
   log,
+  logFile,
 };

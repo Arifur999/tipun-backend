@@ -18,6 +18,7 @@ export const ACTIONS = {
   "app.new_codes": "login",
   "customer.suspended": "login",
   "customer.allowed": "login",
+  "log.downloaded": "login",
   "recharge.started": "money",
   "recharge.accepted": "money",
   "recharge.closed": "money",

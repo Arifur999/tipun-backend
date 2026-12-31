@@ -137,4 +137,8 @@ it("the log shows who did what, and only one customer's when asked", async () =>
   expect(await read(`customer=${businessId}&tab=money`)).toEqual([]);
   const team = (await read("tab=team")) as unknown as { who: { role: string } }[];
   expect(new Set(team.map(({ who }) => who.role))).toEqual(new Set(["SUPER_ADMIN"]));
+
+  const file = (await admin.read(`/admin/log/file?customer=${businessId}`)).body.data;
+  expect(file).toMatchObject([{ action: "customer.suspended", note: reason }]);
+  expect((await read(`customer=${businessId}`)).map(({ action }) => action)).toEqual(["log.downloaded", "customer.suspended"]);
 });

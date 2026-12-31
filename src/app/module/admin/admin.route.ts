@@ -47,5 +47,6 @@ router.get("/prices", AdminController.prices);
 router.put("/prices", validateRequest(AdminValidation.prices), AdminController.savePrices);
 
 router.get("/log", AdminController.log);
+router.get("/log/file", AdminController.logFile);
 
 export const AdminRoutes = router;
