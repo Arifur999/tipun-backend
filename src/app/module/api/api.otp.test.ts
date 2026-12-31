@@ -39,9 +39,20 @@ describe("sending a code", () => {
       { brand: "evil.com/x" },
       { brand: "Go to evil.com" },
       { brand: "Tipun" },
+      { brand: "bKash Helpline 01612345678" },
+      { brand: "Helpline ০১৬ ১২৩৪" },
+      { brand: "I will kill you" },
       { fallback: "call" },
     ])
       expect((await start(software, form)).status).toBe(422);
+  });
+
+  it("needs a brand when the name of the business would lead people away", async () => {
+    const { software, businessId } = await newSoftware();
+    await prisma.business.update({ where: { id: businessId }, data: { name: "Win at evil.com" } });
+    const { status, body } = await start(software);
+    expect([status, body.message]).toEqual([422, "brand must be a name without a link or a phone number"]);
+    expect((await start(software, { brand: "Rahman 24" })).status).toBe(201);
   });
 
   it("charges nothing when the SMS does not go out", async () => {

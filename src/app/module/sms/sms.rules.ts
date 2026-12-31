@@ -40,6 +40,9 @@ export const plain = (text: string) =>
     .replace(/\p{Default_Ignorable_Code_Point}/gu, "");
 
 const isUnder = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
+/** A link or a phone number inside a name takes people somewhere else: "Helpline 01712345678" in front of a code is a trap. */
+export const leadsAway = (name: string) => sitesIn(name).length > 0 || /(?:\p{Nd}[ .-]?){6}/u.test(plain(name));
+
 const isShort = (host: string) => [...SHORTENERS].some((site) => isUnder(host, site));
 
 /** The websites in a text, without our own */

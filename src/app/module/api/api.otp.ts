@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { ZodError } from "zod";
 import AppError from "../../errorHelpers/AppError.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
@@ -6,9 +7,10 @@ import { countTry } from "../../lib/throttle.js";
 import type { Caller } from "../../middleware/checkKey.js";
 import { keyedHash, sameText } from "../../utils/secrets.js";
 import { readRef, refOf } from "../sms/sms.ref.js";
+import { leadsAway } from "../sms/sms.rules.js";
 import { sendOne } from "../sms/sms.send.js";
 import { forbidHarm } from "../watch/watch.flag.js";
-import { API_LIMITS, countedAs } from "./api.limits.js";
+import { API_LIMITS, phoneOf } from "./api.limits.js";
 import type { OtpInput, VerifyInput } from "./api.validation.js";
 
 const SECONDS = 300;
@@ -32,15 +34,17 @@ const hashOf = (phone: string, code: string) => keyedHash(`otp:${phone}:${code}`
 
 async function start({ to: phone, length, language, brand }: OtpInput, caller: Caller): Promise<OtpAnswer> {
   const { keyId, isTest, business } = caller;
-  if (brand) await forbidHarm([brand], { businessId: business.id, kind: "API", apiKeyId: keyId, isTest });
-  await countTry(API_LIMITS.codes, `${countedAs(caller)}:${phone}`);
-  await countTry(API_LIMITS.codesPerDay, `${countedAs(caller)}:${phone}`);
+  const name = brand ?? business.name;
+  if (leadsAway(name)) throw new ZodError([{ code: "custom", path: ["brand"], message: "must be a name without a link or a phone number", input: name }]);
+  await forbidHarm([name], { businessId: business.id, kind: "API", apiKeyId: keyId, isTest });
+  await countTry(API_LIMITS.codes, phoneOf(caller, phone));
+  await countTry(API_LIMITS.codesPerDay, phoneOf(caller, phone));
   const code = isTest ? TEST_CODE.slice(0, length) : makeCode(length);
   const otp = await prisma.otp.create({
     data: { businessId: business.id, phone, isTest, codeHash: hashOf(phone, code), expiresAt: new Date(Date.now() + SECONDS * 1000) },
   });
   if (!isTest) {
-    const write = (digits: string) => smsText.otp(language, brand ?? business.name, digits);
+    const write = (digits: string) => smsText.otp(language, name, digits);
     try {
       // The code stays out of our database, so nobody who reads it there can use it
       await sendOne({ businessId: business.id, phone, text: write(code) }, { keyId, kept: write("•".repeat(length)) });
