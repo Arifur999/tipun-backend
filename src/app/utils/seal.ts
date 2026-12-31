@@ -1,8 +1,10 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { env } from "../../config/env.js";
 
 const VERSION = "1";
-const key = Buffer.from(hkdfSync("sha256", env.DATA_KEY, "", "seal", 32));
+const keyFor = (use: string) => Buffer.from(hkdfSync("sha256", env.DATA_KEY, "", use, 32));
+const key = keyFor("seal");
+const findKey = keyFor("find");
 
 const IV = 12;
 const TAG = 16;
@@ -41,6 +43,9 @@ export function unseal(sealed: string, about: string) {
   if (version !== VERSION || !iv || !tag || !locked) throw new Error("This is not a sealed value");
   return unlock({ iv, tag, locked }, about).toString("utf8");
 }
+
+/** Always the same for the same text, so we can see that two are equal without opening them. It goes with DATA_KEY, like the sealed value next to it. */
+export const markOf = (text: string, about: string) => createHmac("sha256", findKey).update(`${about}:${text}`).digest("base64url");
 
 /** The same for a file, without making it bigger */
 export function sealBytes(data: Buffer, about: string) {

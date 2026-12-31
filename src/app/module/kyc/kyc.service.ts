@@ -3,7 +3,7 @@ import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
-import { keyedHash } from "../../utils/secrets.js";
+import { markOf } from "../../utils/seal.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { openDetails, sealDetails } from "./kyc.details.js";
 import { belongsTo, NEEDED, putFile } from "./kyc.files.js";
@@ -54,7 +54,7 @@ async function submit<S extends KycStep>(step: S, details: KycDetails[S], me: Cu
   await prisma.$transaction(async (tx) => {
     const { id } = await lock(tx, businessId, step);
     if ((await tx.kycFile.count({ where: { checkId: id, kind: { in: NEEDED[step] } } })) < NEEDED[step].length) throw new AppError("FILES_MISSING");
-    const nidHash = "nid" in details ? keyedHash(`nid:${details.nid}`) : null;
+    const nidHash = "nid" in details ? markOf(details.nid, "nid") : null;
     await tx.kycCheck.update({
       where: { id },
       data: { status: "WAITING", details: sealDetails(id, details), nidHash, reason: null, submittedAt: new Date(), decidedAt: null, decidedById: null },

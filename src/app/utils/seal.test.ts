@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seal, sealBytes, unseal, unsealBytes } from "./seal.js";
+import { markOf, seal, sealBytes, unseal, unsealBytes } from "./seal.js";
 
 describe("seal", () => {
   it("opens again to the same text, and never looks the same twice", () => {
@@ -15,6 +15,12 @@ describe("seal", () => {
     const [version, iv, tag, data = ""] = sealed.split(".");
     expect(() => unseal([version, iv, tag, `${data.startsWith("A") ? "B" : "A"}${data.slice(1)}`].join("."), "webhook:1")).toThrow();
     expect(() => unseal("secret", "webhook:1")).toThrow();
+  });
+
+  it("marks the same text the same way, and shows nothing of it", () => {
+    expect(markOf("1234567890", "nid")).toBe(markOf("1234567890", "nid"));
+    expect(markOf("1234567890", "nid")).not.toBe(markOf("1234567890", "phone"));
+    expect(markOf("1234567890", "nid")).not.toContain("1234567890");
   });
 
   it("does the same for a file", () => {
