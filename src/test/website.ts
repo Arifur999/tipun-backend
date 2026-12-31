@@ -78,6 +78,7 @@ export class Browser {
   change = (path: string, body: object) => this.send("put", path, body);
   remove = (path: string) => this.send("delete", path);
   upload = (path: string, data: Buffer, type = "image/jpeg") => this.send("put", path, data, type);
+  record = (name: string, sound: Buffer) => this.send("post", `/voices?name=${encodeURIComponent(name)}`, sound, "audio/wav");
 }
 
 /** Signs up a new customer all the way and gives back the logged-in browser. */
