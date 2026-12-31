@@ -18,8 +18,11 @@ enum Language {
 model User {
   id               String     @id @default(uuid(7)) @db.Uuid
   name             String
+  /// Works for login and password links, so only a confirmed address goes in here. Until then it holds a stand-in nobody can receive mail on.
   email            String     @unique
   emailVerified    Boolean    @default(false)
+  /// What the person typed, waiting for the link in the mail to be opened
+  pendingEmail     String?
   image            String?
   /// +8801XXXXXXXXX, always proven with a code before the account exists
   phone            String     @unique
