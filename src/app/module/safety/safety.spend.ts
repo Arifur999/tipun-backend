@@ -8,7 +8,7 @@ import type { Tx } from "../../lib/prisma.js";
 export async function spendToday(tx: Tx, businessId: string, amount: Prisma.Decimal) {
   const { stoppedAt, suspendedAt } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { stoppedAt: true, suspendedAt: true } });
   if (suspendedAt) throw new AppError("ACCOUNT_SUSPENDED");
-  if ((await readPlatform(tx)).stoppedAt) throw new AppError("UNAVAILABLE");
+  if ((await readPlatform(tx)).stoppedAt) throw new AppError("SENDING_PAUSED");
   if (stoppedAt) throw new AppError("SENDING_STOPPED");
   if (!(await countSpending(tx, { what: "business", id: businessId }, amount))) throw new AppError("SPEND_LIMIT");
 }

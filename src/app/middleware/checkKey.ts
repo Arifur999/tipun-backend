@@ -1,6 +1,5 @@
 import { BlockList, isIP, isIPv6 } from "node:net";
 import AppError from "../errorHelpers/AppError.js";
-import { readPlatform } from "../lib/platform.js";
 import { prisma } from "../lib/prisma.js";
 import { requireVerified } from "../module/kyc/kyc.level.js";
 import { countTry, networkOf, type Limit } from "../lib/throttle.js";
@@ -47,7 +46,6 @@ export const checkKey = catchAsync(async (req, res, next) => {
   }
   if (key.business.suspendedAt || !key.business.members.some(({ user }) => user.status === "ACTIVE")) throw new AppError("ACCOUNT_SUSPENDED");
   if (key.kind === "LIVE") requireVerified(key.business);
-  if (key.kind === "LIVE" && (await readPlatform()).stoppedAt) throw new AppError("UNAVAILABLE");
   // Someone may have stolen the key, so it does not read anything either
   if (key.kind === "LIVE" && key.business.stoppedAt) throw new AppError("SENDING_STOPPED");
   if (key.kind === "LIVE" && !isAllowed(ip, key.allowedIps))

@@ -48,8 +48,10 @@ describe("stopping everything", () => {
     expect((await admin.write("/admin/stop")).status).toBe(200);
     expect((await admin.write("/admin/stop")).status).toBe(200);
     expect((await today(admin)).stoppedAt).not.toBeNull();
+    expect((await late.start()).body.code).toBe("SENDING_PAUSED");
     expect((await software.send("/sms", parcel)).status).toBe(503);
-    expect((await late.start()).status).toBe(503);
+    // Nothing goes out, but what went out before can still be looked up
+    expect((await software.read("/balance")).status).toBe(200);
     await sendDue(daytime);
     expect(delivered).not.toHaveBeenCalled();
     expect(await balance(browser)).toBe("100.00");

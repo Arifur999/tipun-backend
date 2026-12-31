@@ -46,6 +46,8 @@ const REASONS = {
   ALREADY_DONE: [status.CONFLICT, "Someone has already taken care of this"],
   PAYMENT_USED: [status.CONFLICT, "This bank payment was already counted for another recharge"],
   PRICE_TOO_LOW: [status.BAD_REQUEST, "This price is lower than what the supplier takes"],
+  OWN_PRICE_TOO_LOW: [status.CONFLICT, "A customer has a price of their own that is lower than this buying price, change that one first"],
+  SENDING_PAUSED: [status.SERVICE_UNAVAILABLE, "We stopped all sending for a short time, try again later"],
   UNAVAILABLE: [status.SERVICE_UNAVAILABLE, "The service is not available right now"],
   SOMETHING_WRONG: [status.INTERNAL_SERVER_ERROR, "Something went wrong"],
 } as const;
