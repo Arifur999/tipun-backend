@@ -39,6 +39,7 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - Every campaign goes through `doubtsAbout` when it starts. New spam rules belong in `sms.rules.ts`, with examples in its test of what must and must not be held.
 - An SMS counts for the day it went out, and while it waits for the day it is planned for. Campaigns ask `roomToday` in every round, because one that was paused may meet a full day.
 - "Stop all sending" (`Business.stoppedAt`) has to hold everywhere at once: live keys, new SMS, SMS in line and running campaigns. Stopping needs no password and has no limit, going on needs the password.
+- What was sold in a day or a month is counted in one place, `lib/sales.ts`, for the admin, the customer and one key. SMS are counted in parts, the way they are charged.
 - What a customer or a key spent today is changed only by `lib/dailySpend.ts`. What comes back goes through `unspendToday` and `giveBack` with the day it was spent.
 - What a customer may do depends on `Business.level`. Only `KycReview.decide` changes it. New things that cost money or reach strangers start with `requireVerified`.
 - NID numbers and papers never go into a log, an error, a mail or an answer to the website. `KycReview.open` is the only way to a file, and it writes down who looked.
