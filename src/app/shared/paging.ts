@@ -1,0 +1,27 @@
+import type { Request } from "express";
+import { z } from "zod";
+import AppError from "../errorHelpers/AppError.js";
+
+const PAGE_SIZE = 20;
+const pageNumber = z.coerce.number().int().min(1).max(10_000).catch(1);
+
+export interface Paging {
+  page: number;
+  take: number;
+  skip: number;
+}
+
+/** ?page=2. Anything odd is the first page. */
+export function readPaging(req: Request): Paging {
+  const page = pageNumber.parse(req.query.page);
+  return { page, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE };
+}
+
+export const metaOf = ({ page, take }: Paging, total: number) => ({ page, limit: take, total, totalPage: Math.max(1, Math.ceil(total / take)) });
+
+/** The id in the address. One that cannot exist is simply not found. */
+export function readId(req: Request) {
+  const id = z.uuid().safeParse(req.params.id);
+  if (!id.success) throw new AppError("NOT_FOUND");
+  return id.data;
+}
