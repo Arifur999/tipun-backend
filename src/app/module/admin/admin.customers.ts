@@ -6,6 +6,7 @@ import { startOfDhakaMonth } from "../../lib/daytime.js";
 import { smsText } from "../../lib/messages.js";
 import { lowestSmsPrice, usualRate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
+import { soldSince } from "../../lib/sales.js";
 import { sms } from "../../lib/sms.js";
 import { countTry } from "../../lib/throttle.js";
 import { logOutEverywhere } from "../../lib/trust.js";
@@ -17,7 +18,6 @@ import type { Me, Visitor } from "../auth/auth.interface.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import type { CustomerDetail, CustomerView } from "./admin.interface.js";
 import { ADMIN_LIMITS } from "./admin.limits.js";
-import { soldSince } from "./admin.sales.js";
 import type { BalanceInput } from "./admin.validation.js";
 
 const tabs = {
