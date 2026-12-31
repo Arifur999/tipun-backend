@@ -1,6 +1,6 @@
 import type { Sms } from "../../../generated/prisma/client.js";
 import { isDaytime, startOfDhakaDay } from "../../lib/daytime.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Tx } from "../../lib/prisma.js";
 import { DAILY_SMS, roomToday } from "../kyc/kyc.level.js";
 import { giveUpOnStuck, handOver } from "../sms/sms.send.js";
 import { RunService } from "./campaign.run.js";
@@ -28,17 +28,24 @@ const findDue = (now: Date) => prisma.$queryRaw<{ id: string; businessId: string
   ) due ORDER BY random() LIMIT ${CUSTOMERS}`;
 
 /** Takes the next SMS of a campaign, as long as there is room for today. Two servers never get the same one, because each skips what the other holds. */
-const claim = (campaignId: string, room: number | null) => prisma.$queryRaw<Sms[]>`
+const claim = (tx: Tx, campaignId: string, room: number | null) => tx.$queryRaw<Sms[]>`
   UPDATE sms SET status = 'SENDING', "claimedAt" = now() WHERE id IN (
     SELECT id FROM (
-      SELECT id, SUM(parts) OVER (ORDER BY id) - parts AS before FROM (
+      SELECT id, SUM(parts) OVER (ORDER BY id) AS total FROM (
         SELECT id, parts FROM sms WHERE "campaignId" = ${campaignId}::uuid AND status = 'QUEUED' ORDER BY id LIMIT ${PER_CAMPAIGN} FOR UPDATE SKIP LOCKED
       ) next
-    ) counted WHERE ${room}::int IS NULL OR before < ${room}::int
+    ) counted WHERE ${room}::int IS NULL OR total <= ${room}::int
   ) RETURNING *`;
 
 async function sendNext({ id, businessId }: { id: string; businessId: string }) {
-  const claimed = await claim(id, await roomToday(businessId));
+/** Holds a customer with a daily limit for a moment, so their API and a second server cannot use the same room of today. */
+const claimForToday = (campaignId: string, businessId: string) =>
+  prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM businesses WHERE id = ${businessId}::uuid AND level <> 'FULL' FOR UPDATE`;
+    return claim(tx, campaignId, await roomToday(businessId, tx));
+  });
+
+  const claimed = await claimForToday(id, businessId);
   // Someone may have asked to stop after the campaign started
   const stopped = await prisma.stoppedNumber.findMany({ where: { businessId, phone: { in: claimed.map(({ phone }) => phone) } }, select: { phone: true } });
   const quiet = new Set(stopped.map(({ phone }) => phone));
