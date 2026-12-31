@@ -2,7 +2,7 @@ import { z } from "zod";
 import { PASSWORD_MAX } from "../../utils/password.js";
 import { toEnglishDigits } from "../../utils/phone.js";
 import { RULES } from "../campaign/campaign.rules.js";
-import { MAX_RECHARGE } from "../wallet/wallet.validation.js";
+import { bankRef, MAX_RECHARGE } from "../wallet/wallet.validation.js";
 
 const password = z.string().min(1).max(PASSWORD_MAX);
 
@@ -45,7 +45,8 @@ export const AdminValidation = {
           .trim()
           .min(4)
           .max(60)
-          .regex(/^[\w\-./ ]+$/),
+          .regex(/^[\w\-./ ]+$/)
+          .refine((reference) => bankRef(reference).length >= 4),
       })
       .nullable(),
     password,

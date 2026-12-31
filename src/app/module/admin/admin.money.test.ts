@@ -37,7 +37,7 @@ describe("a bank transfer", () => {
     await backgroundDone();
     expect(lastSms(phone)).toContain("500.00");
     const log = await prisma.activityLog.findMany({ where: { businessId, action: "recharge.accepted" } });
-    expect(log).toMatchObject([{ userId, note: expect.stringContaining(reference.toLowerCase()) }]);
+    expect(log).toMatchObject([{ userId, note: expect.stringContaining(reference.toLowerCase().replaceAll("-", "")) }]);
   });
 
   it("adds another amount when another one came, and the customer sees both", async () => {
@@ -51,7 +51,8 @@ describe("a bank transfer", () => {
     const [{ browser: admin }, first, second] = [await newAdmin(), await bankTransfer(), await bankTransfer()];
     const reference = newReference();
     expect((await accept(admin, first.id, { amount: "500", reference })).status).toBe(200);
-    expect((await accept(admin, second.id, { amount: "500", reference: ` ${reference.toLowerCase()} ` })).body.code).toBe("PAYMENT_USED");
+    for (const same of [` ${reference.toLowerCase()} `, reference.replaceAll("-", " "), reference.replaceAll("-", "")])
+      expect((await accept(admin, second.id, { amount: "500", reference: same })).body.code).toBe("PAYMENT_USED");
     expect(await balance(second.browser)).toBe("0.00");
   });
 
@@ -59,7 +60,14 @@ describe("a bank transfer", () => {
     const [{ browser: admin }, { browser, id }] = [await newAdmin(), await bankTransfer()];
     const bank = { amount: "500", reference: newReference() };
     expect((await accept(admin, id, bank, WRONG)).body.code).toBe("WRONG_PASSWORD");
-    for (const odd of [null, { ...bank, amount: "0" }, { ...bank, amount: "-5" }, { ...bank, amount: "9000000" }, { ...bank, reference: "" }])
+    for (const odd of [
+      null,
+      { ...bank, amount: "0" },
+      { ...bank, amount: "-5" },
+      { ...bank, amount: "9000000" },
+      { ...bank, reference: "" },
+      { ...bank, reference: "- - -" },
+    ])
       expect((await accept(admin, id, odd)).body.code).toBe("VALIDATION_FAILED");
     expect(await balance(browser)).toBe("0.00");
   });

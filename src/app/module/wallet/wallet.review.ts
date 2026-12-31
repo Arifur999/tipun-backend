@@ -13,6 +13,7 @@ import type { RechargeReviewView } from "./wallet.interface.js";
 import { WALLET_LIMITS } from "./wallet.limits.js";
 import { moveMoney } from "./wallet.money.js";
 import { viewOf } from "./wallet.recharge.js";
+import { bankRef } from "./wallet.validation.js";
 
 /** What no payment company can decide for us: bank transfers, and payments of another amount than the recharge. */
 const FOR_US = { OR: [{ method: "BANK" }, { paidAmount: { not: null } }] } satisfies Prisma.RechargeWhereInput;
@@ -43,7 +44,7 @@ interface Acceptance {
 /** For the bank a person says how much came. For the others only the payment company does, and nobody can make up a number. */
 function paymentOf({ method, paidAmount, supplierRef }: Recharge, bank: Acceptance["bank"]) {
   if (method !== "BANK") return paidAmount && { amount: paidAmount, supplierRef };
-  return bank && { amount: new Prisma.Decimal(bank.amount), supplierRef: `bank:${bank.reference.toLowerCase()}` };
+  return bank && { amount: new Prisma.Decimal(bank.amount), supplierRef: `bank:${bankRef(bank.reference)}` };
 }
 
 const isTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
