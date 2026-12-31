@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer as createLine, type AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newSoftware } from "../../../test/software.js";
 import { Browser, delivered, fillUp, newCustomer } from "../../../test/website.js";
@@ -102,6 +102,17 @@ describe("the test button", () => {
     const { browser } = await newCustomer();
     await save(browser, "http://127.0.0.1:1/");
     expect((await browser.write("/webhook/test")).body.data).toEqual({ status: null });
+  });
+
+  it("does not wait forever for a server that changes the subject", async () => {
+    const strange = createLine((line) =>
+      line.on("error", () => undefined).write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: other\r\n\r\n"),
+    );
+    await new Promise<void>((ready) => strange.listen(0, "127.0.0.1", ready));
+    const { browser } = await newCustomer();
+    await save(browser, `http://127.0.0.1:${(strange.address() as AddressInfo).port}/`);
+    expect((await browser.write("/webhook/test")).body.data).toEqual({ status: null });
+    strange.close();
   });
 
   it("cannot be pressed forever", async () => {

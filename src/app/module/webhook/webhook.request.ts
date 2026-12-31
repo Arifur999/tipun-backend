@@ -47,6 +47,8 @@ export function bring({ url, body, secrets, id }: Message): Promise<number | nul
       },
     );
     call.on("error", () => resolve(null));
+    // An answer like "101 Switching Protocols" closes the line without an answer or an error
+    call.on("close", () => resolve(null));
     call.end(body);
   });
 }
