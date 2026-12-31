@@ -1,8 +1,9 @@
 import { Prisma, type Sms } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { inBackground } from "../../lib/background.js";
+import { readPlatform } from "../../lib/platform.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
-import { RATES } from "../../lib/rates.js";
+import { smsRate, type Rate } from "../../lib/prices.js";
 import { sms as supplier, type SmsResult } from "../../lib/sms.js";
 import { logger } from "../../shared/logger.js";
 import { giveBack, spend } from "../apikey/apikey.spend.js";
@@ -17,7 +18,8 @@ const MINUTE = 60_000;
 /** How long an SMS of a customer's software may wait, for a busy supplier or for our own server. After that the news in it is old. */
 const MAX_WAIT = 5 * MINUTE;
 
-export const priceOf = (parts: number) => RATES.sms.times(parts);
+/** What an SMS of so many parts costs the customer, and what it costs us */
+export const priceOf = (parts: number, { sell, buy }: Rate) => ({ price: sell.times(parts), cost: buy.times(parts) });
 
 /** The customer's server hears what became of an SMS their software sent. A code has no id they know. */
 const isReported = (sms: Sms) => sms.apiKeyId !== null && !sms.isCode;
@@ -87,6 +89,8 @@ export async function payFor(tx: Tx, { businessId, price, reference, plannedFor 
   await checkDailySms(tx, businessId, plannedFor);
 }
 
+const FREE = { price: new Prisma.Decimal(0), cost: new Prisma.Decimal(0) };
+
 interface OneSms {
   businessId: string;
   phone: string;
@@ -101,10 +105,10 @@ interface OneSms {
  */
 export async function sendOne(sms: OneSms, code?: { keyId: string; kept: string }) {
   const parts = countParts(sms.text);
-  const price = priceOf(parts);
+  const { price, cost } = priceOf(parts, await smsRate(sms.businessId));
   const row = await prisma.$transaction(async (tx) => {
     const about = { text: code?.kept ?? sms.text, apiKeyId: code?.keyId, isCode: Boolean(code) };
-    const created = await tx.sms.create({ data: { ...sms, ...about, parts, price, status: "SENDING", claimedAt: new Date() } });
+    const created = await tx.sms.create({ data: { ...sms, ...about, parts, price, cost, status: "SENDING", claimedAt: new Date() } });
     if (code) await spend(tx, code.keyId, price);
     await payFor(tx, { businessId: sms.businessId, price, reference: `sms:${created.id}` });
     return created;
@@ -122,9 +126,9 @@ async function sendNow(id: string) {
 /** Puts one SMS of a customer's software in line and charges for it. It leaves right after, without the customer waiting for our supplier. */
 export async function queueOne(sms: OneSms & { apiKeyId: string; onceKey: string | null; isTest: boolean }) {
   const parts = countParts(sms.text);
-  const price = sms.isTest ? new Prisma.Decimal(0) : priceOf(parts);
+  const { price, cost } = sms.isTest ? FREE : priceOf(parts, await smsRate(sms.businessId));
   const row = await prisma.$transaction(async (tx) => {
-    const created = await tx.sms.create({ data: { ...sms, parts, price } });
+    const created = await tx.sms.create({ data: { ...sms, parts, price, cost } });
     if (sms.isTest) return created;
     await spend(tx, sms.apiKeyId, price);
     await payFor(tx, { businessId: sms.businessId, price, reference: `sms:${created.id}` });
@@ -143,12 +147,13 @@ export async function sendWaiting() {
       ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED
     ) RETURNING *`;
   const stopped = await prisma.business.findMany({
-    where: { id: { in: claimed.map(({ businessId }) => businessId) }, stoppedAt: { not: null } },
+    where: { id: { in: claimed.map(({ businessId }) => businessId) }, OR: [{ stoppedAt: { not: null } }, { suspendedAt: { not: null } }] },
     select: { id: true },
   });
+  const allStopped = claimed.length > 0 && (await readPlatform()).stoppedAt !== null;
   const quiet = new Set(stopped.map(({ id }) => id));
   const settle = (sms: Sms) => {
-    if (quiet.has(sms.businessId) && !sms.isTest) return refuse(sms, "SENDING_STOPPED");
+    if ((allStopped || quiet.has(sms.businessId)) && !sms.isTest) return refuse(sms, "SENDING_STOPPED");
     return now - sms.createdAt.getTime() >= MAX_WAIT ? refuse(sms, "TOO_LATE") : handOver(sms, { mayWait: true });
   };
   await Promise.all(claimed.map(settle));
