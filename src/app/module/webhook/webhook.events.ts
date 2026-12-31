@@ -11,7 +11,7 @@ const WAITS = [1, 5, 30, 120, 360, 720];
 const PER_CUSTOMER = 20;
 const CUSTOMERS = 100;
 
-export type EventName = "sms.sent" | "sms.failed" | "sms.reply" | "webhook.test";
+export type EventName = "sms.sent" | "sms.failed" | "sms.reply" | "call.ended" | "webhook.test";
 
 export const aboutWebhook = (businessId: string) => `webhook:${businessId}`;
 
