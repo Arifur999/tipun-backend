@@ -128,7 +128,8 @@ async function test(id: string, me: Customer) {
   if (draft.status !== "DRAFT") throw new AppError("NOT_FOUND");
   checkSender(draft, me);
   await countTry(CAMPAIGN_LIMITS.test, me.business.id);
-  const first = await prisma.contact.findFirst({ where: { list: { id: draft.listId ?? undefined, businessId: me.business.id } }, orderBy: { id: "asc" } });
+  const { listId } = draft;
+  const first = listId ? await prisma.contact.findFirst({ where: { listId, list: { businessId: me.business.id } }, orderBy: { id: "asc" } }) : null;
   const { phone, name, text, linkCode } = writeFor({ phone: me.phone, name: first?.name ?? null }, draft.text, await smsRate(me.business.id));
   await forbidWrong([text], me);
   await sendOne({ businessId: me.business.id, phone, name, text, sender: draft.sender, linkCode });
