@@ -7,11 +7,15 @@ export type SmsResult = { state: "SENT"; supplierRef: string } | { state: "REFUS
 
 type Supplier = (to: string, text: string) => Promise<SmsResult>;
 
-/** One entry per supplier. "log" is for development: the text shows up in the terminal and nobody gets an SMS. Numbers ending in 0000 are refused. */
+/** Nobody gets anything. A number ending in 0000 is refused, so that can be tried too. */
+const pretend = async (to: string): Promise<SmsResult> =>
+  to.endsWith("0000") ? { state: "REFUSED", problem: "TEST" } : { state: "SENT", supplierRef: `test:${randomUUID()}` };
+
+/** One entry per supplier. "log" is for development: the text shows up in the terminal and nobody gets an SMS. */
 const suppliers: Record<typeof env.SMS_SUPPLIER, Supplier> = {
   log: async (to, text) => {
     logger.info(`SMS to ${to}: ${text}`);
-    return to.endsWith("0000") ? { state: "REFUSED", problem: "TEST" } : { state: "SENT", supplierRef: `log:${randomUUID()}` };
+    return pretend(to);
   },
 };
 
@@ -24,4 +28,4 @@ async function send(to: string, text: string) {
   if (result.state !== "SENT") throw new Error(`The supplier did not take the SMS: ${result.state === "REFUSED" ? result.problem : result.state}`);
 }
 
-export const sms = { send, deliver };
+export const sms = { send, deliver, pretend };
