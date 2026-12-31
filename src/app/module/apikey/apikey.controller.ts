@@ -4,6 +4,7 @@ import catchAsync from "../../shared/catchAsync.js";
 import { readId } from "../../shared/paging.js";
 import sendResponse from "../../shared/sendResponse.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
+import { KeyReportService } from "./apikey.report.js";
 import { ApiKeyService } from "./apikey.service.js";
 
 const customerOf = (res: Response) => res.locals.me as Customer;
@@ -15,6 +16,10 @@ const keys = catchAsync(async (_req, res) => {
 
 const key = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Your API key", data: await ApiKeyService.get(readId(req), customerOf(res)) });
+});
+
+const report = catchAsync(async (req, res) => {
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "What this key did", data: await KeyReportService.get(readId(req), customerOf(res)) });
 });
 
 const create = catchAsync(async (req, res) => {
@@ -32,4 +37,4 @@ const turn = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Done" });
 });
 
-export const ApiKeyController = { keys, key, create, change, turn };
+export const ApiKeyController = { keys, key, report, create, change, turn };

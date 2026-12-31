@@ -1,4 +1,5 @@
 import type { ApiKeyKind } from "../../../generated/prisma/client.js";
+import type { MessageView } from "../overview/overview.interface.js";
 
 /** One key on the panel. The key itself is not in here, because we do not have it. */
 export interface KeyView {
@@ -13,6 +14,12 @@ export interface KeyView {
   enabled: boolean;
   lastUsedAt: Date | null;
   createdAt: Date;
+}
+
+export interface KeyReport {
+  /** The last six, this month at the end. `month` looks like 2027-01 */
+  months: { month: string; sms: number; calls: number; spent: string }[];
+  latest: MessageView[];
 }
 
 /** The only time the whole key is shown */
