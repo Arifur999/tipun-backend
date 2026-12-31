@@ -112,6 +112,17 @@ async function forgotPassword(email: string, visitor: Visitor) {
   await auth.api.requestPasswordReset({ body: { email }, headers: authHeaders(visitor) });
 }
 
+/** Whoever used up the tries or the login SMS with the old password should not keep the owner waiting. */
+const forgetTries = (user: { id: string; phone: string }, visitor: Visitor) =>
+  Promise.all([
+    clearTries(LIMITS.loginAnywhere, user.id),
+    clearTries(LIMITS.loginHere, `${user.id}|${visitor.network}`),
+    clearTries(LIMITS.loginSms, user.phone),
+    clearTries(LIMITS.loginSmsPerDay, user.phone),
+    clearTries(LIMITS.loginCode, user.id),
+    prisma.twoFactor.updateMany({ where: { userId: user.id }, data: { lockedUntil: null, failedVerificationCount: 0 } }),
+  ]);
+
 /** Sets the new password and logs every device out. */
 async function resetPassword(token: string, password: string, visitor: Visitor) {
   await countTry(LIMITS.resetByIp, visitor.network);
@@ -120,8 +131,7 @@ async function resetPassword(token: string, password: string, visitor: Visitor) 
   if (!user) throw new AppError("LINK_EXPIRED");
   if (isGuessable(password, user)) throw new AppError("WEAK_PASSWORD");
   await callAuth(() => auth.api.resetPassword({ body: { token, newPassword: password }, headers: authHeaders(visitor), returnHeaders: true }));
-  // Whoever filled up the limit with the old password should not keep the owner waiting
-  await Promise.all([clearTries(LIMITS.loginAnywhere, user.id), clearTries(LIMITS.loginHere, `${user.id}|${visitor.network}`)]);
+  await forgetTries(user, visitor);
   await logActivity({ action: "password.changed", userId: user.id, visitor });
 }
 

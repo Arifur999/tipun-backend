@@ -45,12 +45,17 @@ describe("password reset", () => {
     expect((await visitor.post("/password/reset", { token: older, password: PASSWORD })).body.code).toBe("LINK_EXPIRED");
   });
 
-  it("lets the owner back in after strangers used up the tries", async () => {
+  it("lets the owner back in after someone used up the tries, the SMS and the codes", async () => {
     const { form } = await signUpConfirmed();
-    await fillUp(LIMITS.loginAnywhere, await idOf(form.phone));
+    const userId = await idOf(form.phone);
+    for (const limit of [LIMITS.loginAnywhere, LIMITS.loginCode]) await fillUp(limit, userId);
+    for (const limit of [LIMITS.loginSms, LIMITS.loginSmsPerDay]) await fillUp(limit, saved(form.phone));
+    await prisma.twoFactor.update({ where: { userId }, data: { lockedUntil: new Date(Date.now() + 900_000), failedVerificationCount: 5 } });
+
     const { visitor, token } = await askLink(form.email);
     await visitor.post("/password/reset", { token, password: NEW_PASSWORD });
     expect((await login(visitor, form.phone, NEW_PASSWORD)).body.data.step).toBe("code");
+    expect((await visitor.post("/login/verify", { code: lastCode(saved(form.phone)), rememberDevice: false })).status).toBe(200);
   });
 
   it("keeps no usable link in the database", async () => {
