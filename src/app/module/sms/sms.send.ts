@@ -1,61 +1,128 @@
 import { Prisma, type Sms } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
-import { prisma } from "../../lib/prisma.js";
+import { inBackground } from "../../lib/background.js";
+import { prisma, type Tx } from "../../lib/prisma.js";
 import { RATES } from "../../lib/rates.js";
 import { sms as supplier, type SmsResult } from "../../lib/sms.js";
 import { logger } from "../../shared/logger.js";
+import { giveBack, spend } from "../apikey/apikey.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
+import { tell } from "../webhook/webhook.events.js";
+import { refOf } from "./sms.ref.js";
 import { countParts } from "./sms.text.js";
+
+const MINUTE = 60_000;
+/** How long an SMS of a customer's software may wait for a busy supplier. After that the news in it is old. */
+const MAX_WAIT = 5 * MINUTE;
 
 export const priceOf = (parts: number) => RATES.sms.times(parts);
 
-/** Writes down that an SMS did not go out. One that belongs to no campaign gives its money back at once, a campaign does that at the end. */
-async function refuse(sms: Pick<Sms, "id" | "businessId" | "campaignId" | "price">, problem: string) {
+/** Tells the customer's server what became of an SMS their software sent */
+const report = (tx: Tx, sms: Sms, event: "sms.sent" | "sms.failed") => tell(tx, sms.businessId, event, { id: refOf("sms", sms), to: sms.phone.slice(3) });
+
+async function markSent(sms: Sms, supplierRef: string) {
+  const change = { where: { id: sms.id, status: "SENDING" as const }, data: { status: "SENT" as const, supplierRef, sentAt: new Date() } };
+  if (!sms.apiKeyId) return prisma.sms.updateMany(change);
   await prisma.$transaction(async (tx) => {
-    const { count } = await tx.sms.updateMany({ where: { id: sms.id, status: "SENDING" }, data: { status: "REFUSED", problem } });
-    if (count > 0 && !sms.campaignId) await moveMoney(tx, { businessId: sms.businessId, kind: "REFUND", amount: sms.price, reference: `refund:sms:${sms.id}` });
+    const { count } = await tx.sms.updateMany(change);
+    if (count > 0) await report(tx, sms, "sms.sent");
+  });
+}
+
+/** Writes down that an SMS did not go out. One that belongs to no campaign gives its money back at once, a campaign does that at the end. */
+async function refuse(sms: Sms, problem: string) {
+  const change = { where: { id: sms.id, status: "SENDING" as const }, data: { status: "REFUSED" as const, problem } };
+  if (sms.campaignId) return void (await prisma.sms.updateMany(change));
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.sms.updateMany(change);
+    if (count === 0) return;
+    if (sms.apiKeyId) await giveBack(tx, sms.apiKeyId, sms);
+    if (sms.price.gt(0)) await moveMoney(tx, { businessId: sms.businessId, kind: "REFUND", amount: sms.price, reference: `refund:sms:${sms.id}` });
+    if (sms.apiKeyId) await report(tx, sms, "sms.failed");
   });
 }
 
 /**
  * Hands one claimed SMS to the supplier and writes down what came of it. When the supplier does not answer, we cannot know
  * whether it went out. We never send it again, because two of the same SMS are worse than one that is missing, and we do not charge for it.
+ * With `mayWait` an SMS goes back in line when the supplier is busy.
  */
-export async function handOver(sms: Sms) {
+export async function handOver(sms: Sms, { mayWait }: { mayWait: boolean }) {
   let result: SmsResult;
   try {
-    result = await supplier.deliver(sms.phone, sms.text);
+    result = await (sms.isTest ? supplier.pretend : supplier.deliver)(sms.phone, sms.text);
   } catch (error) {
     logger.error(`No answer from the supplier for SMS ${sms.id}`, error);
     result = { state: "REFUSED", problem: "NO_ANSWER" };
   }
-  const claimed = { id: sms.id, status: "SENDING" as const };
-  if (result.state === "SENT") await prisma.sms.updateMany({ where: claimed, data: { status: "SENT", supplierRef: result.supplierRef, sentAt: new Date() } });
+  if (result.state === "SENT") await markSent(sms, result.supplierRef);
   else if (result.state === "REFUSED") await refuse(sms, result.problem);
-  else if (sms.campaignId) await prisma.sms.updateMany({ where: claimed, data: { status: "QUEUED", claimedAt: null } });
+  else if (mayWait) await prisma.sms.updateMany({ where: { id: sms.id, status: "SENDING" }, data: { status: "QUEUED", claimedAt: null } });
   else await refuse(sms, "BUSY");
   return result.state;
 }
 
-/** Sends one SMS on its own right now and charges for it. */
-export async function sendOne(sms: { businessId: string; phone: string; name: string | null; text: string; linkCode: string | null }) {
+interface OneSms {
+  businessId: string;
+  phone: string;
+  text: string;
+  name?: string | null;
+  linkCode?: string | null;
+}
+
+/**
+ * Sends one SMS right now, charges for it and waits for the supplier. `keyId` is the API key it counts for.
+ * `kept` is what we store instead of the text, for one that holds a code.
+ */
+export async function sendOne(sms: OneSms, { keyId, kept = sms.text }: { keyId?: string; kept?: string } = {}) {
   const parts = countParts(sms.text);
   const price = priceOf(parts);
   const row = await prisma.$transaction(async (tx) => {
-    const created = await tx.sms.create({ data: { ...sms, parts, price, status: "SENDING", claimedAt: new Date() } });
+    const created = await tx.sms.create({ data: { ...sms, text: kept, parts, price, status: "SENDING", claimedAt: new Date() } });
+    if (keyId) await spend(tx, keyId, price);
     await moveMoney(tx, { businessId: sms.businessId, kind: "SMS", amount: price.negated(), reference: `sms:${created.id}` });
     return created;
   });
-  if ((await handOver(row)) !== "SENT") throw new AppError("SMS_NOT_SENT");
+  if ((await handOver({ ...row, text: sms.text }, { mayWait: false })) === "SENT") return row;
+  if (keyId) await giveBack(prisma, keyId, row);
+  throw new AppError("SMS_NOT_SENT");
+}
+
+/** Hands over an SMS that waits in line. Does nothing when someone else already took it. */
+async function sendNow(id: string) {
+  const [claimed] = await prisma.sms.updateManyAndReturn({ where: { id, status: "QUEUED" }, data: { status: "SENDING", claimedAt: new Date() } });
+  if (claimed) await handOver(claimed, { mayWait: true });
+}
+
+/** Puts one SMS of a customer's software in line and charges for it. It leaves right after, without the customer waiting for our supplier. */
+export async function queueOne(sms: OneSms & { apiKeyId: string; onceKey: string | null; isTest: boolean }) {
+  const parts = countParts(sms.text);
+  const price = sms.isTest ? new Prisma.Decimal(0) : priceOf(parts);
+  const row = await prisma.$transaction(async (tx) => {
+    const created = await tx.sms.create({ data: { ...sms, parts, price } });
+    if (sms.isTest) return created;
+    await spend(tx, sms.apiKeyId, price);
+    await moveMoney(tx, { businessId: sms.businessId, kind: "SMS", amount: price.negated(), reference: `sms:${created.id}` });
+    return created;
+  });
+  inBackground("Sending an SMS", () => sendNow(row.id));
+  return row;
+}
+
+/** Sends what is still in line, because the supplier was busy or our server stopped. New ones are left to whoever just put them there. */
+export async function sendWaiting() {
+  const now = Date.now();
+  const claimed = await prisma.$queryRaw<Sms[]>`
+    UPDATE sms SET status = 'SENDING', "claimedAt" = now() WHERE id IN (
+      SELECT id FROM sms WHERE "campaignId" IS NULL AND status = 'QUEUED' AND "createdAt" < ${new Date(now - 3000)}
+      ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED
+    ) RETURNING *`;
+  await Promise.all(claimed.map((sms) => handOver(sms, { mayWait: now - sms.createdAt.getTime() < MAX_WAIT })));
 }
 
 /** Our server stopped in the middle of sending these. */
-export async function giveUpOnStuck(now: Date) {
-  const stuck = await prisma.sms.findMany({
-    where: { status: "SENDING", claimedAt: { lt: new Date(now.getTime() - 10 * 60_000) } },
-    select: { id: true, businessId: true, campaignId: true, price: true },
-    take: 500,
-  });
+export async function giveUpOnStuck() {
+  const stuck = await prisma.sms.findMany({ where: { status: "SENDING", claimedAt: { lt: new Date(Date.now() - 10 * MINUTE) } }, take: 500 });
   for (const sms of stuck) await refuse(sms, "NO_ANSWER");
 }
 
