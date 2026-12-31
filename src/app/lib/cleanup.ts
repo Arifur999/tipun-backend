@@ -2,7 +2,7 @@ import { prisma } from "./prisma.js";
 
 const DAY = 86_400_000;
 
-/** Removes what has run out: unfinished sign ups (they hold a password hash), old codes, logins, counters and messages to webhooks. */
+/** Removes what has run out: unfinished sign ups (they hold a password hash), old codes, logins, counters, messages to webhooks and papers nobody handed in. */
 export async function removeExpired() {
   const expired = { lt: new Date() };
   await prisma.signupRequest.deleteMany({ where: { expiresAt: expired } });
@@ -11,4 +11,5 @@ export async function removeExpired() {
   await prisma.throttle.deleteMany({ where: { resetAt: expired } });
   await prisma.otp.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 7 * DAY) } } });
   await prisma.webhookEvent.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 30 * DAY) } } });
+  await prisma.kycCheck.deleteMany({ where: { status: { in: ["OPEN", "SENT_BACK"] }, updatedAt: { lt: new Date(Date.now() - 90 * DAY) } } });
 }
