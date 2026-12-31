@@ -46,29 +46,34 @@ const claim = (tx: Tx, campaignId: string, room: number | null) => tx.$queryRaw<
     ) counted WHERE ${room}::int IS NULL OR total <= ${room}::int
   ) RETURNING *`;
 
-/** Holds a customer with a daily limit for a moment, so their API and a second server cannot use the same room of today. */
-const claimForToday = (campaignId: string, businessId: string) =>
-  prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM businesses WHERE id = ${businessId}::uuid AND level <> 'FULL' FOR UPDATE`;
-    return claim(tx, campaignId, await roomToday(businessId, tx));
-  });
-
 /** From now on it is known when these people get a call, if they do not answer before that. */
-const planCalls = (messages: Sms[], hours: number) =>
-  prisma.call.updateMany({
+const planCalls = (tx: Tx, messages: Sms[], hours: number) =>
+  tx.call.updateMany({
     where: { smsId: { in: messages.map(({ id }) => id) }, status: "QUEUED" },
     data: { callAt: new Date(Date.now() + hours * HOUR) },
   });
 
-async function sendNext({ id, businessId, callAfter }: Due) {
-  const claimed = await claimForToday(id, businessId);
+/**
+ * Holds a customer with a daily limit for a moment, so their API and a second server cannot use the same room of today.
+ * The calls are planned together with the claim: one without a time would wait forever, and its campaign would never end.
+ */
+const claimForToday = ({ id, businessId, callAfter }: Due) =>
+  prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM businesses WHERE id = ${businessId}::uuid AND level <> 'FULL' FOR UPDATE`;
+    const claimed = await claim(tx, id, await roomToday(businessId, tx));
+    if (callAfter) await planCalls(tx, claimed, callAfter);
+    return claimed;
+  });
+
+async function sendNext(due: Due) {
+  const { businessId } = due;
+  const claimed = await claimForToday(due);
   // Someone may have asked to stop after the campaign started
   const stopped = await prisma.stoppedNumber.findMany({ where: { businessId, phone: { in: claimed.map(({ phone }) => phone) } }, select: { phone: true } });
   const quiet = new Set(stopped.map(({ phone }) => phone));
   const skipped = claimed.filter(({ phone }) => quiet.has(phone)).map((sms) => sms.id);
   await prisma.sms.updateMany({ where: { id: { in: skipped }, status: "SENDING" }, data: { status: "STOPPED" } });
   await prisma.call.updateMany({ where: { smsId: { in: skipped }, status: "QUEUED" }, data: { status: "STOPPED" } });
-  if (callAfter) await planCalls(claimed, callAfter);
   await Promise.all(claimed.filter(({ phone }) => !quiet.has(phone)).map((sms) => handOver(sms, { mayWait: true })));
 }
 
