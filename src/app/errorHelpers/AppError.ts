@@ -20,6 +20,7 @@ const REASONS = {
   ACCOUNT_SUSPENDED: [status.FORBIDDEN, "This account is suspended"],
   NOT_ALLOWED: [status.FORBIDDEN, "You are not allowed to do this"],
   NOT_FOUND: [status.NOT_FOUND, "Not found"],
+  NOT_ENOUGH_BALANCE: [status.PAYMENT_REQUIRED, "The balance is too low"],
   SMS_NOT_SENT: [status.BAD_GATEWAY, "The SMS could not be sent"],
   UNAVAILABLE: [status.SERVICE_UNAVAILABLE, "The service is not available right now"],
   SOMETHING_WRONG: [status.INTERNAL_SERVER_ERROR, "Something went wrong"],
