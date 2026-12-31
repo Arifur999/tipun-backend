@@ -12,7 +12,7 @@ import { refOf } from "./sms.ref.js";
 import { countParts } from "./sms.text.js";
 
 const MINUTE = 60_000;
-/** How long an SMS of a customer's software may wait for a busy supplier. After that the news in it is old. */
+/** How long an SMS of a customer's software may wait, for a busy supplier or for our own server. After that the news in it is old. */
 const MAX_WAIT = 5 * MINUTE;
 
 export const priceOf = (parts: number) => RATES.sms.times(parts);
@@ -118,7 +118,8 @@ export async function sendWaiting() {
       SELECT id FROM sms WHERE "campaignId" IS NULL AND status = 'QUEUED' AND "createdAt" < ${new Date(now - 3000)}
       ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED
     ) RETURNING *`;
-  await Promise.all(claimed.map((sms) => handOver(sms, { mayWait: now - sms.createdAt.getTime() < MAX_WAIT })));
+  const isOld = (sms: Sms) => now - sms.createdAt.getTime() >= MAX_WAIT;
+  await Promise.all(claimed.map((sms) => (isOld(sms) ? refuse(sms, "TOO_LATE") : handOver(sms, { mayWait: true }))));
 }
 
 /** Our server stopped in the middle of sending these. */

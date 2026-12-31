@@ -135,7 +135,10 @@ describe("an SMS that does not go out", () => {
     await sendWaiting();
     expect(await state()).toBe("queued");
     await age(body.id, 6);
+    // Too late now, also when the supplier has time again
+    delivered.mockReset().mockResolvedValue({ state: "SENT", supplierRef: "test" });
     await sendWaiting();
+    expect(delivered.mock.calls.filter(([, text]) => text === parcel.text)).toHaveLength(0);
     expect(await state()).toBe("failed");
     expect(await balance(browser)).toBe("100.00");
   });
