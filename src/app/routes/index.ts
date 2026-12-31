@@ -1,4 +1,5 @@
 import express, { Router } from "express";
+import { AccountRoutes } from "../module/account/account.route.js";
 import { ApiKeyRoutes } from "../module/apikey/apikey.route.js";
 import { AuthRoutes } from "../module/auth/auth.route.js";
 import { CampaignRoutes } from "../module/campaign/campaign.route.js";
@@ -6,6 +7,7 @@ import { ContactRoutes } from "../module/contacts/contacts.route.js";
 import { HealthRoutes } from "../module/health/health.route.js";
 import { KycRoutes } from "../module/kyc/kyc.route.js";
 import { ReplyRoutes } from "../module/reply/reply.route.js";
+import { SafetyRoutes } from "../module/safety/safety.route.js";
 import { WalletRoutes } from "../module/wallet/wallet.route.js";
 import { WebhookRoutes } from "../module/webhook/webhook.route.js";
 
@@ -16,6 +18,8 @@ const smallBody = express.json({ limit: "20kb" });
 const moduleRoutes = [
   { path: "/health", route: HealthRoutes },
   { path: "/auth", route: AuthRoutes },
+  { path: "/account", route: AccountRoutes },
+  { path: "/safety", route: SafetyRoutes },
   { path: "/wallet", route: WalletRoutes },
   { path: "/campaigns", route: CampaignRoutes },
   { path: "/replies", route: ReplyRoutes },
