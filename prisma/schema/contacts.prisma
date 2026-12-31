@@ -1,0 +1,42 @@
+/// People a customer uploaded once, to send to again and again
+model ContactList {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  businessId String   @db.Uuid
+  name       String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  people   Contact[]
+
+  @@unique([businessId, name])
+  @@index([businessId, createdAt])
+  @@map("contact_lists")
+}
+
+model Contact {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  listId    String   @db.Uuid
+  name      String?
+  /// Always written as +8801712345678
+  phone     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  list ContactList @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, phone])
+  @@map("contacts")
+}
+
+/// Someone who asked this customer to stop. No campaign may reach the number, whatever list it is in.
+model StoppedNumber {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  businessId String   @db.Uuid
+  phone      String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, phone])
+  @@map("stopped_numbers")
+}

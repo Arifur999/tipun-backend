@@ -22,6 +22,8 @@ model Business {
   activity  ActivityLog[]
   wallet    WalletEntry[]
   recharges Recharge[]
+  lists     ContactList[]
+  stopped   StoppedNumber[]
 
   @@map("businesses")
 }
