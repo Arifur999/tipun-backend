@@ -39,6 +39,17 @@ describe("what looks like spam in a text", () => {
     expect(rulesMetBy("See nusrat.com.evil.xyz", ["nusrat.com"])).toEqual(["LINK"]);
   });
 
+  it.each([
+    ["https://nusrat.com@bit.ly/abc", "bit.ly"],
+    ["https://nusrat.com:pw@bit.ly/abc", "bit.ly"],
+    ["https://bit.ly\\abc", "bit.ly"],
+    ["https://evil.com\\.nusrat.com/login", "evil.com"],
+    ["https://evil.com/@nusrat.com", "evil.com"],
+  ])("reads %s like a phone does", (link, host) => {
+    expect(sitesIn(`Open ${link}`)).toEqual([host]);
+    expect(rulesMetBy(`Open ${link}`, ["nusrat.com"])).toEqual(["LINK"]);
+  });
+
   it("never remembers a short link, because it can lead somewhere else tomorrow", () => {
     expect(rememberable("bit.ly/a and nusrat.com/b")).toEqual(["nusrat.com"]);
     expect(rulesMetBy("bit.ly/a", ["bit.ly"])).toEqual(["LINK"]);

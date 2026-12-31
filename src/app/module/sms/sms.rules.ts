@@ -29,10 +29,9 @@ const SHORTENERS = new Set(
 const SURE =
   "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|io|co|bd|ly|gl|gd|cc|tk|ml|ga|cf|gq|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech";
 const HOST = "(?:[a-z0-9-]+\\.)+";
-const LINKS = new RegExp(
-  `(?:https?://|www\\.)(?<full>[^\\s/:?#]+)|(?<![\\p{L}\\p{N}.@-])(?<bare>${HOST}(?:(?:${SURE})(?![\\p{L}\\p{N}-])|[a-z]{2,}(?=/)))`,
-  "giu",
-);
+/** "https://shop.com@bit.ly/x" and "https://bit.ly\x" both open bit.ly */
+const WHOLE = "(?:https?://|www\\.)(?:[^\\s/?#@\\\\]*@)?(?<full>[^\\s/:?#@\\\\]+)";
+const LINKS = new RegExp(`${WHOLE}|(?<![\\p{L}\\p{N}.@-])(?<bare>${HOST}(?:(?:${SURE})(?![\\p{L}\\p{N}-])|[a-z]{2,}(?=/)))`, "giu");
 
 /** The same letters written in odd ways, and invisible ones between them, are an old trick */
 export const plain = (text: string) =>
