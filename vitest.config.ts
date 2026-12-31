@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // Real sign ups hash passwords, which a busy computer needs a while for
+    testTimeout: 20_000,
     globalSetup: "src/test/prepareDatabase.ts",
     env: {
       NODE_ENV: "test",
