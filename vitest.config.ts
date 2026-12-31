@@ -8,7 +8,7 @@ export default defineConfig({
       { extends: true, test: { name: "all", include: ["src/**/*.test.ts"], exclude: ["src/**/*.alone.test.ts"], sequence: { groupOrder: 0 } } },
       {
         extends: true,
-        test: { name: "alone", include: ["src/**/*.alone.test.ts"], poolOptions: { forks: { singleFork: true } }, sequence: { groupOrder: 1 } },
+        test: { name: "alone", include: ["src/**/*.alone.test.ts"], fileParallelism: false, sequence: { groupOrder: 1 } },
       },
     ],
     environment: "node",
