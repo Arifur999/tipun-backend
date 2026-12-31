@@ -56,7 +56,7 @@ describe("a campaign that looks like spam", () => {
     await mine.browser.write(`/campaigns/${id}/resume`);
     expect(await stateOf(mine.browser, id)).toBe("REVIEW");
 
-    const answers = await Promise.all([1, 2].map(() => admin.write(`/admin/campaigns/${id}/release`)));
+    const answers = await Promise.all([id, id.toUpperCase()].map((same) => admin.write(`/admin/campaigns/${same}/release`)));
     expect(answers.map(({ body }) => body.code).sort()).toEqual(["ALREADY_DONE", undefined]);
     expect(await stateOf(mine.browser, id)).toBe("LIVE");
     expect(await inReview(admin, id)).toBeUndefined();

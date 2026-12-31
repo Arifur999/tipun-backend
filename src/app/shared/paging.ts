@@ -28,9 +28,9 @@ export const asTyped = (find: string) => find.replace(/[\\%_]/g, "\\$&");
 /** ?tab=done, one of the tabs above a list. Anything odd is the first one. */
 export const readTab = <T extends string>(req: Request, tabs: [T, ...T[]]) => z.enum(tabs).catch(tabs[0]).parse(req.query.tab);
 
-/** An id in the address. One that cannot exist is simply not found. */
+/** An id in the address, in small letters like in the database. One that cannot exist is simply not found. */
 export function readId(req: Request, name = "id") {
   const id = z.uuid().safeParse(req.params[name]);
   if (!id.success) throw new AppError("NOT_FOUND");
-  return id.data;
+  return id.data.toLowerCase();
 }
