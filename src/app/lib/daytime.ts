@@ -10,9 +10,14 @@ export const startOfDhakaDay = (time = new Date()) => new Date(`${dhakaDay(time)
 
 const OPENS = 9;
 const CLOSES = 21;
+/** How long before midnight a campaign has to wait for the next morning */
+export const NIGHT = 24 - CLOSES;
 
 /** Campaigns go out from 9 AM to 9 PM in Bangladesh, so nobody is woken up by an offer. */
 export function isDaytime(time: Date) {
   const hour = new Date(time.getTime() + DHAKA).getUTCHours();
   return hour >= OPENS && hour < CLOSES;
 }
+
+/** Some moment on the day a campaign really goes out: one that starts after 9 PM belongs to the next day. */
+export const sendingDay = (startAt: Date) => new Date(startAt.getTime() + NIGHT * HOUR);
