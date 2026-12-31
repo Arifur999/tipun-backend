@@ -36,6 +36,8 @@ export interface CampaignView {
 export interface CampaignDetail extends CampaignView {
   listId: string | null;
   text: string;
+  /** The name it goes out under. Null means our usual number. */
+  sender: string | null;
   hasLink: boolean;
   /** Who does not answer the SMS gets a call so many hours later. The name is gone when the recording was deleted. */
   call: { voiceId: string | null; name: string | null; after: number } | null;
@@ -73,6 +75,8 @@ export interface ReviewView {
   id: string;
   business: { id: string; name: string; kind: BusinessKind; createdAt: Date };
   text: string;
+  /** The name it goes out under. Null means our usual number. */
+  sender: string | null;
   /** A few SMS exactly as people would get them, the ones that met a rule first */
   examples: string[];
   people: number;

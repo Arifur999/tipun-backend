@@ -95,6 +95,17 @@ describe("starting", () => {
     expect(lists[0].usedAt).not.toBeNull();
   });
 
+  it("goes out under the name of the business, for the price of such an SMS", async () => {
+    const { browser, businessId, listId } = await customerWith("10");
+    await prisma.business.update({ where: { id: businessId }, data: { senderName: "NUSRAT", brandPrice: "0.55" } });
+    const price = await draft(browser, { listId, asBrand: true });
+    expect(price.total).toBe("1.65");
+    await start(browser, price);
+    await sendDue(daytime);
+    expect(delivered.mock.calls.map(([, , sender]) => sender)).toEqual(["NUSRAT", "NUSRAT", "NUSRAT"]);
+    expect(await report(browser, price.id)).toMatchObject({ state: "FINISHED", sender: "NUSRAT", spent: "1.65" });
+  });
+
   it("starts once, however often the button is pressed", async () => {
     const { browser, businessId, listId } = await customerWith("10");
     const price = await draft(browser, { listId });

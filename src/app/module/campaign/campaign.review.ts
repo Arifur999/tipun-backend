@@ -47,8 +47,8 @@ async function waiting({ take, skip }: Paging) {
     prisma.campaign.count({ where }),
   ]);
   type Waiting = (typeof rows)[number];
-  const viewOf = async ({ id, business: { knownLinks, ...business }, text, people, held, doubts, startAt, updatedAt, voice, callAfter }: Waiting) => ({
-    ...{ id, business, text, people, doubts, startAt },
+  const viewOf = async ({ id, business: { knownLinks, ...business }, text, sender, people, held, doubts, startAt, updatedAt, voice, callAfter }: Waiting) => ({
+    ...{ id, business, text, sender, people, doubts, startAt },
     examples: await examplesOf(id, knownLinks),
     held: held.toFixed(2),
     call: voice && callAfter ? { name: voice.name, after: callAfter } : null,

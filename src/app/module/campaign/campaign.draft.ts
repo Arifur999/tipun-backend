@@ -3,11 +3,11 @@ import { env } from "../../../config/env.js";
 import type { Campaign } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { callsAreOn } from "../../lib/call.js";
-import { callRate, smsRate, type Rate } from "../../lib/prices.js";
+import { rateFor, type Rate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Customer } from "../auth/auth.interface.js";
-import { priceOf, sendOne, totalOf } from "../sms/sms.send.js";
+import { priceOf, sendOne, smsRate, totalOf } from "../sms/sms.send.js";
 import { countParts, fillIn, hasLink } from "../sms/sms.text.js";
 import type { PriceView } from "./campaign.interface.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
@@ -25,17 +25,17 @@ function writeFor(person: { name: string | null; phone: string }, text: string, 
 }
 
 /** Every SMS a draft would send right now, without the people who asked to stop, and what a call to each of them would cost. */
-export async function writeAll({ listId, text, businessId, callAfter }: Pick<Campaign, "listId" | "text" | "businessId" | "callAfter">) {
+export async function writeAll({ listId, text, sender, businessId, callAfter }: Pick<Campaign, "listId" | "text" | "sender" | "businessId" | "callAfter">) {
   // A list that was deleted in the meantime has nobody in it
   const people = listId
     ? await prisma.contact.findMany({ where: { list: { id: listId, businessId } }, select: { name: true, phone: true }, orderBy: { id: "asc" } })
     : [];
   const stopped = await prisma.stoppedNumber.findMany({ where: { businessId }, select: { phone: true } });
   const quiet = new Set(stopped.map(({ phone }) => phone));
-  const rate = await smsRate(businessId);
-  const messages = people.filter(({ phone }) => !quiet.has(phone)).map((person) => writeFor(person, text, rate));
+  const rate = await smsRate(businessId, sender);
+  const messages = people.filter(({ phone }) => !quiet.has(phone)).map((person) => ({ ...writeFor(person, text, rate), sender }));
   const smsTotal = totalOf(messages.map(({ price }) => price));
-  const call = callAfter ? priceOf(1, await callRate()) : null;
+  const call = callAfter ? priceOf(1, await rateFor(businessId, "CALL_MINUTE")) : null;
   const callTotal = call ? call.price.times(messages.length) : totalOf([]);
   return { messages, stopped: people.length - messages.length, call, smsTotal, callTotal, total: smsTotal.plus(callTotal) };
 }
@@ -77,21 +77,34 @@ async function readCall(call: CampaignInput["call"], me: Customer) {
   return { voiceId: voice.id, callAfter: call.after };
 }
 
+/** The name a campaign goes out under. Null is our usual number. */
+function readSender(asBrand: boolean, me: Customer) {
+  if (!asBrand) return null;
+  if (!me.business.senderName) throw new AppError("SENDER_NOT_ON");
+  return me.business.senderName;
+}
+
+/** The name of a draft may have been turned off or changed since it was written. */
+export function checkSender({ sender }: Campaign, me: Customer) {
+  if (sender && sender !== me.business.senderName) throw new AppError("SENDER_NOT_ON");
+}
+
+/** What someone filled in, checked against what belongs to them */
+async function readInput({ listId, text, asBrand, startAt, call }: CampaignInput, me: Customer) {
+  const { name } = await findList(listId, me);
+  return { listId, name, text, sender: readSender(asBrand, me), startAt, ...(await readCall(call, me)) };
+}
+
 /** Saves a new draft and says exactly what it would cost. */
-async function create({ listId, text, startAt, call }: CampaignInput, me: Customer) {
+async function create(input: CampaignInput, me: Customer) {
   await countTry(CAMPAIGN_LIMITS.save, me.business.id);
-  const [{ name }, calling] = [await findList(listId, me), await readCall(call, me)];
-  return priceView(await prisma.campaign.create({ data: { businessId: me.business.id, userId: me.id, listId, name, text, startAt, ...calling } }), me);
+  return priceView(await prisma.campaign.create({ data: { businessId: me.business.id, userId: me.id, ...(await readInput(input, me)) } }), me);
 }
 
 /** Changes a draft. A campaign that has started stays as it is. */
-async function change(id: string, { listId, text, startAt, call }: CampaignInput, me: Customer) {
+async function change(id: string, input: CampaignInput, me: Customer) {
   await countTry(CAMPAIGN_LIMITS.save, me.business.id);
-  const [{ name }, calling] = [await findList(listId, me), await readCall(call, me)];
-  const [draft] = await prisma.campaign.updateManyAndReturn({
-    where: { id, businessId: me.business.id, status: "DRAFT" },
-    data: { listId, name, text, startAt, ...calling },
-  });
+  const [draft] = await prisma.campaign.updateManyAndReturn({ where: { id, businessId: me.business.id, status: "DRAFT" }, data: await readInput(input, me) });
   if (!draft) throw new AppError("NOT_FOUND");
   return priceView(draft, me);
 }
@@ -105,10 +118,11 @@ async function remove(id: string, me: Customer) {
 async function test(id: string, me: Customer) {
   const draft = await findMine(id, me);
   if (draft.status !== "DRAFT") throw new AppError("NOT_FOUND");
+  checkSender(draft, me);
   await countTry(CAMPAIGN_LIMITS.test, me.business.id);
   const first = await prisma.contact.findFirst({ where: { list: { id: draft.listId ?? undefined, businessId: me.business.id } }, orderBy: { id: "asc" } });
   const { phone, name, text, linkCode } = writeFor({ phone: me.phone, name: first?.name ?? null }, draft.text, await smsRate(me.business.id));
-  await sendOne({ businessId: me.business.id, phone, name, text, linkCode });
+  await sendOne({ businessId: me.business.id, phone, name, text, sender: draft.sender, linkCode });
 }
 
 export const DraftService = { create, change, remove, test };

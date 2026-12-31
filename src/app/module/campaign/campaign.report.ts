@@ -105,6 +105,7 @@ async function get(id: string, me: Customer): Promise<CampaignDetail> {
     calls,
     listId: campaign.listId,
     text: campaign.text,
+    sender: campaign.sender,
     hasLink: hasLink(campaign.text),
     refusedFor: campaign.refusedFor,
     settledAt: campaign.settledAt,

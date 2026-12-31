@@ -11,7 +11,7 @@ import { payForCalls } from "../call/call.send.js";
 import { payFor, totalOf } from "../sms/sms.send.js";
 import { unspendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
-import { findMine, writeAll } from "./campaign.draft.js";
+import { checkSender, findMine, writeAll } from "./campaign.draft.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
 import { doubtsAbout } from "./campaign.rules.js";
 
@@ -38,6 +38,7 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
   const draft = await findMine(id, me);
   if (draft.status !== "DRAFT") return;
   requireVerified(me.business);
+  checkSender(draft, me);
   await countTry(CAMPAIGN_LIMITS.start, businessId);
   const { messages, call, smsTotal, callTotal, total } = await writeAll(draft);
   if (messages.length === 0) throw new AppError("NOBODY_LEFT");

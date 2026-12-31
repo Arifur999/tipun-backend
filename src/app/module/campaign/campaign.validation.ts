@@ -6,6 +6,8 @@ const DAY = 24 * 60 * 60_000;
 const campaign = z.object({
   listId: z.uuid(),
   text: smsText,
+  /** Under the name of the business, when we have turned that on for them */
+  asBrand: z.boolean().default(false),
   /** Empty means now */
   startAt: z.iso
     .datetime()
