@@ -7,6 +7,7 @@ import { sms as supplier, type SmsResult } from "../../lib/sms.js";
 import { logger } from "../../shared/logger.js";
 import { giveBack, spend } from "../apikey/apikey.spend.js";
 import { checkDailySms } from "../kyc/kyc.level.js";
+import { spendToday, unspendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { tell } from "../webhook/webhook.events.js";
 import { refOf } from "./sms.ref.js";
@@ -39,7 +40,10 @@ async function refuse(sms: Sms, problem: string) {
     const { count } = await tx.sms.updateMany(change);
     if (count === 0) return;
     if (sms.apiKeyId) await giveBack(tx, sms.apiKeyId, sms);
-    if (sms.price.gt(0)) await moveMoney(tx, { businessId: sms.businessId, kind: "REFUND", amount: sms.price, reference: `refund:sms:${sms.id}` });
+    if (sms.price.gt(0)) {
+      await moveMoney(tx, { businessId: sms.businessId, kind: "REFUND", amount: sms.price, reference: `refund:sms:${sms.id}` });
+      await unspendToday(tx, sms.businessId, sms.price, sms.createdAt);
+    }
     if (isReported(sms)) await report(tx, sms, "sms.failed");
   });
 }
@@ -64,10 +68,23 @@ export async function handOver(sms: Sms, { mayWait }: { mayWait: boolean }) {
   return result.state;
 }
 
-/** Takes the price of SMS that were just written down, and refuses more than the customer may send on one day. */
-export async function payFor(tx: Tx, { businessId, price, reference }: { businessId: string; price: Prisma.Decimal; reference: string }) {
+interface Payment {
+  businessId: string;
+  price: Prisma.Decimal;
+  /** What it is for, as in moveMoney() */
+  reference: string;
+  /** When they go out, if not now */
+  plannedFor?: Date;
+}
+
+/**
+ * Takes the price of SMS that were just written down. Refuses it while the customer has stopped all sending,
+ * and when it is more than they may send or want to spend on one day.
+ */
+export async function payFor(tx: Tx, { businessId, price, reference, plannedFor }: Payment) {
   await moveMoney(tx, { businessId, kind: "SMS", amount: price.negated(), reference });
-  await checkDailySms(tx, businessId);
+  await spendToday(tx, businessId, price);
+  await checkDailySms(tx, businessId, plannedFor);
 }
 
 interface OneSms {
@@ -125,8 +142,16 @@ export async function sendWaiting() {
       SELECT id FROM sms WHERE "campaignId" IS NULL AND status = 'QUEUED' AND "createdAt" < ${new Date(now - 3000)}
       ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED
     ) RETURNING *`;
-  const isOld = (sms: Sms) => now - sms.createdAt.getTime() >= MAX_WAIT;
-  await Promise.all(claimed.map((sms) => (isOld(sms) ? refuse(sms, "TOO_LATE") : handOver(sms, { mayWait: true }))));
+  const stopped = await prisma.business.findMany({
+    where: { id: { in: claimed.map(({ businessId }) => businessId) }, stoppedAt: { not: null } },
+    select: { id: true },
+  });
+  const quiet = new Set(stopped.map(({ id }) => id));
+  const settle = (sms: Sms) => {
+    if (quiet.has(sms.businessId) && !sms.isTest) return refuse(sms, "SENDING_STOPPED");
+    return now - sms.createdAt.getTime() >= MAX_WAIT ? refuse(sms, "TOO_LATE") : handOver(sms, { mayWait: true });
+  };
+  await Promise.all(claimed.map(settle));
 }
 
 /** Our server stopped in the middle of sending these. */

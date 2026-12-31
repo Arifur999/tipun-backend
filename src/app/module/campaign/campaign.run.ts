@@ -6,6 +6,7 @@ import { countTry } from "../../lib/throttle.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { requireVerified } from "../kyc/kyc.level.js";
 import { payFor } from "../sms/sms.send.js";
+import { unspendToday } from "../safety/safety.spend.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { findMine, writeAll } from "./campaign.draft.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
@@ -38,7 +39,7 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
       await tx.sms.createMany({ data: messages.map((message) => ({ ...message, businessId, campaignId: id })) });
       await logActivity({ action: "campaign.started", userId: me.id, businessId, visitor }, tx);
       // Last, so the balance is locked for as short as possible
-      await payFor(tx, { businessId, price: total, reference: `campaign:${id}` });
+      await payFor(tx, { businessId, price: total, reference: `campaign:${id}`, plannedFor: startAt });
     },
     { timeout: 30_000 },
   );
@@ -76,7 +77,10 @@ async function settle(id: string) {
     const { businessId, held, status } = await tx.campaign.findUniqueOrThrow({ where: { id } });
     await tx.campaign.update({ where: { id }, data: { spent, status: status === "CANCELLED" ? "CANCELLED" : "FINISHED" } });
     const rest = held.minus(spent);
-    if (rest.greaterThan(0)) await moveMoney(tx, { businessId, kind: "REFUND", amount: rest, reference: `refund:campaign:${id}` });
+    if (rest.lessThanOrEqualTo(0)) return;
+    const paid = await tx.walletEntry.findUniqueOrThrow({ where: { reference: `campaign:${id}` }, select: { createdAt: true } });
+    await moveMoney(tx, { businessId, kind: "REFUND", amount: rest, reference: `refund:campaign:${id}` });
+    await unspendToday(tx, businessId, rest, paid.createdAt);
   });
 }
 
