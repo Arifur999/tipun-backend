@@ -7,9 +7,10 @@ import catchAsync from "../shared/catchAsync.js";
 /** Lets a request through only for a logged-in person, and only with one of these roles when any are given. */
 export const checkAuth = (...roles: UserRole[]) =>
   catchAsync(async (_req, res, next) => {
-    const me = await AuthService.whoIs(res.locals.visitor as Visitor);
-    if (!me) throw new AppError("NOT_LOGGED_IN");
+    const login = await AuthService.whoIs(res.locals.visitor as Visitor);
+    if (!login) throw new AppError("NOT_LOGGED_IN");
+    const { me, sessionId } = login;
     if (roles.length > 0 && !roles.includes(me.role)) throw new AppError("NOT_ALLOWED");
-    res.locals.me = me;
+    Object.assign(res.locals, { me, sessionId });
     next();
   });

@@ -20,8 +20,8 @@ export interface SignupStarted {
 }
 
 export interface LoginStep {
-  /** "code": the password was right and a code is on its way. "done": this device is remembered, no code needed. */
-  step: "code" | "done";
+  /** The password was right. "code": a code is on its way by SMS. "app": the authenticator app has it. "done": this device is remembered, no code needed. */
+  step: "code" | "app" | "done";
   /** Which phone the code went to, for example 017•••••678 */
   phone?: string;
 }
@@ -32,11 +32,19 @@ export interface Me {
   /** What they typed at sign up when it is not confirmed yet */
   email: string;
   emailVerified: boolean;
+  /** Takes the place of a confirmed email as soon as the link in the mail is opened */
+  newEmail: string | null;
   phone: string;
   role: UserRole;
   language: Language;
   /** Empty for a Super Admin, who belongs to no customer */
   business: { id: string; name: string; kind: BusinessKind; level: AccountLevel; role: MemberRole } | null;
+}
+
+/** A person and the login their browser holds */
+export interface Login {
+  me: Me;
+  sessionId: string;
 }
 
 /** Someone who belongs to a customer, so there is a balance, a number list and so on to work with */
