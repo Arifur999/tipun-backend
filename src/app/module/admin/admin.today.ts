@@ -8,6 +8,7 @@ import { prisma } from "../../lib/prisma.js";
 import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { RechargeReview } from "../wallet/wallet.review.js";
+import { countWaiting as countVoices } from "../voice/voice.review.js";
 import type { DayView, TodayView } from "./admin.interface.js";
 
 const DAY = 86_400_000;
@@ -53,12 +54,13 @@ async function spentMostToday(): Promise<TodayView["top"]> {
 }
 
 async function whatWaits(): Promise<TodayView["waiting"]> {
-  const [kyc, campaigns, recharges] = await Promise.all([
+  const [kyc, campaigns, recharges, voices] = await Promise.all([
     prisma.kycCheck.aggregate({ where: { status: "WAITING" }, _count: true, _min: { submittedAt: true } }),
     prisma.campaign.count({ where: { status: "REVIEW" } }),
     RechargeReview.countWaiting(),
+    countVoices(),
   ]);
-  return { kyc: kyc._count, oldestKyc: kyc._min.submittedAt, campaigns, recharges };
+  return { kyc: kyc._count, oldestKyc: kyc._min.submittedAt, campaigns, recharges, voices };
 }
 
 async function get(): Promise<TodayView> {

@@ -9,6 +9,8 @@ import sendResponse from "../../shared/sendResponse.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { ReviewService } from "../campaign/campaign.review.js";
 import { CHECK_TABS, KycReview } from "../kyc/kyc.review.js";
+import { sendSound } from "../voice/voice.controller.js";
+import { VoiceReview } from "../voice/voice.review.js";
 import { RECHARGE_TABS, RechargeReview } from "../wallet/wallet.review.js";
 import { CUSTOMER_TABS, CustomerService } from "./admin.customers.js";
 import { LOG_TABS, LogService } from "./admin.log.js";
@@ -89,6 +91,26 @@ const refuseCampaign = catchAsync(async (req, res) => {
   answer(res, "Campaign refused");
 });
 
+const voices = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { voices: data, total } = await VoiceReview.waiting(paging);
+  answerPage(res, "Recordings to listen to", data, paging, total);
+});
+
+const voiceSound = catchAsync(async (req, res) => {
+  sendSound(res, await VoiceReview.sound(readId(req)));
+});
+
+const approveVoice = catchAsync(async (req, res) => {
+  await VoiceReview.decide(readId(req), null, adminOf(res), visitorOf(res));
+  answer(res, "Recording approved");
+});
+
+const refuseVoice = catchAsync(async (req, res) => {
+  await VoiceReview.decide(readId(req), req.body.reason, adminOf(res), visitorOf(res));
+  answer(res, "Recording refused");
+});
+
 const rules = catchAsync(async (_req, res) => answer(res, "What holds a campaign back", await ReviewService.rules()));
 
 const setRules = catchAsync(async (req, res) => {
@@ -159,6 +181,10 @@ export const AdminController = {
   campaigns,
   releaseCampaign,
   refuseCampaign,
+  voices,
+  voiceSound,
+  approveVoice,
+  refuseVoice,
   rules,
   setRules,
   customers,

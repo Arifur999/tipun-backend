@@ -29,6 +29,11 @@ router.post("/campaigns/:id/refuse", validateRequest(AdminValidation.reason), Ad
 router.get("/rules", AdminController.rules);
 router.put("/rules", validateRequest(AdminValidation.rules), AdminController.setRules);
 
+router.get("/voices", AdminController.voices);
+router.get("/voices/:id/sound", AdminController.voiceSound);
+router.post("/voices/:id/approve", AdminController.approveVoice);
+router.post("/voices/:id/refuse", validateRequest(AdminValidation.reason), AdminController.refuseVoice);
+
 router.get("/customers", AdminController.customers);
 router.get("/customers/:id", AdminController.customer);
 router.post("/customers/:id/suspend", validateRequest(AdminValidation.reason), AdminController.suspend);
