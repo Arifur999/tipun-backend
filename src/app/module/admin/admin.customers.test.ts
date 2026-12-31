@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { everyPage } from "../../../test/admin.js";
 import { newSoftware } from "../../../test/software.js";
 import { Browser, lastCode, lastSms, newAdmin, newCustomer, PASSWORD, signUp } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
@@ -91,6 +92,7 @@ describe("a price of their own", () => {
 it("a lost authenticator app can be turned off, and login codes come by SMS again", async () => {
   const [{ browser: admin }, { businessId, userId, phone }] = [await newAdmin(), await newCustomer()];
   await prisma.twoFactor.update({ where: { userId }, data: { verified: true } });
+    expect((await everyPage<CustomerView>(admin, "/admin/customers?tab=ownprice")).map(({ id }) => id)).toContain(businessId);
   const off = async (password: string) => (await admin.write(`/admin/customers/${businessId}/app-off`, { password })).body.code;
   expect(await off(WRONG)).toBe("WRONG_PASSWORD");
   expect(await off(PASSWORD)).toBeUndefined();

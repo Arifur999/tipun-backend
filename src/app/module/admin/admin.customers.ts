@@ -23,6 +23,7 @@ const tabs = {
   shops: { kind: "OWN_BUSINESS" },
   companies: { kind: "SOFTWARE_COMPANY" },
   suspended: { suspendedAt: { not: null } },
+  ownprice: { smsPrice: { not: null } },
 } satisfies Record<string, Prisma.BusinessWhereInput>;
 export const CUSTOMER_TABS = Object.keys(tabs) as [keyof typeof tabs];
 
