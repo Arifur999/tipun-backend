@@ -93,6 +93,10 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 | `DELETE /webhook`                             | Stops telling                                                         |
 | `POST /webhook/secret`                        | Makes a new secret. The old one works for 24 more hours               |
 | `POST /webhook/test`                          | Sends a test message and says how the server answered                 |
+| `GET /kyc`                                    | How far the identity check is                                         |
+| `PUT /kyc/:step/files/:kind`                  | Saves one photo or PDF. The file is the whole body, up to 2.5 MB      |
+| `POST /kyc/:step`                             | Hands a step in to be checked: `IDENTITY` or `PAPERS`                 |
+| `POST /kyc/:step/back`                        | Takes it back to change something                                     |
 | `GET /replies/:code`                          | The page behind the link in an SMS                                    |
 | `POST /replies/:code`                         | Takes the answer of the person who got the SMS                        |
 
@@ -118,6 +122,15 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - An SMS that could not leave within 5 minutes is not sent any more, and its money goes back.
 - Webhooks go only to public addresses. The address is checked again at the moment of connecting, and redirects are not followed.
 - Webhook secrets are encrypted with AES-256-GCM.
+
+## How identity papers are guarded
+
+- NID numbers and files are encrypted with AES-256-GCM before they reach the database, with a key that is not in it.
+- Nobody can download a file again through the website, not even its owner. A stolen login does not give away an NID.
+- The API looks at the file itself. Only real JPG, PNG and PDF files are kept.
+- A Super Admin who opens a paper is written down first, with the time.
+- Papers nobody handed in are deleted after 90 days.
+- Before the NID is approved there are no recharges, live keys or campaigns. Before the business papers are approved a day has 1,000 SMS.
 
 ## How money is guarded
 
