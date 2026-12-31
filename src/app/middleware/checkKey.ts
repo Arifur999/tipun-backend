@@ -18,7 +18,7 @@ export interface Caller {
   keyId: string;
   /** With a test key nothing goes out and nothing is charged */
   isTest: boolean;
-  business: { id: string; name: string };
+  business: { id: string; name: string; senderName: string | null };
 }
 
 /** The same address can be written in more than one way, so this compares addresses and not text. */
@@ -54,6 +54,10 @@ export const checkKey = catchAsync(async (req, res, next) => {
   // Once a minute is close enough, and saves a write on every other request
   if (!key.lastUsedAt || key.lastUsedAt.getTime() < Date.now() - 60 * SECOND)
     await prisma.apiKey.updateMany({ where: { id: key.id }, data: { lastUsedAt: new Date() } });
-  res.locals.caller = { keyId: key.id, isTest: key.kind === "TEST", business: { id: key.business.id, name: key.business.name } } satisfies Caller;
+  res.locals.caller = {
+    keyId: key.id,
+    isTest: key.kind === "TEST",
+    business: { id: key.business.id, name: key.business.name, senderName: key.business.senderName },
+  } satisfies Caller;
   next();
 });

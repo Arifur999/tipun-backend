@@ -16,7 +16,17 @@ const to = z.string('must be a mobile number in quotes, like "01712345678"').tra
   return z.NEVER;
 });
 
-const sms = z.strictObject({ to, text: smsText }, needsJson);
+const SENDER = "must be the name we turned on for you";
+
+const sms = z.strictObject(
+  {
+    to,
+    text: smsText,
+    /** The name phones show in place of a number */
+    sender: z.string(SENDER).max(11, SENDER).nullable().default(null),
+  },
+  needsJson,
+);
 
 const otp = z.strictObject(
   {

@@ -29,18 +29,19 @@ const view = (sms: Sms): SmsAnswer => ({
 });
 
 /** The SMS an earlier request with the same Idempotency-Key sent */
-async function findSame({ to, text }: SmsInput, apiKeyId: string, onceKey: string) {
+async function findSame({ to, text, sender }: SmsInput, apiKeyId: string, onceKey: string) {
   const sms = await prisma.sms.findUnique({ where: { apiKeyId_onceKey: { apiKeyId, onceKey } } });
-  if (sms && (sms.phone !== to || sms.text !== text)) throw new AppError("ONCE_KEY_REUSED");
+  if (sms && (sms.phone !== to || sms.text !== text || sms.sender !== sender)) throw new AppError("ONCE_KEY_REUSED");
   return sms;
 }
 
 async function send(input: SmsInput, onceKey: string | null, { keyId, isTest, business }: Caller): Promise<SmsAnswer> {
   const earlier = onceKey ? await findSame(input, keyId, onceKey) : null;
   if (earlier) return view(earlier);
+  if (input.sender && input.sender !== business.senderName) throw new AppError("SENDER_NOT_ON");
   if (isScam(input.text)) throw new AppError("TEXT_NOT_ALLOWED");
   try {
-    return view(await queueOne({ businessId: business.id, phone: input.to, text: input.text, apiKeyId: keyId, onceKey, isTest }));
+    return view(await queueOne({ businessId: business.id, phone: input.to, text: input.text, sender: input.sender, apiKeyId: keyId, onceKey, isTest }));
   } catch (error) {
     // Two of the same requests at the same moment: the database let only one through
     const winner = onceKey && toAppError(error).code === "ALREADY_EXISTS" ? await findSame(input, keyId, onceKey) : null;

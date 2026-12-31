@@ -25,7 +25,7 @@ describe("sending an SMS", () => {
     expect(status).toBe(201);
     expect(body).toEqual({ id: expect.stringMatching(/^sms_[0-9a-f]{32}$/), status: "queued", to: "01712345678", parts: 1, cost: "0.40" });
     await backgroundDone();
-    expect(delivered.mock.calls).toEqual([["+8801712345678", parcel.text]]);
+    expect(delivered.mock.calls).toEqual([["+8801712345678", parcel.text, null]]);
     expect((await software.read(`/sms/${body.id}`)).body).toMatchObject({ id: body.id, status: "sent", cost: "0.40" });
     expect(await balance(browser)).toBe("99.60");
     expect(await spentBy(keyId)).toBe("0.40");
@@ -105,7 +105,7 @@ describe("sending an SMS", () => {
 
   it("answers 429 to too many requests", async () => {
     const { software, businessId } = await newSoftware();
-    const isFull = (isTest: boolean) => fillUp(API_LIMITS.requests, countedAs({ business: { id: businessId, name: "" }, isTest }));
+    const isFull = (isTest: boolean) => fillUp(API_LIMITS.requests, countedAs({ business: { id: businessId, name: "", senderName: null }, isTest }));
     await isFull(true);
     expect((await software.read("/balance")).status).toBe(200);
     await isFull(false);
