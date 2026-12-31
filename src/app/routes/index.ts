@@ -2,6 +2,7 @@ import express, { Router } from "express";
 import { AccountRoutes } from "../module/account/account.route.js";
 import { AdminRoutes } from "../module/admin/admin.route.js";
 import { ApiKeyRoutes } from "../module/apikey/apikey.route.js";
+import { AreaRoutes } from "../module/area/area.route.js";
 import { AuthRoutes } from "../module/auth/auth.route.js";
 import { CampaignRoutes } from "../module/campaign/campaign.route.js";
 import { ContactRoutes } from "../module/contacts/contacts.route.js";
@@ -26,6 +27,7 @@ const moduleRoutes = [
   { path: "/overview", route: OverviewRoutes },
   { path: "/wallet", route: WalletRoutes },
   { path: "/campaigns", route: CampaignRoutes },
+  { path: "/areas", route: AreaRoutes },
   { path: "/replies", route: ReplyRoutes },
   { path: "/api-keys", route: ApiKeyRoutes },
   { path: "/webhook", route: WebhookRoutes },
