@@ -45,9 +45,10 @@ const notFrom = (secret: string) => ["000000", "111111", "222222", "333333"].fin
 async function withApp() {
   const customer = await newCustomer();
   const setup = (await customer.browser.write("/account/app", { password: PASSWORD })).body.data as AppSetup;
-  const confirmed = await customer.browser.write("/account/app/confirm", { code: appCode(setup.secret) });
+  const firstCode = appCode(setup.secret);
+  const confirmed = await customer.browser.write("/account/app/confirm", { code: firstCode });
   if (confirmed.status !== 200) throw new Error(JSON.stringify(confirmed.body));
-  return { ...customer, ...setup };
+  return { ...customer, ...setup, firstCode };
 }
 
 describe("changing the password", () => {
@@ -118,9 +119,44 @@ describe("changing the email", () => {
     const { email } = newForm();
     expect((await browser.write("/account/email", { email, password: WRONG })).body.code).toBe("WRONG_PASSWORD");
     await browser.write("/account/email", { email, password: PASSWORD });
-    await browser.write("/account/email", { email: old, password: PASSWORD });
+    expect((await browser.write("/account/email", { email: old, password: PASSWORD })).body.data).toEqual({ sent: false });
     expect((await browser.get("/me")).body.data).toMatchObject({ email: old, newEmail: null });
     expect((await new Browser().post("/email/confirm", { token: lastToken(email, "confirm-email") })).body.code).toBe("LINK_EXPIRED");
+  });
+});
+
+describe("someone who knew the old password", () => {
+  /** They asked for their own address, and its link waits in their mailbox */
+  async function withThief() {
+    const { form, browser } = await signUpConfirmed();
+    const thief = newForm().email;
+    expect((await browser.write("/account/email", { email: thief, password: PASSWORD })).body.data).toEqual({ sent: true });
+    return { browser, email: form.email, link: lastToken(thief, "confirm-email") };
+  }
+  const open = async (token: string | null) => (await new Browser().post("/email/confirm", { token })).body.code;
+
+  it("cannot take the email after the password was changed", async () => {
+    const { browser, email, link } = await withThief();
+    await browser.write("/account/password", { password: PASSWORD, newPassword: NEW_PASSWORD });
+    expect(await open(link)).toBe("LINK_EXPIRED");
+    expect((await browser.get("/me")).body.data).toMatchObject({ email, newEmail: null });
+  });
+
+  it("cannot take it after a reset by mail either", async () => {
+    const { email, link } = await withThief();
+    await new Browser().post("/password/forgot", { email });
+    expect((await new Browser().post("/password/reset", { token: lastToken(email, "reset-password"), password: NEW_PASSWORD })).status).toBe(200);
+    await backgroundDone();
+    expect(await open(link)).toBe("LINK_EXPIRED");
+  });
+
+  it("cannot confirm the first email of an account that never had one", async () => {
+    const { browser, userId } = await newCustomer();
+    await prisma.user.update({ where: { id: userId }, data: { emailVerified: false, email: `${userId}@phone.tipun.invalid` } });
+    const thief = newForm().email;
+    await browser.write("/account/email", { email: thief, password: PASSWORD });
+    await browser.write("/account/password", { password: PASSWORD, newPassword: NEW_PASSWORD });
+    expect(await open(lastToken(thief, "confirm-email"))).toBe("LINK_EXPIRED");
   });
 });
 
@@ -155,6 +191,16 @@ describe("devices", () => {
     expect((await account(browser)).devices).toHaveLength(1);
   });
 
+  it("also knows of a remembered browser that is logged out, and forgets it", async () => {
+    const { form, browser } = await signUpConfirmed();
+    const { browser: old } = await logIn(form.phone, true);
+    await old.post("/logout");
+    expect(await account(browser)).toMatchObject({ devices: [{ isThis: true }], remembered: 1 });
+    expect((await browser.remove("/account/devices")).status).toBe(200);
+    expect((await account(browser)).remembered).toBe(0);
+    expect((await login(old, form.phone)).body.data.step).toBe("code");
+  });
+
   it("does not touch someone else's login, or this one", async () => {
     const [mine, other] = [await newCustomer(), await newCustomer()];
     const [theirs] = (await account(other.browser)).devices;
@@ -184,6 +230,15 @@ describe("the authenticator app", () => {
     expect(lastSms(phone)).toBe(smsText.newLogin("bn"));
   });
 
+  it("is also asked for in a browser that was remembered before", async () => {
+    const { form } = await signUpConfirmed();
+    const { browser } = await logIn(form.phone, true);
+    expect((await login(browser, form.phone)).body.data.step).toBe("done");
+    const { secret } = (await browser.write("/account/app", { password: PASSWORD })).body.data as AppSetup;
+    expect((await browser.write("/account/app/confirm", { code: appCode(secret) })).status).toBe(200);
+    expect((await login(browser, form.phone)).body.data.step).toBe("app");
+  });
+
   it("changes nothing until the first code was right", async () => {
     const { browser, phone } = await newCustomer();
     expect((await browser.write("/account/app/confirm", { code: "123456" })).body.code).toBe("STEP_EXPIRED");
@@ -194,10 +249,12 @@ describe("the authenticator app", () => {
   });
 
   it("takes the same code only once", async () => {
-    const { phone, secret } = await withApp();
+    const { phone, secret, firstCode } = await withApp();
     const [first, second] = [new Browser(), new Browser()];
     await login(first, phone);
     await login(second, phone);
+    // The one that turned the app on
+    expect((await first.post("/login/verify", { code: firstCode, rememberDevice: false })).body.code).toBe("WRONG_CODE");
     const code = appCode(secret, 1);
     expect((await first.post("/login/verify", { code, rememberDevice: false })).status).toBe(200);
     expect((await second.post("/login/verify", { code, rememberDevice: false })).body.code).toBe("WRONG_CODE");
@@ -214,6 +271,14 @@ describe("the authenticator app", () => {
     expect((await tryCode(backupCodes[0])).body.code).toBe("WRONG_CODE");
     expect((await tryCode(backupCodes[1])).status).toBe(200);
     expect((await account(browser)).app.backupCodes).toBe(8);
+  });
+
+  it("lets one in when the same backup code comes twice at once", async () => {
+    const { phone, backupCodes } = await withApp();
+    const visitors = [new Browser(), new Browser(), new Browser()];
+    for (const visitor of visitors) await login(visitor, phone);
+    const answers = await Promise.all(visitors.map((visitor) => visitor.post("/login/verify", { code: backupCodes[0], rememberDevice: false })));
+    expect(answers.map(({ body }) => body.code).sort()).toEqual(["WRONG_CODE", "WRONG_CODE", undefined]);
   });
 
   it("locks after five wrong codes and writes it down", async () => {
