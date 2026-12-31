@@ -19,9 +19,12 @@ export function readPaging(req: Request): Paging {
 
 export const metaOf = ({ page, take }: Paging, total: number) => ({ page, limit: take, total, totalPage: Math.max(1, Math.ceil(total / take)) });
 
-/** The id in the address. One that cannot exist is simply not found. */
-export function readId(req: Request) {
-  const id = z.uuid().safeParse(req.params.id);
+/** ?find=rahim, what someone looks for in a list. */
+export const readFind = (req: Request) => z.string().trim().max(60).catch("").parse(req.query.find);
+
+/** An id in the address. One that cannot exist is simply not found. */
+export function readId(req: Request, name = "id") {
+  const id = z.uuid().safeParse(req.params[name]);
   if (!id.success) throw new AppError("NOT_FOUND");
   return id.data;
 }
