@@ -1,0 +1,45 @@
+import { Router } from "express";
+import { checkAdmin } from "../../middleware/checkAdmin.js";
+import { validateRequest } from "../../middleware/validateRequest.js";
+import { webOnly } from "../../middleware/webOnly.js";
+import { AdminController } from "./admin.controller.js";
+import { AdminValidation } from "./admin.validation.js";
+
+const router = Router();
+
+router.use(webOnly, checkAdmin);
+
+router.get("/today", AdminController.today);
+router.post("/stop", AdminController.stopAll);
+router.post("/allow", validateRequest(AdminValidation.password), AdminController.allowAll);
+
+router.get("/kyc", AdminController.checks);
+router.get("/kyc/:id", AdminController.check);
+router.post("/kyc/:id/nid", AdminController.showNid);
+router.get("/kyc/:id/files/:kind", AdminController.paper);
+router.post("/kyc/:id/decide", validateRequest(AdminValidation.decide), AdminController.decide);
+
+router.get("/recharges", AdminController.recharges);
+router.post("/recharges/:id/accept", validateRequest(AdminValidation.acceptRecharge), AdminController.acceptRecharge);
+router.post("/recharges/:id/close", validateRequest(AdminValidation.reason), AdminController.closeRecharge);
+
+router.get("/campaigns", AdminController.campaigns);
+router.post("/campaigns/:id/release", AdminController.releaseCampaign);
+router.post("/campaigns/:id/refuse", validateRequest(AdminValidation.reason), AdminController.refuseCampaign);
+router.get("/rules", AdminController.rules);
+router.put("/rules", validateRequest(AdminValidation.rules), AdminController.setRules);
+
+router.get("/customers", AdminController.customers);
+router.get("/customers/:id", AdminController.customer);
+router.post("/customers/:id/suspend", validateRequest(AdminValidation.reason), AdminController.suspend);
+router.post("/customers/:id/allow", validateRequest(AdminValidation.password), AdminController.allow);
+router.post("/customers/:id/balance", validateRequest(AdminValidation.changeBalance), AdminController.changeBalance);
+router.put("/customers/:id/price", validateRequest(AdminValidation.smsPrice), AdminController.setPrice);
+router.post("/customers/:id/app-off", validateRequest(AdminValidation.password), AdminController.turnOffApp);
+
+router.get("/prices", AdminController.prices);
+router.put("/prices", validateRequest(AdminValidation.prices), AdminController.savePrices);
+
+router.get("/log", AdminController.log);
+
+export const AdminRoutes = router;

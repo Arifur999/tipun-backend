@@ -1,0 +1,174 @@
+import type { Request, Response } from "express";
+import status from "http-status";
+import { z } from "zod";
+import { KycFileKind } from "../../../generated/prisma/enums.js";
+import AppError from "../../errorHelpers/AppError.js";
+import catchAsync from "../../shared/catchAsync.js";
+import { metaOf, readFind, readId, readPaging, readTab, type Paging } from "../../shared/paging.js";
+import sendResponse from "../../shared/sendResponse.js";
+import type { Me, Visitor } from "../auth/auth.interface.js";
+import { ReviewService } from "../campaign/campaign.review.js";
+import { CHECK_TABS, KycReview } from "../kyc/kyc.review.js";
+import { RECHARGE_TABS, RechargeReview } from "../wallet/wallet.review.js";
+import { CUSTOMER_TABS, CustomerService } from "./admin.customers.js";
+import { LOG_TABS, LogService } from "./admin.log.js";
+import { PriceService } from "./admin.prices.js";
+import { TodayService } from "./admin.today.js";
+
+const adminOf = (res: Response) => res.locals.me as Me;
+const visitorOf = (res: Response) => res.locals.visitor as Visitor;
+
+const answer = (res: Response, message: string, data?: unknown) => sendResponse(res, { httpStatus: status.OK, success: true, message, data });
+const answerPage = (res: Response, message: string, data: unknown[], paging: Paging, total: number) =>
+  sendResponse(res, { httpStatus: status.OK, success: true, message, data, meta: metaOf(paging, total) });
+
+const today = catchAsync(async (_req, res) => answer(res, "Today", await TodayService.get()));
+
+const stopAll = catchAsync(async (_req, res) => {
+  await TodayService.stopAll(adminOf(res), visitorOf(res));
+  answer(res, "All sending is stopped for everyone");
+});
+
+const allowAll = catchAsync(async (req, res) => {
+  await TodayService.allowAll(req.body.password, adminOf(res), visitorOf(res));
+  answer(res, "Sending goes on");
+});
+
+const checks = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { checks: data, total } = await KycReview.list(readTab(req, CHECK_TABS), paging);
+  answerPage(res, "Papers to check", data, paging, total);
+});
+
+const check = catchAsync(async (req, res) => answer(res, "One check", await KycReview.get(readId(req))));
+
+const showNid = catchAsync(async (req, res) => answer(res, "The NID number", await KycReview.showNid(readId(req), adminOf(res), visitorOf(res))));
+
+/** The file as it is. The website passes it on with headers that keep it from doing anything. */
+const paper = catchAsync(async (req, res) => {
+  const kind = z.enum(KycFileKind).safeParse(req.params.kind);
+  if (!kind.success) throw new AppError("NOT_FOUND");
+  const { type, data } = await KycReview.open(readId(req), kind.data, adminOf(res), visitorOf(res));
+  res.set({ "Content-Type": type, "Cache-Control": "no-store" }).send(data);
+});
+
+const decide = catchAsync(async (req, res) => {
+  await KycReview.decide({ checkId: readId(req), ...req.body }, adminOf(res), visitorOf(res));
+  answer(res, "Decided");
+});
+
+const recharges = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { recharges: data, total } = await RechargeReview.list(readTab(req, RECHARGE_TABS), paging);
+  answerPage(res, "Recharges to look at", data, paging, total);
+});
+
+const acceptRecharge = catchAsync(async (req, res) => {
+  await RechargeReview.accept(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Money added");
+});
+
+const closeRecharge = catchAsync(async (req, res) => {
+  await RechargeReview.close(readId(req), req.body.reason, adminOf(res), visitorOf(res));
+  answer(res, "Recharge closed");
+});
+
+const campaigns = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { campaigns: data, total } = await ReviewService.waiting(paging);
+  answerPage(res, "Campaigns to read", data, paging, total);
+});
+
+const releaseCampaign = catchAsync(async (req, res) => {
+  await ReviewService.release(readId(req), adminOf(res), visitorOf(res));
+  answer(res, "Campaign released");
+});
+
+const refuseCampaign = catchAsync(async (req, res) => {
+  await ReviewService.refuse(readId(req), req.body.reason, adminOf(res), visitorOf(res));
+  answer(res, "Campaign refused");
+});
+
+const rules = catchAsync(async (_req, res) => answer(res, "What holds a campaign back", await ReviewService.rules()));
+
+const setRules = catchAsync(async (req, res) => {
+  await ReviewService.setRules(req.body, adminOf(res), visitorOf(res));
+  answer(res, "Rules saved");
+});
+
+const customers = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { customers: data, total } = await CustomerService.list(readTab(req, CUSTOMER_TABS), readFind(req), paging);
+  answerPage(res, "Customers", data, paging, total);
+});
+
+const customer = catchAsync(async (req, res) => answer(res, "One customer", await CustomerService.get(readId(req))));
+
+const suspend = catchAsync(async (req, res) => {
+  await CustomerService.suspend(readId(req), req.body.reason, adminOf(res), visitorOf(res));
+  answer(res, "Customer suspended");
+});
+
+const allow = catchAsync(async (req, res) => {
+  await CustomerService.allow(readId(req), req.body.password, adminOf(res), visitorOf(res));
+  answer(res, "Customer can go on");
+});
+
+const changeBalance = catchAsync(async (req, res) => {
+  await CustomerService.changeBalance(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Balance changed");
+});
+
+const setPrice = catchAsync(async (req, res) => {
+  await CustomerService.setPrice(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Price saved");
+});
+
+const turnOffApp = catchAsync(async (req, res) => {
+  await CustomerService.turnOffApp(readId(req), req.body.password, adminOf(res), visitorOf(res));
+  answer(res, "Authenticator app turned off");
+});
+
+const prices = catchAsync(async (_req, res) => answer(res, "Prices", await PriceService.get()));
+
+const savePrices = catchAsync(async (req, res) => {
+  await PriceService.save(req.body, adminOf(res), visitorOf(res));
+  answer(res, "Prices start at midnight");
+});
+
+const readBusiness = (req: Request) => z.uuid().nullable().catch(null).parse(req.query.customer);
+
+const log = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { entries, total } = await LogService.list(readTab(req, LOG_TABS), readBusiness(req), paging);
+  answerPage(res, "Who did what", entries, paging, total);
+});
+
+export const AdminController = {
+  today,
+  stopAll,
+  allowAll,
+  checks,
+  check,
+  showNid,
+  paper,
+  decide,
+  recharges,
+  acceptRecharge,
+  closeRecharge,
+  campaigns,
+  releaseCampaign,
+  refuseCampaign,
+  rules,
+  setRules,
+  customers,
+  customer,
+  suspend,
+  allow,
+  changeBalance,
+  setPrice,
+  turnOffApp,
+  prices,
+  savePrices,
+  log,
+};

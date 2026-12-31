@@ -1,5 +1,6 @@
 import express, { Router } from "express";
 import { AccountRoutes } from "../module/account/account.route.js";
+import { AdminRoutes } from "../module/admin/admin.route.js";
 import { ApiKeyRoutes } from "../module/apikey/apikey.route.js";
 import { AuthRoutes } from "../module/auth/auth.route.js";
 import { CampaignRoutes } from "../module/campaign/campaign.route.js";
@@ -25,6 +26,7 @@ const moduleRoutes = [
   { path: "/replies", route: ReplyRoutes },
   { path: "/api-keys", route: ApiKeyRoutes },
   { path: "/webhook", route: WebhookRoutes },
+  { path: "/admin", route: AdminRoutes },
 ];
 
 moduleRoutes.forEach(({ path, route }) => router.use(path, smallBody, route));
