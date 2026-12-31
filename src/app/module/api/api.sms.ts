@@ -6,6 +6,7 @@ import type { Caller } from "../../middleware/checkKey.js";
 import { readRef, refOf } from "../sms/sms.ref.js";
 import { isScam } from "../sms/sms.rules.js";
 import { queueOne } from "../sms/sms.send.js";
+import { forbidHarm, forbidScam } from "../watch/watch.flag.js";
 import type { SmsInput } from "./api.validation.js";
 
 /** What a developer sees of an SMS. Names are written the way most APIs do it. */
@@ -39,7 +40,9 @@ async function send(input: SmsInput, onceKey: string | null, { keyId, isTest, bu
   const earlier = onceKey ? await findSame(input, keyId, onceKey) : null;
   if (earlier) return view(earlier);
   if (input.sender && input.sender !== business.senderName) throw new AppError("SENDER_NOT_ON");
-  if (isScam(input.text)) throw new AppError("TEXT_NOT_ALLOWED");
+  const who = { businessId: business.id, kind: "API" as const, apiKeyId: keyId, isTest };
+  await forbidHarm([input.text], who);
+  await forbidScam([input.text], who, isScam);
   try {
     return view(await queueOne({ businessId: business.id, phone: input.to, text: input.text, sender: input.sender, apiKeyId: keyId, onceKey, isTest }));
   } catch (error) {

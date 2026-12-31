@@ -7,6 +7,7 @@ import type { Caller } from "../../middleware/checkKey.js";
 import { keyedHash, sameText } from "../../utils/secrets.js";
 import { readRef, refOf } from "../sms/sms.ref.js";
 import { sendOne } from "../sms/sms.send.js";
+import { forbidHarm } from "../watch/watch.flag.js";
 import { API_LIMITS, countedAs } from "./api.limits.js";
 import type { OtpInput, VerifyInput } from "./api.validation.js";
 
@@ -31,6 +32,7 @@ const hashOf = (phone: string, code: string) => keyedHash(`otp:${phone}:${code}`
 
 async function start({ to: phone, length, language, brand }: OtpInput, caller: Caller): Promise<OtpAnswer> {
   const { keyId, isTest, business } = caller;
+  if (brand) await forbidHarm([brand], { businessId: business.id, kind: "API", apiKeyId: keyId, isTest });
   await countTry(API_LIMITS.codes, `${countedAs(caller)}:${phone}`);
   await countTry(API_LIMITS.codesPerDay, `${countedAs(caller)}:${phone}`);
   const code = isTest ? TEST_CODE.slice(0, length) : makeCode(length);
