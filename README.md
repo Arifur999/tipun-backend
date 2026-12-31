@@ -107,14 +107,14 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 | `POST /areas`                                 | Asks what it would cost. Takes no money                                             |
 | `POST /areas/:id/accept`                      | Says yes to the price on the screen and sets the money aside. `/cancel` before that |
 | `GET /api-keys`                               | The API keys, without the keys themselves                                           |
-| `POST /api-keys`                              | Makes a key and shows it this one time                                              |
+| `POST /api-keys`                              | Makes a key and shows it this one time. A live key needs the password               |
 | `GET /api-keys/:id`                           | One key                                                                             |
-| `PUT /api-keys/:id`                           | Changes its name, servers and daily limit                                           |
-| `POST /api-keys/:id/turn`                     | Turns it on or off                                                                  |
+| `PUT /api-keys/:id`                           | Changes its name, servers and daily limit. A live key needs the password            |
+| `POST /api-keys/:id/turn`                     | Turns it on or off. Turning a live key on needs the password                        |
 | `GET /webhook`                                | Where we tell the customer's server what happened                                   |
-| `PUT /webhook`                                | Sets that address. The first time it shows the secret                               |
+| `PUT /webhook`                                | Sets that address, with the password. The first time it shows the secret            |
 | `DELETE /webhook`                             | Stops telling                                                                       |
-| `POST /webhook/secret`                        | Makes a new secret. The old one works for 24 more hours                             |
+| `POST /webhook/secret`                        | Makes a new secret, with the password. The old one works for 24 more hours          |
 | `POST /webhook/test`                          | Sends a test message and says how the server answered                               |
 | `GET /kyc`                                    | How far the identity check is                                                       |
 | `PUT /kyc/:step/files/:kind`                  | Saves one photo or PDF. The file is the whole body, up to 2.5 MB                    |
@@ -137,7 +137,7 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 
 ### For a Super Admin
 
-These need the role and an authenticator app. What moves money or opens something again also needs the password.
+These need the role and an authenticator app. What moves money, opens something again or decides about a flagged customer also needs the password.
 
 | Address                             | What it does                                                                      |
 | ----------------------------------- | --------------------------------------------------------------------------------- |
@@ -187,10 +187,12 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 
 - Only a hash of a key is stored. A lost key cannot be shown again, only replaced.
 - A live key works from 1 to 10 IP addresses its owner names, and spends at most its daily limit. Requests at the same moment cannot get past it.
-- A test key sends nothing and costs nothing. Its code is always `123456`, and numbers ending in 0000 fail.
-- One phone gets at most 5 codes in 10 minutes and 20 a day from one customer. A code allows five tries in five minutes.
+- A stolen login is not enough for a live key or the webhook. Making, changing or turning on one asks for the password again.
+- A test key sends nothing and costs nothing. Its code is always the first digits of `12345678`, and numbers ending in 0000 fail. It has 2,000 tries a day, and what it did is deleted after 30 days.
+- One phone gets at most 5 codes in 10 minutes and 20 a day from one customer, and 50 SMS a day. A code allows five tries in five minutes.
 - Test keys work from anywhere, so they have limits of their own and never see the real balance. A lost one cannot stop real SMS.
 - An SMS that could not leave within 5 minutes is not sent any more, and its money goes back.
+- The name in front of a code may hold no link and no phone number.
 - Webhooks go only to public addresses. The address is checked again at the moment of connecting, and redirects are not followed.
 - Webhook secrets are encrypted with AES-256-GCM.
 

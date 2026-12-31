@@ -20,9 +20,9 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - **Answer the same whether a number or email is known or not**, until the person has proven who they are.
 - One exception, on purpose: login tries are counted per person, so someone who fills up a number can see that an email belongs to it. Counting them apart would give a stranger twice the tries.
 - `User.email` holds only a confirmed address. A typed one waits in `pendingEmail`, and nothing may be sent to it except the confirm link. Super Admin included, every user needs a `TwoFactor` row, or the lock after five wrong codes does not work for them.
-- `/admin` is closed without the role and an authenticator app (`checkAdmin`). Nothing on the web can make a Super Admin, only `scripts/makeAdmin.ts`, and only `scripts/turnOffApp.ts` helps one who lost the app. A new admin address that moves money or opens something again asks `requirePassword`, stopping something never does.
+- `/admin` is closed without the role and an authenticator app (`checkAdmin`). Nothing on the web can make a Super Admin, only `scripts/makeAdmin.ts`, and only `scripts/turnOffApp.ts` helps one who lost the app. A new admin address that moves money, opens something again or decides about a customer who was flagged asks `requirePassword`. Stopping something never does.
 - Everything a Super Admin changes is written down with `logActivity` in the same transaction, with a `note` that says what exactly. The log cannot be changed, so nothing secret may go into a note. Hide actions a customer should not see in `safety.service.ts`.
-- Suspending someone also deletes their sessions and `trust-device-` rows, or the old ones work again after the suspension.
+- Suspending someone and letting them in again both go through `setStatus`, which calls `shutOut`: no session, remembered device, half-finished login or waiting email from before may work afterwards.
 - Anything a stranger can repeat needs `countTry` with a limit in the module's `*.limits.ts`. Count `visitor.network`, not `visitor.ip`: one IPv6 visitor has billions of addresses.
 - Tests that change something for every customer go in a file `*.alone.test.ts`, which runs after all others.
 - Codes and tokens are stored as a keyed hash (`keyedHash`) and compared with `sameText`. API keys are long enough for `plainHash`. What we must read again later is encrypted with `seal`. No code, key or secret in a log, an SMS row or an error.
@@ -33,11 +33,13 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - A sender name goes on an SMS only when it is exactly `business.senderName`. A Super Admin turns it on after the supplier has registered it. A name on the papers is only a wish.
 - A call costs one minute at most (`MAX_CALL_SECONDS`), and only when somebody picked up. The price is taken when it is planned, and `finish` in `call.send.ts` is the only place where a call ends. It writes the end down once, whoever tells it.
 - Nobody hears a recording before a Super Admin has listened to it. `soundOf` gives only approved ones, and `requireVoice` asks again when a campaign starts. An admin can take an approved one back at any time.
+- Whatever a customer writes is checked the way people see it: `smsText` takes hidden signs out with `visible`, and the word lists read `plain`. A new place where a customer writes something that is sent has to use `smsText` too.
+- Check long lists with `inPieces`. A list of 50,000 names checked in one go would leave everyone else without an answer.
 - What the keys mean in a campaign (`CAMPAIGN_KEYS`) is said in the recordings of customers, so it can never change.
 - A phone that rings wakes people up: calls go out only while `isDaytime`, also through `/v1`, and never to someone who asked to stop. A call can wait in line, so ask again right before the phone rings. In a campaign it never comes before its SMS, but it does come when that SMS could not be sent.
 - A call supplier goes in `lib/call.ts`: hang up after a minute, and tell the result once through `endCall`. We wait ten minutes for a result. One that comes later changes no money, but somebody who pressed 9 still has to be stopped.
 - "Stop all sending" for everyone (`lib/platform.ts`) and a suspension hold in the same places as `Business.stoppedAt`.
-- Every campaign goes through `doubtsAbout` when it starts. New spam rules belong in `sms.rules.ts`, with examples in its test of what must and must not be held.
+- Every campaign goes through `doubtsAbout` when it starts. New spam rules belong in `sms.rules.ts`, with examples in its test of what must and must not be held. Whether it goes to far more people than usual (`isFarMore`) is asked after `payFor`, inside the same transaction, or two campaigns started at the same moment would not see each other.
 - Threats, abuse and clear scams are refused at once with `forbidHarm` and `forbidScam`, wherever a customer writes something people will read. Each try is kept as a `Flag`. New words go in `watch.words.ts`, with examples of what must and must not be stopped. The customer is warned, but no answer, SMS or error may say that somebody looks at it.
 - After three harmful texts or ten tries, `Business.heldAt` stops the customer's sending in the same places as `stoppedAt`. Only an admin turns it on again. Scams alone never do this.
 - A supplier who reaches an area has no API, so orders by area (`module/area`) are done by hand. The customer pays only after a yes to exactly the price on the screen, and `AreaReview` gives back what was not used, once. Never show a customer `cost`, and never a number of someone in the area.
@@ -47,10 +49,11 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - What a customer or a key spent today is changed only by `lib/dailySpend.ts`. What comes back goes through `unspendToday` and `giveBack` with the day it was spent.
 - What a customer may do depends on `Business.level`. Only `KycReview.decide` changes it. New things that cost money or reach strangers start with `requireVerified`.
 - NID numbers and papers never go into a log, an error, a mail or an answer to the website. `KycReview.open` is the only way to a file, and it writes down who looked.
-- Something important in an account changes only after `requirePassword`. Turning the authenticator app off, or making new backup codes, needs a code as well.
+- Something important in an account changes only after `requirePassword`. That includes a live key (making it, changing it, turning it on) and the webhook with its secret: whoever has them can spend the money or read the answers. Turning the authenticator app off, or making new backup codes, needs a code as well.
 - Someone with an authenticator app never gets a login code by SMS, or a stolen SIM card would be enough to get in.
 - A confirmed email stays in use until the new one is confirmed. `Me.email` is the one that works, `Me.newEmail` the one that waits.
 - Logging a device out also forgets the remembered devices (`trust-device-` rows), except the one that asks.
+- A test key costs nothing, so it needs an end: `API_LIMITS.testsPerDay`, and `removeExpired` deletes what it did after 30 days.
 - Every price a key pays goes through `spend` and `giveBack`, together with `moveMoney`.
 - Tell a customer's server something with `tell(tx, ...)`, in the transaction of the change itself. Requests to an address a customer typed go only through `bring`, which keeps us out of private networks.
 - Work that goes on after the answer runs in `inBackground`, so the server can finish it before it stops. It must also survive being cut off: leave a row that a round in `server.ts` picks up.
@@ -58,6 +61,7 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - **Money moves only through `moveMoney()`**, inside the transaction it belongs to and with a `reference` that can exist once. Never write `Business.balance` yourself. Amounts travel as text (`toFixed(2)`).
 - A `StoppedNumber` gets nothing from that customer's campaigns, whatever list it is in. Check it when sending, not when saving a list.
 - **An SMS goes out at most once.** It is claimed (`SENDING`) before the supplier gets it, and one without an answer is never sent again and never charged. Campaigns send only through `sendDue`, from 9 AM to 9 PM and one campaign per customer in a round. SMS and codes through `/v1` may go out at any hour and also to stopped numbers, because someone is waiting for them.
+- Whether a campaign may send is written in one place, `campaign.mayRun.ts`. It is asked when a round picks a campaign and once more when it takes the messages.
 - A campaign takes the most it can cost when it starts and gives back the rest in `settle`, once.
 - Bodies are at most 20 kB. A module that needs more reads its own body after the login check, like `module/contacts` and `module/kyc`.
 - Only `payment.check` decides whether something was paid, never what comes back through a browser.
