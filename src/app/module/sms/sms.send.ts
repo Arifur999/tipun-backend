@@ -53,6 +53,9 @@ async function refuse(sms: Sms, problem: string) {
   });
 }
 
+/** A name can be taken away while an SMS under it still waits. Then it does not go out at all. */
+const mayUseName = async ({ businessId, sender }: Sms) => !sender || (await prisma.business.count({ where: { id: businessId, senderName: sender } })) > 0;
+
 /**
  * Hands one claimed SMS to the supplier and writes down what came of it. When the supplier does not answer, we cannot know
  * whether it went out. We never send it again, because two of the same SMS are worse than one that is missing, and we do not charge for it.
@@ -61,7 +64,8 @@ async function refuse(sms: Sms, problem: string) {
 export async function handOver(sms: Sms, { mayWait }: { mayWait: boolean }) {
   let result: SmsResult;
   try {
-    result = await (sms.isTest ? supplier.pretend : supplier.deliver)(sms.phone, sms.text, sms.sender);
+    if (!(await mayUseName(sms))) result = { state: "REFUSED", problem: "SENDER_NOT_ON" };
+    else result = await (sms.isTest ? supplier.pretend : supplier.deliver)(sms.phone, sms.text, sms.sender);
   } catch (error) {
     logger.error(`No answer from the supplier for SMS ${sms.id}`, error);
     result = { state: "REFUSED", problem: "NO_ANSWER" };
