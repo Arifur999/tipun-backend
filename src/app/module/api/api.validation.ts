@@ -1,0 +1,58 @@
+import { z } from "zod";
+import { normalizePhone, toEnglishDigits } from "../../utils/phone.js";
+import { smsText } from "../sms/sms.validation.js";
+
+/** A request without JSON gets these words. Everything else keeps its own. */
+const needsJson = {
+  error: ({ code }: { code?: string }) => (code === "invalid_type" ? "Send JSON, with the header Content-Type: application/json" : undefined),
+};
+
+/** These words reach developers as they are, right after the name of the field. */
+const to = z.string('must be a mobile number in quotes, like "01712345678"').transform((value, context) => {
+  const number = value.length <= 30 ? normalizePhone(value) : null;
+  if (number) return number;
+  context.addIssue({ code: "custom", message: "must be a Bangladeshi mobile number, like 01712345678" });
+  return z.NEVER;
+});
+
+const sms = z.strictObject({ to, text: smsText }, needsJson);
+
+const otp = z.strictObject(
+  {
+    to,
+    length: z.int("must be a number from 4 to 8").min(4, "must be a number from 4 to 8").max(8, "must be a number from 4 to 8").default(6),
+    language: z.enum(["bn", "en"], 'must be "bn" or "en"').default("bn"),
+    /** The name in front of the code, when it should not be the name of the business */
+    brand: z
+      .string("must be a text")
+      .trim()
+      .min(2, "must have 2 to 30 letters")
+      .max(30, "must have 2 to 30 letters")
+      .regex(/^[\p{L}\p{M}\p{N} .&'-]+$/u, "can have only letters, digits, spaces and . & ' -")
+      .optional(),
+  },
+  needsJson,
+);
+
+const verify = z.strictObject(
+  {
+    id: z.string("must be the id you got when the code was sent").max(60, "must be the id you got when the code was sent"),
+    code: z
+      .string('must be a code in quotes, like "482913"')
+      .transform((code) => toEnglishDigits(code).trim())
+      .refine((code) => /^\d{4,8}$/.test(code), "must have 4 to 8 digits"),
+  },
+  needsJson,
+);
+
+/** The Idempotency-Key header. Without one every request sends an SMS. */
+const onceKey = z
+  .string()
+  .regex(/^[\x21-\x7e]{1,100}$/, "must have 1 to 100 letters, digits or signs and no spaces")
+  .nullable();
+
+export const ApiValidation = { sms, otp, verify, onceKey: z.object({ "Idempotency-Key": onceKey }) };
+
+export type SmsInput = z.output<typeof sms>;
+export type OtpInput = z.output<typeof otp>;
+export type VerifyInput = z.output<typeof verify>;
