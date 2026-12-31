@@ -1,10 +1,10 @@
-import type { SmsReply, SmsStatus } from "../../../generated/prisma/client.js";
+import type { BusinessKind, SmsReply, SmsStatus } from "../../../generated/prisma/client.js";
 
 /** Taka as text with both paisa digits */
 type Taka = string;
 
-/** NEXT waits for its start time, LIVE is sending. */
-export type CampaignState = "DRAFT" | "NEXT" | "LIVE" | "PAUSED" | "FINISHED" | "CANCELLED";
+/** REVIEW waits until one of us has read it, NEXT waits for its start time, LIVE is sending. */
+export type CampaignState = "DRAFT" | "REVIEW" | "NEXT" | "LIVE" | "PAUSED" | "FINISHED" | "CANCELLED";
 
 /** What a draft costs if it starts now */
 export interface PriceView {
@@ -35,6 +35,8 @@ export interface CampaignDetail extends CampaignView {
   listId: string | null;
   text: string;
   hasLink: boolean;
+  /** Why we did not let it go out, for the customer to read */
+  refusedFor: string | null;
   settledAt: Date | null;
   /** Why it does not move right now: it goes on at 9 AM, or tomorrow when this customer sent all they may today */
   waitsFor: "MORNING" | "TOMORROW" | null;
@@ -52,4 +54,19 @@ export interface CampaignSmsView {
   reply: SmsReply | null;
   sentAt: Date | null;
   repliedAt: Date | null;
+}
+
+/** A campaign that waits for a Super Admin */
+export interface ReviewView {
+  id: string;
+  business: { id: string; name: string; kind: BusinessKind; createdAt: Date };
+  text: string;
+  /** The first few SMS exactly as people would get them */
+  examples: string[];
+  people: number;
+  held: Taka;
+  /** Names of the rules it met */
+  doubts: string[];
+  startAt: Date | null;
+  since: Date;
 }
