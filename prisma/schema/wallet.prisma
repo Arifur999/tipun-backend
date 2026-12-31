@@ -52,6 +52,10 @@ model Recharge {
   status      RechargeStatus @default(PENDING)
   /// The payment company's own number for this payment. Unique, so one payment never counts for two recharges.
   supplierRef String?        @unique
+  /// What the payment company says was paid, only when that is not the amount of this recharge. A person has to look at it.
+  paidAmount  Decimal?       @db.Decimal(12, 2)
+  /// When our own check last asked the payment company
+  checkedAt   DateTime?      @db.Timestamptz(3)
   settledAt   DateTime?      @db.Timestamptz(3)
   createdAt   DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
