@@ -54,7 +54,11 @@ async function get(ref: string, { business, isTest }: Caller) {
   return view(sms);
 }
 
-async function balance({ business }: Caller) {
+/** With a test key the balance is always this. The real one is nobody's business when such a key gets lost. */
+const TEST_BALANCE = "100.00";
+
+async function balance({ business, isTest }: Caller) {
+  if (isTest) return { balance: TEST_BALANCE };
   const { balance } = await prisma.business.findUniqueOrThrow({ where: { id: business.id }, select: { balance: true } });
   return { balance: balance.toFixed(2) };
 }
