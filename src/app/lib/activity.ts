@@ -1,47 +1,68 @@
 import { prisma, type Tx } from "./prisma.js";
 
-export type Action =
-  | "account.created"
-  | "login"
-  | "login.blocked"
-  | "login.code_blocked"
-  | "logout"
-  | "device.logged_out"
-  | "password.changed"
-  | "email.changed"
-  | "email.confirmed"
-  | "app.on"
-  | "app.off"
-  | "app.new_codes"
-  | "recharge.started"
-  | "list.saved"
-  | "list.deleted"
-  | "number.stopped"
-  | "number.allowed"
-  | "campaign.started"
-  | "campaign.cancelled"
-  | "key.created"
-  | "key.changed"
-  | "key.on"
-  | "key.off"
-  | "webhook.changed"
-  | "webhook.secret"
-  | "webhook.removed"
-  | "sending.stopped"
-  | "sending.allowed"
-  | "limit.changed"
-  | "kyc.submitted"
-  | "kyc.opened"
-  | "kyc.approved"
-  | "kyc.sent_back";
+export type ActionGroup = "login" | "kyc" | "money" | "sending";
+
+/** Everything we write down, and under which heading a Super Admin finds it */
+export const ACTIONS = {
+  "account.created": "login",
+  login: "login",
+  "login.blocked": "login",
+  "login.code_blocked": "login",
+  logout: "login",
+  "device.logged_out": "login",
+  "password.changed": "login",
+  "email.changed": "login",
+  "email.confirmed": "login",
+  "app.on": "login",
+  "app.off": "login",
+  "app.new_codes": "login",
+  "customer.suspended": "login",
+  "customer.allowed": "login",
+  "recharge.started": "money",
+  "recharge.accepted": "money",
+  "recharge.closed": "money",
+  "balance.changed": "money",
+  "price.changed": "money",
+  "price.agreed": "money",
+  "limit.changed": "money",
+  "list.saved": "sending",
+  "list.deleted": "sending",
+  "number.stopped": "sending",
+  "number.allowed": "sending",
+  "campaign.started": "sending",
+  "campaign.cancelled": "sending",
+  "campaign.released": "sending",
+  "campaign.refused": "sending",
+  "key.created": "sending",
+  "key.changed": "sending",
+  "key.on": "sending",
+  "key.off": "sending",
+  "webhook.changed": "sending",
+  "webhook.secret": "sending",
+  "webhook.removed": "sending",
+  "sending.stopped": "sending",
+  "sending.allowed": "sending",
+  "platform.stopped": "sending",
+  "platform.allowed": "sending",
+  "rules.changed": "sending",
+  "kyc.submitted": "kyc",
+  "kyc.opened": "kyc",
+  "kyc.nid_seen": "kyc",
+  "kyc.approved": "kyc",
+  "kyc.sent_back": "kyc",
+} satisfies Record<string, ActionGroup>;
+
+export type Action = keyof typeof ACTIONS;
 
 interface Entry {
   action: Action;
   userId: string;
   businessId?: string;
+  /** What exactly, only for the list of a Super Admin. Never an NID, a password or a code. */
+  note?: string;
   visitor: { ip: string; userAgent: string };
 }
 
 /** Writes down who did what. Pass the transaction when the note must only exist together with the change itself. */
-export const logActivity = ({ action, userId, businessId, visitor }: Entry, db: Tx = prisma) =>
-  db.activityLog.create({ data: { action, userId, businessId, ipAddress: visitor.ip, userAgent: visitor.userAgent } });
+export const logActivity = ({ action, userId, businessId, note, visitor }: Entry, db: Tx = prisma) =>
+  db.activityLog.create({ data: { action, userId, businessId, note, ipAddress: visitor.ip, userAgent: visitor.userAgent } });
