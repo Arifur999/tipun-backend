@@ -3,6 +3,8 @@ import type { Action } from "../../lib/activity.js";
 export interface SafetyView {
   /** Since when nothing goes out. Null when everything runs. */
   stoppedAt: Date | null;
+  /** We stopped the sending of every customer, so theirs waits as well */
+  stoppedByUs: boolean;
   dailyLimit: string | null;
   spentToday: string;
 }

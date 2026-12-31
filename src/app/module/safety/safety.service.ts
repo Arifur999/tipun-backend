@@ -1,6 +1,7 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import { logActivity, type Action } from "../../lib/activity.js";
 import { spentToday } from "../../lib/dailySpend.js";
+import { readPlatform } from "../../lib/platform.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Paging } from "../../shared/paging.js";
@@ -11,8 +12,13 @@ import { SAFETY_LIMITS } from "./safety.limits.js";
 import type { LimitInput } from "./safety.validation.js";
 
 async function get(me: Customer): Promise<SafetyView> {
-  const business = await prisma.business.findUniqueOrThrow({ where: { id: me.business.id } });
-  return { stoppedAt: business.stoppedAt, dailyLimit: business.dailyLimit?.toFixed(2) ?? null, spentToday: spentToday(business) };
+  const [business, platform] = await Promise.all([prisma.business.findUniqueOrThrow({ where: { id: me.business.id } }), readPlatform()]);
+  return {
+    stoppedAt: business.stoppedAt,
+    stoppedByUs: platform.stoppedAt !== null,
+    dailyLimit: business.dailyLimit?.toFixed(2) ?? null,
+    spentToday: spentToday(business),
+  };
 }
 
 /** Nothing goes out from this moment on, not from campaigns and not from API keys. No password: in an emergency every second counts. */
@@ -45,6 +51,8 @@ async function setLimit({ dailyLimit, password }: LimitInput, me: Customer, visi
   });
 }
 
+/** One for every paper we look at would bury the rest */
+const OURS: string[] = ["kyc.opened", "kyc.nid_seen"] satisfies Action[];
 const FROM_STRANGERS: string[] = ["login.blocked", "login.code_blocked"] satisfies Action[];
 
 function whoDid(action: string, role: string | undefined): ActivityView["by"] {
@@ -56,8 +64,7 @@ function whoDid(action: string, role: string | undefined): ActivityView["by"] {
 async function activity(me: Customer, { take, skip }: Paging) {
   const where: Prisma.ActivityLogWhereInput = {
     OR: [{ businessId: me.business.id }, { userId: me.id, businessId: null }],
-    // One for every paper that is looked at would bury the rest
-    action: { not: "kyc.opened" satisfies Action },
+    action: { notIn: OURS },
   };
   const [rows, total] = await Promise.all([
     prisma.activityLog.findMany({ where, include: { user: { select: { role: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take, skip }),
