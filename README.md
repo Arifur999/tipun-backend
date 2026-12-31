@@ -35,6 +35,8 @@ All under `/api/v1`. Everything in `/auth` needs the header `x-web-key`, which o
 | `POST /auth/login/verify`    | Checks the code and logs in, can remember the device |
 | `GET /auth/me`               | The logged-in person and their business              |
 | `POST /auth/logout`          | Ends the login on the server                         |
+| `POST /auth/email/confirm`   | Confirms the email with the link from the mail       |
+| `POST /auth/email/resend`    | Sends that mail again                                |
 | `POST /auth/password/forgot` | Mails a link that works for 15 minutes               |
 | `POST /auth/password/reset`  | Sets a new password and logs every device out        |
 
@@ -45,6 +47,8 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - Passwords are at least 12 characters, not easy to guess, and stored as a scrypt hash.
 - Every new device needs a code from the phone. Five wrong codes lock this step for 15 minutes.
 - Tries are counted in the database per person and per IP address, so more servers do not mean more tries.
+- An email works for login and password links only after the link in the mail was opened.
+- All strangers together can make us send at most 200 sign up SMS an hour, so nobody can run up the bill.
 - Sign up and "forgot password" answer the same for people who have an account and people who do not.
 - Sessions live in the database. Logging out, a new password or a suspension ends them at once.
 
