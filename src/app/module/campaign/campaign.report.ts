@@ -1,0 +1,100 @@
+import { Prisma, SmsReply, SmsStatus, type Campaign } from "../../../generated/prisma/client.js";
+import { isDaytime } from "../../lib/daytime.js";
+import { prisma } from "../../lib/prisma.js";
+import type { Paging } from "../../shared/paging.js";
+import type { Customer } from "../auth/auth.interface.js";
+import { hasLink } from "../sms/sms.text.js";
+import { findMine } from "./campaign.draft.js";
+import type { CampaignDetail, CampaignSmsView, CampaignState, CampaignView } from "./campaign.interface.js";
+
+const stateOf = ({ status, startAt }: Campaign): CampaignState => {
+  if (status !== "ACTIVE") return status;
+  return startAt && startAt > new Date() ? "NEXT" : "LIVE";
+};
+
+const viewOf = (campaign: Campaign): CampaignView => ({
+  id: campaign.id,
+  name: campaign.name,
+  state: stateOf(campaign),
+  startAt: campaign.startAt,
+  people: campaign.people,
+  held: campaign.held.toFixed(2),
+  spent: campaign.spent?.toFixed(2) ?? null,
+  createdAt: campaign.createdAt,
+});
+
+/** The tabs above the list */
+const tabs = {
+  all: () => ({}),
+  live: () => ({ OR: [{ status: "ACTIVE" as const, startAt: { lte: new Date() } }, { status: "PAUSED" as const }] }),
+  next: () => ({ status: "ACTIVE" as const, startAt: { gt: new Date() } }),
+  done: () => ({ status: { in: ["FINISHED" as const, "CANCELLED" as const] } }),
+  draft: () => ({ status: "DRAFT" as const }),
+} satisfies Record<string, () => Prisma.CampaignWhereInput>;
+export const CAMPAIGN_TABS = Object.keys(tabs) as [keyof typeof tabs];
+
+async function all(tab: keyof typeof tabs, me: Customer, { take, skip }: Paging) {
+  const where = { businessId: me.business.id, ...tabs[tab]() };
+  const [rows, total] = await Promise.all([
+    prisma.campaign.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take, skip }),
+    prisma.campaign.count({ where }),
+  ]);
+  return { campaigns: rows.map(viewOf), total };
+}
+
+const zeros = <T extends string>(names: T[]) => Object.fromEntries(names.map((name) => [name, 0])) as Record<T, number>;
+
+/** One campaign with what came of it so far. */
+async function get(id: string, me: Customer): Promise<CampaignDetail> {
+  const campaign = await findMine(id, me);
+  const groups = await prisma.sms.groupBy({ by: ["status", "reply"], where: { campaignId: id }, _count: true, _sum: { price: true } });
+  const counts = zeros(Object.values(SmsStatus));
+  const replies = zeros(Object.values(SmsReply));
+  let spentSoFar = new Prisma.Decimal(0);
+  for (const { status, reply, _count, _sum } of groups) {
+    counts[status] += _count;
+    if (reply) replies[reply] += _count;
+    if (status === "SENT") spentSoFar = spentSoFar.plus(_sum.price ?? 0);
+  }
+  return {
+    ...viewOf(campaign),
+    listId: campaign.listId,
+    text: campaign.text,
+    hasLink: hasLink(campaign.text),
+    settledAt: campaign.settledAt,
+    sleeping: !isDaytime(new Date()),
+    spentSoFar: spentSoFar.toFixed(2),
+    counts,
+    replies,
+  };
+}
+
+/** The tabs above the people */
+const results = {
+  all: {},
+  confirmed: { reply: "CONFIRMED" },
+  cancelled: { reply: "CANCELLED" },
+  none: { status: "SENT", reply: null },
+  unsent: { status: { in: ["REFUSED", "STOPPED", "CANCELLED"] } },
+} satisfies Record<string, Prisma.SmsWhereInput>;
+export const RESULT_TABS = Object.keys(results) as [keyof typeof results];
+
+const shown = { id: true, name: true, phone: true, status: true, reply: true, sentAt: true, repliedAt: true } as const;
+
+async function people(id: string, tab: keyof typeof results, me: Customer, { take, skip }: Paging) {
+  await findMine(id, me);
+  const where = { campaignId: id, ...results[tab] };
+  const [rows, total] = await Promise.all([
+    prisma.sms.findMany({ where, select: shown, orderBy: { id: "asc" }, take, skip }) satisfies Promise<CampaignSmsView[]>,
+    prisma.sms.count({ where }),
+  ]);
+  return { people: rows, total };
+}
+
+/** Everyone at once, for the Excel file. */
+async function everyone(id: string, me: Customer): Promise<CampaignSmsView[]> {
+  await findMine(id, me);
+  return prisma.sms.findMany({ where: { campaignId: id }, select: shown, orderBy: { id: "asc" } });
+}
+
+export const ReportService = { all, get, people, everyone };
