@@ -17,6 +17,18 @@ export const smsText = {
     language === "bn"
       ? "Tipun পাসওয়ার্ড বদলানো হয়েছে। আপনি না করলে এখনই জানান।"
       : "Your Tipun password was changed. If this was not you, contact us right away.",
+  newLogin: (language: Language) =>
+    language === "bn"
+      ? "Tipun অ্যাকাউন্টে নতুন লগইন হয়েছে। আপনি না হলে পাসওয়ার্ড বদলান।"
+      : "Someone just logged in to your Tipun account. If this was not you, change your password now.",
+  appOn: (language: Language) =>
+    language === "bn"
+      ? "Tipun লগইনে এখন অ্যাপের কোড লাগবে। আপনি না করলে এখনই জানান।"
+      : "Your Tipun login now asks for a code from your authenticator app. If this was not you, contact us right away.",
+  appOff: (language: Language) =>
+    language === "bn"
+      ? "Tipun লগইনে অ্যাপের কোড বন্ধ হয়েছে। আপনি না করলে এখনই জানান।"
+      : "Your Tipun login no longer asks for your authenticator app. If this was not you, contact us right away.",
   /** With a reason the papers came back */
   kyc: (language: Language, reason: string | null) => {
     if (language === "bn") return reason ? `Tipun: কাগজে একটু সমস্যা আছে। ${reason}` : "Tipun: আপনার কাগজ ঠিক আছে। প্যানেলে গিয়ে কাজ শুরু করুন।";
@@ -46,6 +58,18 @@ export const resetMail = (language: Language, url: string) =>
     : {
         subject: "Set a new password",
         text: `Open this link to set a new password. It works for 15 minutes.\n\n${url}\n\nIf you did not ask for this, you can ignore it.`,
+      };
+
+/** To the old address, so a thief cannot quietly take an account over */
+export const emailChangedMail = (language: Language, newEmail: string) =>
+  language === "bn"
+    ? {
+        subject: "আপনার ইমেইল বদলানো হয়েছে",
+        text: `আপনার Tipun অ্যাকাউন্টের ইমেইল এখন ${newEmail}। এই ঠিকানা দিয়ে আর লগইন করা যাবে না।\n\nআপনি না করলে এখনই আমাদের জানান।`,
+      }
+    : {
+        subject: "Your email was changed",
+        text: `Your Tipun account now uses ${newEmail}. This address no longer works for login.\n\nIf this was not you, contact us right away.`,
       };
 
 export const confirmMail = (language: Language, url: string) =>
