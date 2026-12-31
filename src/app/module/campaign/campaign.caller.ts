@@ -23,7 +23,7 @@ const findDue = (now: Date) => prisma.$queryRaw<Due[]>`
     SELECT DISTINCT ON ("businessId") id, "businessId", "voiceId" FROM campaigns
     WHERE status = 'ACTIVE' AND "settledAt" IS NULL AND "callAfter" IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM platform WHERE "stoppedAt" IS NOT NULL)
-      AND EXISTS (SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND "suspendedAt" IS NULL)
+      AND EXISTS (SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND "suspendedAt" IS NULL AND "heldAt" IS NULL)
       AND EXISTS (SELECT 1 FROM calls WHERE "campaignId" = campaigns.id AND ${isDue(now)})
     ORDER BY "businessId", random()
   ) due ORDER BY random() LIMIT ${CUSTOMERS}`;

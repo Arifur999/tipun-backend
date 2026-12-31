@@ -28,7 +28,7 @@ const findDue = (now: Date) => prisma.$queryRaw<Due[]>`
     WHERE status = 'ACTIVE' AND "settledAt" IS NULL AND "startAt" <= ${now}
       AND NOT EXISTS (SELECT 1 FROM platform WHERE "stoppedAt" IS NOT NULL)
       AND EXISTS (
-        SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND "suspendedAt" IS NULL AND (level = 'FULL' OR ${DAILY_SMS} > (
+        SELECT 1 FROM businesses WHERE businesses.id = campaigns."businessId" AND "stoppedAt" IS NULL AND "suspendedAt" IS NULL AND "heldAt" IS NULL AND (level = 'FULL' OR ${DAILY_SMS} > (
           SELECT COALESCE(SUM(parts), 0) FROM sms
           WHERE sms."businessId" = businesses.id AND NOT "isTest" AND "claimedAt" >= ${startOfDhakaDay()} AND sms.status IN ('SENDING', 'SENT')
         )))

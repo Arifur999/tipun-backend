@@ -7,7 +7,7 @@ export async function findQuiet(businessIds: string[]) {
   const [{ stoppedAt }, stopped] = await Promise.all([
     readPlatform(),
     prisma.business.findMany({
-      where: { id: { in: businessIds }, OR: [{ stoppedAt: { not: null } }, { suspendedAt: { not: null } }] },
+      where: { id: { in: businessIds }, OR: [{ stoppedAt: { not: null } }, { suspendedAt: { not: null } }, { heldAt: { not: null } }] },
       select: { id: true },
     }),
   ]);
