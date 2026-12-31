@@ -24,6 +24,8 @@ const reason = z
   .max(200)
   .regex(/^\P{Cc}*$/u);
 
+const seenAt = z.iso.datetime().transform((value) => new Date(value));
+
 /** By hand only small amounts, so a stolen login or a zero too many does little harm. More comes in as a recharge. */
 export const MAX_BY_HAND = 10_000;
 
@@ -34,8 +36,13 @@ const rate = z
 export const AdminValidation = {
   password: z.object({ password }),
   reason: z.object({ reason }),
+  /** Harmful puts the customer in the list of accounts to watch, and the SMS about it is a warning */
+  refuse: z.object({ reason, harmful: z.boolean().default(false) }),
+  /** What was on the screen, so a try that came in meanwhile stays open */
+  fine: z.object({ seenAt }),
+  warn: z.object({ seenAt, reason }),
   /** Null approves. The time says which papers the admin looked at. */
-  decide: z.object({ submittedAt: z.iso.datetime().transform((value) => new Date(value)), reason: reason.nullable() }),
+  decide: z.object({ submittedAt: seenAt, reason: reason.nullable() }),
   acceptRecharge: z.object({
     /** Only for a bank transfer: what the bank statement says */
     bank: z

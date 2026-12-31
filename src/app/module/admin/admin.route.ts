@@ -25,17 +25,22 @@ router.post("/recharges/:id/close", validateRequest(AdminValidation.reason), Adm
 
 router.get("/campaigns", AdminController.campaigns);
 router.post("/campaigns/:id/release", AdminController.releaseCampaign);
-router.post("/campaigns/:id/refuse", validateRequest(AdminValidation.reason), AdminController.refuseCampaign);
+router.post("/campaigns/:id/refuse", validateRequest(AdminValidation.refuse), AdminController.refuseCampaign);
 router.get("/rules", AdminController.rules);
 router.put("/rules", validateRequest(AdminValidation.rules), AdminController.setRules);
 
 router.get("/voices", AdminController.voices);
 router.get("/voices/:id/sound", AdminController.voiceSound);
 router.post("/voices/:id/approve", AdminController.approveVoice);
-router.post("/voices/:id/refuse", validateRequest(AdminValidation.reason), AdminController.refuseVoice);
+router.post("/voices/:id/refuse", validateRequest(AdminValidation.refuse), AdminController.refuseVoice);
+
+router.get("/watch", AdminController.watched);
+router.post("/watch/:id/fine", validateRequest(AdminValidation.fine), AdminController.watchFine);
+router.post("/watch/:id/warn", validateRequest(AdminValidation.warn), AdminController.watchWarn);
 
 router.get("/customers", AdminController.customers);
 router.get("/customers/:id", AdminController.customer);
+router.get("/customers/:id/messages", AdminController.messages);
 router.post("/customers/:id/suspend", validateRequest(AdminValidation.reason), AdminController.suspend);
 router.post("/customers/:id/allow", validateRequest(AdminValidation.password), AdminController.allow);
 router.post("/customers/:id/balance", validateRequest(AdminValidation.changeBalance), AdminController.changeBalance);

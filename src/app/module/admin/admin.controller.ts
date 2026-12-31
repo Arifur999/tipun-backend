@@ -12,6 +12,7 @@ import { CHECK_TABS, KycReview } from "../kyc/kyc.review.js";
 import { sendSound } from "../voice/voice.controller.js";
 import { VOICE_TABS, VoiceReview } from "../voice/voice.review.js";
 import { RECHARGE_TABS, RechargeReview } from "../wallet/wallet.review.js";
+import { WATCH_TABS, WatchReview } from "../watch/watch.review.js";
 import { CUSTOMER_TABS, CustomerService } from "./admin.customers.js";
 import { LOG_TABS, LogService } from "./admin.log.js";
 import { PriceService } from "./admin.prices.js";
@@ -87,7 +88,7 @@ const releaseCampaign = catchAsync(async (req, res) => {
 });
 
 const refuseCampaign = catchAsync(async (req, res) => {
-  await ReviewService.refuse(readId(req), req.body.reason, adminOf(res), visitorOf(res));
+  await ReviewService.refuse(readId(req), req.body, adminOf(res), visitorOf(res));
   answer(res, "Campaign refused");
 });
 
@@ -107,7 +108,7 @@ const approveVoice = catchAsync(async (req, res) => {
 });
 
 const refuseVoice = catchAsync(async (req, res) => {
-  await VoiceReview.decide(readId(req), req.body.reason, adminOf(res), visitorOf(res));
+  await VoiceReview.decide(readId(req), req.body, adminOf(res), visitorOf(res));
   answer(res, "Recording refused");
 });
 
@@ -116,6 +117,29 @@ const rules = catchAsync(async (_req, res) => answer(res, "What holds a campaign
 const setRules = catchAsync(async (req, res) => {
   await ReviewService.setRules(req.body, adminOf(res), visitorOf(res));
   answer(res, "Rules saved");
+});
+
+/** The id is the one of the customer. */
+const watched = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { watched: data, total } = await WatchReview.list(readTab(req, WATCH_TABS), paging);
+  answerPage(res, "Customers who tried something that is not allowed", data, paging, total);
+});
+
+const watchFine = catchAsync(async (req, res) => {
+  await WatchReview.decide(readId(req), { seenAt: req.body.seenAt, reason: null }, adminOf(res), visitorOf(res));
+  answer(res, "Nothing wrong after all");
+});
+
+const watchWarn = catchAsync(async (req, res) => {
+  await WatchReview.decide(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Warning sent");
+});
+
+const messages = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { texts, total } = await WatchReview.sentTexts(readId(req), paging, adminOf(res), visitorOf(res));
+  answerPage(res, "What this customer sent", texts, paging, total);
 });
 
 const customers = catchAsync(async (req, res) => {
@@ -196,6 +220,10 @@ export const AdminController = {
   refuseVoice,
   rules,
   setRules,
+  watched,
+  watchFine,
+  watchWarn,
+  messages,
   customers,
   customer,
   suspend,
