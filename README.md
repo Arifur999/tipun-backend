@@ -1,6 +1,6 @@
 # Tipun API
 
-The API behind [Tipun](https://github.com/Arifur999/tipun): accounts, login and, later, SMS, voice calls and OTP.
+The API behind [Tipun](https://github.com/Arifur999/tipun): accounts, login, SMS campaigns, an SMS and OTP API for the software of customers and, later, voice calls.
 
 Express 5, TypeScript, Prisma 7, PostgreSQL 18 and Better Auth.
 
@@ -12,7 +12,7 @@ You need Node 22 or newer, pnpm and Docker.
 
 ```bash
 pnpm install
-cp .env.example .env      # then fill in AUTH_SECRET and WEB_APP_KEY, the file says how
+cp .env.example .env      # then fill in AUTH_SECRET, WEB_APP_KEY and DATA_KEY, the file says how
 pnpm db:up
 pnpm migrate
 pnpm dev
@@ -20,9 +20,27 @@ pnpm dev
 
 Login codes show up in the terminal.
 
-## Addresses
+On Windows, Node 24.15.0 sometimes stops all by itself in the middle of `pnpm test`, without a failed test. Run it again, or use another version. On Linux it does not happen.
 
-All under `/api/v1`. Everything in `/auth`, `/wallet`, `/contacts`, `/campaigns` and `/replies` needs the header `x-web-key`, which only the website knows.
+## Addresses for the software of customers
+
+All under `/v1`, with the header `Authorization: Bearer sk_live_...` or `sk_test_...`. The website explains them at `/docs`.
+
+| Address               | What it does                                                                  |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `POST /v1/sms`        | Sends one SMS. The header `Idempotency-Key` keeps a repeat from sending twice |
+| `GET /v1/sms/:id`     | What became of it                                                             |
+| `POST /v1/otp`        | Makes a code and sends it                                                     |
+| `POST /v1/otp/verify` | Says whether a code is right                                                  |
+| `GET /v1/balance`     | The balance                                                                   |
+
+An error looks like `{ "error": "not_enough_balance", "message": "...", "request_id": "..." }`.
+
+We tell a customer's own server about `sms.sent`, `sms.failed` and `sms.reply`, signed with `X-Signature: t=<seconds>,v1=<HMAC SHA-256 of "<seconds>.<body>">`. Without a 2xx answer we try again after 1, 5, 30, 120, 360 and 720 minutes.
+
+## Addresses for the website
+
+All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, which only the website knows.
 
 | Address                                       | What it does                                                          |
 | --------------------------------------------- | --------------------------------------------------------------------- |
@@ -65,6 +83,16 @@ All under `/api/v1`. Everything in `/auth`, `/wallet`, `/contacts`, `/campaigns`
 | `GET /campaigns/:id`                          | One campaign with its results                                         |
 | `GET /campaigns/:id/people`                   | What happened with each person, in pages                              |
 | `GET /campaigns/:id/everyone`                 | The same for everyone at once, for the Excel file                     |
+| `GET /api-keys`                               | The API keys, without the keys themselves                             |
+| `POST /api-keys`                              | Makes a key and shows it this one time                                |
+| `GET /api-keys/:id`                           | One key                                                               |
+| `PUT /api-keys/:id`                           | Changes its name, servers and daily limit                             |
+| `POST /api-keys/:id/turn`                     | Turns it on or off                                                    |
+| `GET /webhook`                                | Where we tell the customer's server what happened                     |
+| `PUT /webhook`                                | Sets that address. The first time it shows the secret                 |
+| `DELETE /webhook`                             | Stops telling                                                         |
+| `POST /webhook/secret`                        | Makes a new secret. The old one works for 24 more hours               |
+| `POST /webhook/test`                          | Sends a test message and says how the server answered                 |
 | `GET /replies/:code`                          | The page behind the link in an SMS                                    |
 | `POST /replies/:code`                         | Takes the answer of the person who got the SMS                        |
 
@@ -79,6 +107,15 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - All strangers together can make us send at most 200 sign up SMS an hour, so nobody can run up the bill.
 - Sign up and "forgot password" answer the same for people who have an account and people who do not.
 - Sessions live in the database. Logging out, a new password or a suspension ends them at once.
+
+## How API keys are guarded
+
+- Only a hash of a key is stored. A lost key cannot be shown again, only replaced.
+- A live key works from 1 to 10 IP addresses its owner names, and spends at most its daily limit. Requests at the same moment cannot get past it.
+- A test key sends nothing and costs nothing. Its code is always `123456`, and numbers ending in 0000 fail.
+- One phone gets at most 5 codes in 10 minutes and 20 a day from one customer. A code allows five tries in five minutes.
+- Webhooks go only to public addresses. The address is checked again at the moment of connecting, and redirects are not followed.
+- Webhook secrets are encrypted with AES-256-GCM.
 
 ## How money is guarded
 
