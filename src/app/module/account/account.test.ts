@@ -141,6 +141,12 @@ describe("devices", () => {
     expect((await login(browser, form.phone)).body.data.step).toBe("done");
   });
 
+  it("shows the network of a long address in its short form", async () => {
+    const { browser, userId } = await newCustomer();
+    await prisma.session.updateMany({ where: { userId }, data: { ipAddress: "2001:0db8:0001:0002:0000:0000:0000:0000" } });
+    expect((await account(browser)).devices).toMatchObject([{ ip: "2001:db8:1:2" }]);
+  });
+
   it("logs all the others out in one go", async () => {
     const { form, browser: first } = await signUpConfirmed();
     const { browser } = await logIn(form.phone);

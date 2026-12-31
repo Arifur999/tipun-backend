@@ -2,13 +2,21 @@ import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { auth } from "../../lib/auth.js";
 import { prisma } from "../../lib/prisma.js";
+import { networkOf } from "../../lib/throttle.js";
 import { authHeaders } from "../auth/auth.better.js";
 import type { Login, Me, Visitor } from "../auth/auth.interface.js";
 import type { Device } from "./account.interface.js";
 
 async function all({ me, sessionId }: Login): Promise<Device[]> {
   const sessions = await prisma.session.findMany({ where: { userId: me.id, expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" } });
-  return sessions.map(({ id, userAgent, ipAddress, createdAt }) => ({ id, userAgent, ip: ipAddress, since: createdAt, isThis: id === sessionId }));
+  return sessions.map(({ id, userAgent, ipAddress, createdAt }) => ({
+    id,
+    userAgent,
+    // Better Auth keeps only the network of a long address and fills the rest with zeros
+    ip: ipAddress && networkOf(ipAddress),
+    since: createdAt,
+    isThis: id === sessionId,
+  }));
 }
 
 /**
