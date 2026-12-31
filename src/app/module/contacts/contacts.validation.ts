@@ -1,0 +1,43 @@
+import { z } from "zod";
+import { normalizePhone } from "../../utils/phone.js";
+
+export const MAX_PEOPLE = 10_000;
+/** In all lists of one customer together */
+export const MAX_STORED = 200_000;
+
+/** Names end up inside an SMS, so nothing invisible and nothing that looks like code. */
+const words = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .regex(/^[^\p{Cc}<>]*$/u);
+
+const personName = words(60)
+  .nullish()
+  .transform((name) => name || null);
+
+const phone = z
+  .string()
+  .max(30)
+  .transform((value, context) => {
+    const number = normalizePhone(value);
+    if (number) return number;
+    context.addIssue({ code: "custom", message: "Not a Bangladeshi mobile number" });
+    return z.NEVER;
+  });
+
+const list = z.object({
+  name: words(80).min(1),
+  /** One wrong number does not refuse the whole list. The service leaves it out and says how many there were. */
+  people: z
+    .array(z.object({ name: personName, phone: z.string().max(30) }))
+    .min(1)
+    .max(MAX_PEOPLE),
+});
+const person = z.object({ name: personName, phone });
+
+export const ContactValidation = { list, person, stopped: z.object({ phone }) };
+
+export type ListInput = z.output<typeof list>;
+export type PersonInput = z.output<typeof person>;
