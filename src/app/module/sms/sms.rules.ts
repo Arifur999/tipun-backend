@@ -72,8 +72,11 @@ export function isScam(text: string) {
   return sitesIn(text).some(isShort) || (met.includes("PRIZE") && met.length > 1);
 }
 
+/** "Never tell anyone your PIN, even if they say you won" is what a bank writes. Someone reads such a campaign first. */
+const WARNING = wordsOf("(?:never|do not|don['’]t) (?:ever )?(?:share|give|tell|send)", "দেবেন না|দিবেন না|বলবেন না|জানাবেন না|শেয়ার করবেন না");
+
 /** A prize for a PIN or a code. No honest shop writes that, so a campaign with it does not even wait for a Super Admin. */
 export function isClearScam(text: string) {
   const met = rulesMetBy(text);
-  return met.includes("PRIZE") && met.includes("SECRET");
+  return met.includes("PRIZE") && met.includes("SECRET") && !WARNING.test(plain(text));
 }
