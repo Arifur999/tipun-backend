@@ -1,5 +1,5 @@
 import { CallStatus, Prisma, SmsReply, SmsStatus, type Campaign } from "../../../generated/prisma/client.js";
-import { isDaytime } from "../../lib/daytime.js";
+import { isDaytime, nextDaytime } from "../../lib/daytime.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer } from "../auth/auth.interface.js";
@@ -58,8 +58,15 @@ async function waitsFor({ id, businessId }: Campaign) {
   return next && room !== null && next.parts > room ? "TOMORROW" : null;
 }
 
+/** When the phone of the next person rings: not at night, and not while the campaign stands still. */
+function nextCallOf({ status }: Campaign, plannedFor: Date | null) {
+  if (status !== "ACTIVE" || !plannedFor) return null;
+  return nextDaytime(new Date(Math.max(plannedFor.getTime(), Date.now())));
+}
+
 /** The calls of a campaign to people who did not answer its SMS */
-async function callsOf({ id, voiceId, callAfter }: Campaign) {
+async function callsOf(campaign: Campaign) {
+  const { id, voiceId, callAfter } = campaign;
   const calls = zeros(Object.values(CallStatus));
   if (!callAfter) return { call: null, nextCallAt: null, calls, spentOnCalls: 0 };
   const [groups, voice, next] = await Promise.all([
@@ -69,7 +76,7 @@ async function callsOf({ id, voiceId, callAfter }: Campaign) {
   ]);
   for (const { status, _count } of groups) calls[status] = _count;
   const spentOnCalls = groups.find(({ status }) => status === "ANSWERED")?._sum.price ?? 0;
-  return { call: { voiceId, name: voice?.name ?? null, after: callAfter }, nextCallAt: next._min.callAt, calls, spentOnCalls };
+  return { call: { voiceId, name: voice?.name ?? null, after: callAfter }, nextCallAt: nextCallOf(campaign, next._min.callAt), calls, spentOnCalls };
 }
 
 /** One campaign with what came of it so far. */

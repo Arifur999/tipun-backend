@@ -77,6 +77,14 @@ describe("a campaign with calls", () => {
     });
   });
 
+  it("says when the next call really comes, also when that is only the next morning", async () => {
+    const customer = await shop();
+    const id = await sent(customer);
+    await prisma.call.updateMany({ where: { campaignId: id }, data: { callAt: night } });
+    const morning = new Date(night.getTime() + 11 * HOUR).toISOString();
+    expect((await report(customer.browser, id)).nextCallAt).toBe(morning);
+  });
+
   it("calls only who did not answer, waits as long as it should, and gives back the rest", async () => {
     const customer = await shop();
     const { browser, businessId } = customer;
@@ -229,7 +237,9 @@ describe("a campaign with calls", () => {
     const customer = await shop();
     const { browser, businessId } = customer;
     const id = await sent(customer);
+    expect((await report(browser, id)).nextCallAt).not.toBeNull();
     await browser.write(`/campaigns/${id}/move`, { to: "PAUSED" });
+    expect((await report(browser, id)).nextCallAt).toBeNull();
     await callDue(later);
     expect(called).not.toHaveBeenCalled();
     await browser.write(`/campaigns/${id}/cancel`);
