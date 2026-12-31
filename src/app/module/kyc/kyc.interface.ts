@@ -1,4 +1,4 @@
-import type { KycFileKind, KycStatus, KycStep } from "../../../generated/prisma/client.js";
+import type { AccountLevel, BusinessKind, KycFileKind, KycStatus, KycStep } from "../../../generated/prisma/client.js";
 
 /** What we keep encrypted about each step */
 export interface KycDetails {
@@ -24,4 +24,26 @@ export interface NewFile {
   step: KycStep;
   kind: KycFileKind;
   data: Buffer;
+}
+
+/** A step in the list of a Super Admin */
+export interface CheckView {
+  id: string;
+  step: KycStep;
+  status: KycStatus;
+  submittedAt: Date | null;
+  decidedAt: Date | null;
+  business: { id: string; name: string; kind: BusinessKind };
+}
+
+/** Everything about one step that a Super Admin needs to decide */
+export interface CheckDetail extends Omit<CheckView, "business"> {
+  reason: string | null;
+  decidedBy: string | null;
+  files: { kind: KycFileKind; type: string }[];
+  business: { id: string; name: string; kind: BusinessKind; level: AccountLevel; createdAt: Date };
+  person: { ownerName: string; nidEnding: string; nidLength: number } | null;
+  /** Only for the step with the business papers */
+  papers: KycDetails["PAPERS"] | null;
+  sameNid: { id: string; name: string; suspendedAt: Date | null }[];
 }
