@@ -4,8 +4,7 @@ import AppError from "../../errorHelpers/AppError.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry, refuseIfFull, type Limit } from "../../lib/throttle.js";
 import type { Visitor } from "../auth/auth.interface.js";
-import { refOf } from "../sms/sms.ref.js";
-import { tell } from "../webhook/webhook.events.js";
+import { saveReply, stopPerson } from "./reply.save.js";
 
 export const REPLY_LIMITS = {
   /** Links that do not exist, counted per network. Right ones are not counted: a phone company puts thousands of people behind one address. */
@@ -56,20 +55,12 @@ async function press(linkCode: string, visitor: Visitor) {
 /** People may change their mind. The last answer counts. */
 async function answer(linkCode: string, reply: SmsReply, visitor: Visitor) {
   const sms = await press(linkCode, visitor);
-  await prisma.$transaction(async (tx) => {
-    await tx.sms.update({ where: { id: sms.id }, data: { reply, repliedAt: new Date() } });
-    await tell(tx, sms.businessId, "sms.reply", { id: refOf("sms", sms), to: sms.phone.slice(3), answer: reply.toLowerCase() });
-  });
+  await prisma.$transaction((tx) => saveReply(tx, sms, reply));
 }
 
-/** No more campaigns from this customer. Only the person can undo it, so the customer cannot put them back. */
 async function stop(linkCode: string, visitor: Visitor) {
-  const { businessId, phone } = await press(linkCode, visitor);
-  await prisma.stoppedNumber.upsert({
-    where: { businessId_phone: { businessId, phone } },
-    create: { businessId, phone, byThemself: true },
-    update: { byThemself: true },
-  });
+  const sms = await press(linkCode, visitor);
+  await prisma.$transaction((tx) => stopPerson(tx, sms));
 }
 
 async function allow(linkCode: string, visitor: Visitor) {
