@@ -147,7 +147,7 @@ describe("calling someone", () => {
     };
     expect(await refusal({ to: "12345" })).toContain("to must be a Bangladeshi mobile number");
     for (const voice of [5, "", "Order\u0000confirm"]) expect(await refusal({ voice })).toBe("voice must be the name of a recording");
-    for (const keys of [["confirm"], { "10": "confirm" }, { a: "confirm" }, { "1": 5 }, { "1": "" }, { "1": "a\u0000b" }])
+    for (const keys of [["confirm"], { "10": "confirm" }, { a: "confirm" }, { "1": 5 }, { "1": "" }, { "1": "a\u0000b" }, { "1": "a\ud800" }])
       expect(await refusal({ keys })).toContain("must look like");
     expect(await refusal({ keys: { "1": "x".repeat(31) } })).toContain("30");
   });
