@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { Browser, fillUp, newCustomer } from "../../../test/website.js";
+import { prisma } from "../../lib/prisma.js";
+import { CONTACT_LIMITS } from "./contacts.limits.js";
+
+const people = [{ name: "রহিমা বেগম", phone: "01711000001" }, { name: "Karim", phone: "+8801711000002" }, { phone: "০১৭১১০০০০০৩" }];
+const save = (browser: Browser, form: object = {}) => browser.write("/contacts/lists", { name: "Winter offer", people, ...form });
+const numbers = (count: number) => Array.from({ length: count }, (_, n) => ({ name: `Person ${n}`, phone: `018${String(n).padStart(8, "0")}` }));
+
+describe("saving a list", () => {
+  it("keeps every person once and says what was left out", async () => {
+    const { browser } = await newCustomer();
+    const saved = await save(browser, { people: [...people, { name: "Rahima again", phone: "8801711000001" }, { name: "Landline", phone: "029123456" }] });
+    expect(saved.status).toBe(201);
+    expect(saved.body.data).toMatchObject({ people: 3, repeated: 1, wrong: 1 });
+
+    const inside = (await browser.read(`/contacts/lists/${saved.body.data.id}/people`)).body;
+    expect(inside.meta.total).toBe(3);
+    expect(inside.data.map((person: { name: string; phone: string }) => [person.name, person.phone])).toEqual([
+      ["রহিমা বেগম", "+8801711000001"],
+      ["Karim", "+8801711000002"],
+      [null, "+8801711000003"],
+    ]);
+  });
+
+  it("takes 10,000 people, in the order of the file, and not one more", async () => {
+    const { browser } = await newCustomer();
+    const saved = await save(browser, { people: numbers(10_000) });
+    expect(saved.body.data.people).toBe(10_000);
+    for (const page of [1, 250, 500]) {
+      const { data } = (await browser.read(`/contacts/lists/${saved.body.data.id}/people?page=${page}`)).body;
+      expect(data.map((person: { name: string }) => person.name)).toEqual(
+        numbers(page * 20)
+          .slice(-20)
+          .map(({ name }) => name),
+      );
+    }
+    expect((await save(browser, { name: "Too long", people: numbers(10_001) })).body.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("refuses a list without one good number, a used name and odd names", async () => {
+    const { browser } = await newCustomer();
+    expect((await save(browser, { people: [{ name: "Landline", phone: "029123456" }] })).body.code).toBe("VALIDATION_FAILED");
+    expect((await save(browser, { people: [] })).body.code).toBe("VALIDATION_FAILED");
+    expect((await save(browser, { name: " " })).body.code).toBe("VALIDATION_FAILED");
+    expect((await save(browser, { people: [{ name: "<script>", phone: "01711000001" }] })).body.code).toBe("VALIDATION_FAILED");
+    expect((await save(browser, { people: [{ name: "a\u0000b", phone: "01711000001" }] })).body.code).toBe("VALIDATION_FAILED");
+    expect((await browser.read("/contacts/lists")).body.data).toEqual([]);
+
+    await save(browser);
+    expect((await save(browser)).body.code).toBe("ALREADY_EXISTS");
+    const { browser: other } = await newCustomer();
+    expect((await save(other)).status).toBe(201);
+  });
+
+  it("stops someone who uploads list after list", async () => {
+    const { browser, businessId } = await newCustomer();
+    await fillUp(CONTACT_LIMITS.saveList, businessId);
+    expect((await save(browser)).body.code).toBe("TOO_MANY_TRIES");
+  });
+
+  it("asks for a login before it reads a large upload", async () => {
+    const answer = await save(new Browser(), { people: numbers(10_000) });
+    expect(answer.body.code).toBe("NOT_LOGGED_IN");
+  });
+});
+
+describe("a customer's lists", () => {
+  it("shows them newest first with how many people are in each", async () => {
+    const { browser } = await newCustomer();
+    await save(browser);
+    await save(browser, { name: "My team", people: people.slice(0, 1) });
+    const { data, meta } = (await browser.read("/contacts/lists")).body;
+    expect(data.map((list: { name: string; people: number }) => [list.name, list.people])).toEqual([
+      ["My team", 1],
+      ["Winter offer", 3],
+    ]);
+    expect(meta.total).toBe(2);
+  });
+
+  it("deletes a list with everyone in it", async () => {
+    const { browser } = await newCustomer();
+    const { id } = (await save(browser)).body.data;
+    expect((await browser.remove(`/contacts/lists/${id}`)).status).toBe(200);
+    expect((await browser.read(`/contacts/lists/${id}`)).body.code).toBe("NOT_FOUND");
+    expect(await prisma.contact.count({ where: { listId: id } })).toBe(0);
+    expect((await browser.remove(`/contacts/lists/${id}`)).body.code).toBe("NOT_FOUND");
+  });
+
+  it("keeps every door shut for another customer", async () => {
+    const { browser } = await newCustomer();
+    const { id } = (await save(browser)).body.data;
+    const [person] = (await browser.read(`/contacts/lists/${id}/people`)).body.data;
+    const { browser: stranger } = await newCustomer();
+    const answers = [
+      await stranger.read(`/contacts/lists/${id}`),
+      await stranger.read(`/contacts/lists/${id}/people`),
+      await stranger.write(`/contacts/lists/${id}/people`, { phone: "01711000009" }),
+      await stranger.remove(`/contacts/lists/${id}/people/${person.id}`),
+      await stranger.remove(`/contacts/lists/${id}`),
+    ];
+    expect(answers.map((answer) => answer.body.code)).toEqual(Array(5).fill("NOT_FOUND"));
+    expect((await browser.read(`/contacts/lists/${id}`)).body.data.people).toBe(3);
+  });
+});
