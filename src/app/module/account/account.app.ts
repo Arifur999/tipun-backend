@@ -7,9 +7,10 @@ import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import { clearTries, countTry } from "../../lib/throttle.js";
+import { endLoginSteps } from "../../lib/trust.js";
 import { authHeaders, callAuth } from "../auth/auth.better.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
-import { useAppCode } from "../auth/auth.app.js";
+import { useAppCode, useOnce } from "../auth/auth.app.js";
 import type { AppSetup } from "./account.interface.js";
 import { ACCOUNT_LIMITS } from "./account.limits.js";
 import { requirePassword } from "./account.password.js";
@@ -39,7 +40,10 @@ async function confirm({ code }: { code: string }, me: Me, visitor: Visitor) {
   // Without this, someone who never saw a secret could start guessing one
   if (!row.backupCodes) throw new AppError("STEP_EXPIRED");
   await countTry(ACCOUNT_LIMITS.code, me.id);
+  await useOnce(me.id, code);
   await callAuth(() => auth.api.verifyTOTP({ body: { code }, headers: authHeaders(visitor), returnHeaders: true }));
+  // Devices that were remembered after a code by SMS have never seen the app
+  await endLoginSteps(me.id);
   await clearTries(ACCOUNT_LIMITS.code, me.id);
   await logActivity({ action: "app.on", userId: me.id, businessId: me.business?.id, visitor });
   inBackground("Telling about the app", () => sms.send(me.phone, smsText.appOn(me.language)));
