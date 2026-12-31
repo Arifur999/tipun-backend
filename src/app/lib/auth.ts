@@ -47,13 +47,14 @@ const tipunPlugin = {
       if (!link || link.expiresAt <= new Date()) throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN" });
       return ctx.json({ userId: link.value });
     }),
-    /** Whether this browser is remembered for this person. The cookie is signed, and the row behind it says whose it is. */
-    isRememberedDevice: createAuthEndpoint.serverOnly({ method: "POST", body: z.object({ userId: z.string() }) }, async (ctx) => {
+    /** The row that says this browser is remembered for this person, or null. The cookie is signed, and the row says whose it is. */
+    findRememberedDevice: createAuthEndpoint.serverOnly({ method: "POST", body: z.object({ userId: z.string() }) }, async (ctx) => {
       const cookie = ctx.context.createAuthCookie("trust_device");
       const value = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
       const identifier = value ? value.split("!")[1] : undefined;
       const device = identifier?.startsWith("trust-device-") ? await ctx.context.internalAdapter.findVerificationValue(identifier) : null;
-      return ctx.json({ remembered: device?.value === ctx.body.userId && device.expiresAt > new Date() });
+      const isTheirs = device?.value === ctx.body.userId && device.expiresAt > new Date();
+      return ctx.json({ identifier: isTheirs ? device.identifier : null });
     }),
   },
 };
@@ -116,6 +117,7 @@ export const auth = betterAuth({
   },
   plugins: [
     twoFactor({
+      issuer: "Tipun",
       trustDeviceMaxAge: 30 * DAY,
       twoFactorCookieMaxAge: 10 * 60,
       accountLockout: { maxFailedAttempts: 5, durationSeconds: 15 * 60 },
