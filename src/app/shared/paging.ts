@@ -22,6 +22,12 @@ export const metaOf = ({ page, take }: Paging, total: number) => ({ page, limit:
 /** ?find=rahim, what someone looks for in a list. */
 export const readFind = (req: Request) => z.string().trim().max(60).catch("").parse(req.query.find);
 
+/** For `contains`, where % and _ would otherwise stand for any letters. */
+export const asTyped = (find: string) => find.replace(/[\\%_]/g, "\\$&");
+
+/** ?tab=done, one of the tabs above a list. Anything odd is the first one. */
+export const readTab = <T extends string>(req: Request, tabs: [T, ...T[]]) => z.enum(tabs).catch(tabs[0]).parse(req.query.tab);
+
 /** An id in the address. One that cannot exist is simply not found. */
 export function readId(req: Request, name = "id") {
   const id = z.uuid().safeParse(req.params[name]);

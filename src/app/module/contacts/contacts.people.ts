@@ -1,7 +1,7 @@
 import AppError from "../../errorHelpers/AppError.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
-import type { Paging } from "../../shared/paging.js";
+import { asTyped, type Paging } from "../../shared/paging.js";
 import { toEnglishDigits } from "../../utils/phone.js";
 import type { Customer } from "../auth/auth.interface.js";
 import type { PersonView } from "./contacts.interface.js";
@@ -15,7 +15,7 @@ function matching(find: string) {
   const digits = toEnglishDigits(find).replace(/[\s()+-]/g, "");
   if (/^\d+$/.test(digits)) return { phone: { contains: digits } };
   // The database reads % and _ as "anything" unless they are marked
-  return { name: { contains: find.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const } };
+  return { name: { contains: asTyped(find), mode: "insensitive" as const } };
 }
 
 /** The people in one list, in the order they were in the file. */

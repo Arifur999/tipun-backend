@@ -1,8 +1,7 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import status from "http-status";
-import { z } from "zod";
 import catchAsync from "../../shared/catchAsync.js";
-import { metaOf, readId, readPaging } from "../../shared/paging.js";
+import { metaOf, readId, readPaging, readTab } from "../../shared/paging.js";
 import sendResponse from "../../shared/sendResponse.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { DraftService } from "./campaign.draft.js";
@@ -11,11 +10,6 @@ import { RunService } from "./campaign.run.js";
 
 const customerOf = (res: Response) => res.locals.me as Customer;
 const visitorOf = (res: Response) => res.locals.visitor as Visitor;
-const readTab = <T extends string>(req: Request, tabs: [T]) =>
-  z
-    .enum(tabs)
-    .catch("all" as T)
-    .parse(req.query.tab);
 
 const campaigns = catchAsync(async (req, res) => {
   const paging = readPaging(req);
