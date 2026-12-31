@@ -55,11 +55,15 @@ async function finish(id: string, end: Pick<Prisma.CallUpdateManyMutationInput, 
 
 const refuse = (id: string, problem: string) => finish(id, { status: "REFUSED", problem });
 
-/** The supplier tells what became of a call. A key we did not ask for means nothing. */
+/**
+ * The supplier tells what became of a call. A key we did not ask for means nothing. Some tell it long after we gave up on the call:
+ * then the money stays where it is, but what the person pressed still counts.
+ */
 export async function endCall(id: string, { answered, seconds, pressed }: CallEnd) {
   if (!answered) return finish(id, { status: "MISSED" });
-  const call = await prisma.call.findUnique({ where: { id }, select: { keys: true, campaignId: true } });
+  const call = await prisma.call.findUnique({ where: { id } });
   const known = call && pressed && keysOf(call).includes(pressed) ? pressed : null;
+  if (call?.problem === "NO_RESULT") return prisma.$transaction((tx) => takeAnswer(tx, { ...call, pressed: known }));
   await finish(id, { status: "ANSWERED", seconds: Math.max(0, Math.round(seconds)), pressed: known });
 }
 

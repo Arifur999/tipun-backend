@@ -235,6 +235,22 @@ describe("a campaign with calls", () => {
     expect(await report(customer.browser, id)).toMatchObject({ state: "FINISHED", calls: { REFUSED: 3 }, spent: "1.20" });
   });
 
+  it("listens to who asks to stop, also when we hear of it long after we gave up", async () => {
+    const customer = await shop();
+    const id = await sent(customer);
+    called.mockResolvedValue({ state: "TAKEN", supplierRef: "slow" });
+    await callDue(later);
+    await prisma.call.updateMany({ where: { campaignId: id }, data: { claimedAt: new Date(Date.now() - 11 * 60_000) } });
+    await callDue(later);
+    const calls = await prisma.call.findMany({ where: { campaignId: id }, orderBy: { phone: "asc" } });
+    for (const [n, pressed] of ["9", "1", "5"].entries()) await endCall(calls[n]?.id ?? "", { answered: true, seconds: 12, pressed });
+    expect(await prisma.stoppedNumber.findMany({ where: { businessId: customer.businessId } })).toMatchObject([{ phone: RAHIMA, byThemself: true }]);
+    expect((await prisma.sms.findMany({ where: { campaignId: id }, orderBy: { phone: "asc" } })).map(({ reply }) => reply)).toEqual([null, "CONFIRMED", null]);
+    // The money was settled without these calls
+    await sendDue(later);
+    expect(await report(customer.browser, id)).toMatchObject({ state: "FINISHED", calls: { REFUSED: 3 }, spent: "1.20" });
+  });
+
   it("can be paused and cancelled while people still wait for their call", async () => {
     const customer = await shop();
     const { browser, businessId } = customer;
