@@ -29,7 +29,8 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - **`/v1` is a promise to customers.** Never rename or remove a field, an error word or an event there, only add. Their software reads it.
 - `req.ip` decides where an API key works, so `PROXY_HOPS` must be right on every server. Never read `X-Forwarded-For` yourself.
 - The price of an SMS is taken with `payFor()`. It also refuses SMS while the customer has stopped all sending, over the daily limit they set, before their NID is checked, and over 1,000 a day before their business papers are.
-- What an SMS costs comes from `smsRate(businessId)`. New prices start at midnight and never change SMS that are written down already. `lib/prices.ts` holds the first ones, for an empty table.
+- What an SMS costs comes from `smsRate(businessId, sender)`: the price we agreed on with this customer, or the usual one. An SMS under their own name (`BRAND_SMS`) has a price of its own. New prices start at midnight and never change SMS that are written down already. `lib/prices.ts` holds the first ones, for an empty table.
+- A sender name goes on an SMS only when it is exactly `business.senderName`. A Super Admin turns it on after the supplier has registered it. A name on the papers is only a wish.
 - A call costs one minute at most (`MAX_CALL_SECONDS`), and only when somebody picked up. The price is taken when it is planned, and `finish` in `call.send.ts` is the only place where a call ends. It writes the end down once, whoever tells it.
 - Nobody hears a recording before a Super Admin has listened to it. `soundOf` gives only approved ones, and `requireVoice` asks again when a campaign starts. An admin can take an approved one back at any time.
 - What the keys mean in a campaign (`CAMPAIGN_KEYS`) is said in the recordings of customers, so it can never change.
