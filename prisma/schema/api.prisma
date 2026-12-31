@@ -30,6 +30,7 @@ model ApiKey {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   sms      Sms[]
+  flags    Flag[]
   calls    Call[]
 
   @@index([businessId, createdAt])

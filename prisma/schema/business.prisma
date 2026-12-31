@@ -32,6 +32,8 @@ model Business {
   senderName  String?
   /// A Super Admin shut this customer out at this moment: nobody can log in and nothing goes out
   suspendedAt DateTime?    @db.Timestamptz(3)
+  /// They tried several texts we do not allow, so nothing goes out until a Super Admin has looked at them
+  heldAt      DateTime?    @db.Timestamptz(3)
   /// Websites in their campaigns that a Super Admin has looked at, such as "nusrat.example"
   knownLinks  String[]     @default([])
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
@@ -51,6 +53,7 @@ model Business {
   otps      Otp[]
   webhook   Webhook?
   kycChecks KycCheck[]
+  flags     Flag[]
 
   @@map("businesses")
 }

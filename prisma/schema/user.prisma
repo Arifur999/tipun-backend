@@ -42,6 +42,7 @@ model User {
   campaigns   Campaign[]
   apiKeys     ApiKey[]
   kycDecided  KycCheck[]
+  flags       Flag[]
 
   @@map("users")
 }

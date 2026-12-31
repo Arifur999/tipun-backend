@@ -1,0 +1,44 @@
+/// Where a text we do not allow came from
+enum FlagKind {
+  CAMPAIGN
+  /// From the customer's own software, also as the name in front of a code
+  API
+  /// A recording for calls
+  VOICE
+}
+
+/// What a Super Admin made of it
+enum FlagEnding {
+  FINE
+  WARNED
+  SUSPENDED
+}
+
+/// Something a customer tried to send that we do not allow, for a Super Admin to look at. The customer hears only that it did not go out.
+model Flag {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  businessId String      @db.Uuid
+  kind       FlagKind
+  /// HARM, SCAM, or MARKED when one of us said so
+  rule       String
+  text       String
+  /// How often exactly this was tried
+  times      Int         @default(1)
+  /// Who pressed the button, or the key their software used
+  userId     String?     @db.Uuid
+  apiKeyId   String?     @db.Uuid
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
+  lastAt     DateTime    @default(now()) @db.Timestamptz(3)
+  closedAt   DateTime?   @db.Timestamptz(3)
+  ending     FlagEnding?
+  /// What we wrote to the customer
+  reason     String?
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  apiKey   ApiKey?  @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, closedAt, lastAt])
+  @@index([closedAt])
+  @@map("flags")
+}
