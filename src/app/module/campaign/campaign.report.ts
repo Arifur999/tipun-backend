@@ -27,7 +27,7 @@ const viewOf = (campaign: Campaign): CampaignView => ({
 /** The tabs above the list */
 const tabs = {
   all: () => ({}),
-  live: () => ({ OR: [{ status: "ACTIVE" as const, startAt: { lte: new Date() } }, { status: "PAUSED" as const }] }),
+  live: () => ({ OR: [{ status: "ACTIVE" as const, startAt: { lte: new Date() } }, { status: { in: ["PAUSED" as const, "REVIEW" as const] } }] }),
   next: () => ({ status: "ACTIVE" as const, startAt: { gt: new Date() } }),
   done: () => ({ status: { in: ["FINISHED" as const, "CANCELLED" as const] } }),
   draft: () => ({ status: "DRAFT" as const }),
@@ -72,6 +72,7 @@ async function get(id: string, me: Customer): Promise<CampaignDetail> {
     listId: campaign.listId,
     text: campaign.text,
     hasLink: hasLink(campaign.text),
+    refusedFor: campaign.refusedFor,
     settledAt: campaign.settledAt,
     waitsFor: stateOf(campaign) === "LIVE" ? await waitsFor(campaign) : null,
     spentSoFar: spentSoFar.toFixed(2),
