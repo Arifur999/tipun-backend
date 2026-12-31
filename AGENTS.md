@@ -20,12 +20,18 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - **Answer the same whether a number or email is known or not**, until the person has proven who they are.
 - One exception, on purpose: login tries are counted per person, so someone who fills up a number can see that an email belongs to it. Counting them apart would give a stranger twice the tries.
 - `User.email` holds only a confirmed address. A typed one waits in `pendingEmail`, and nothing may be sent to it except the confirm link. Super Admin included, every user needs a `TwoFactor` row, or the lock after five wrong codes does not work for them.
+- `/admin` is closed without the role and an authenticator app (`checkAdmin`). Nothing on the web can make a Super Admin, only `scripts/makeAdmin.ts`. A new admin address that moves money or opens something again asks `requirePassword`, stopping something never does.
+- Everything a Super Admin changes is written down with `logActivity` in the same transaction, with a `note` that says what exactly. The log cannot be changed, so nothing secret may go into a note. Hide actions a customer should not see in `safety.service.ts`.
 - Suspending someone also deletes their sessions and `trust-device-` rows, or the old ones work again after the suspension.
 - Anything a stranger can repeat needs `countTry` with a limit in the module's `*.limits.ts`. Count `visitor.network`, not `visitor.ip`: one IPv6 visitor has billions of addresses.
+- Tests that change something for every customer go in a file `*.alone.test.ts`, which runs after all others.
 - Codes and tokens are stored as a keyed hash (`keyedHash`) and compared with `sameText`. API keys are long enough for `plainHash`. What we must read again later is encrypted with `seal`. No code, key or secret in a log, an SMS row or an error.
 - **`/v1` is a promise to customers.** Never rename or remove a field, an error word or an event there, only add. Their software reads it.
 - `req.ip` decides where an API key works, so `PROXY_HOPS` must be right on every server. Never read `X-Forwarded-For` yourself.
 - The price of an SMS is taken with `payFor()`. It also refuses SMS while the customer has stopped all sending, over the daily limit they set, before their NID is checked, and over 1,000 a day before their business papers are.
+- What an SMS costs comes from `smsRate(businessId)`. New prices start at midnight and never change SMS that are written down already. `lib/prices.ts` holds the first ones, for an empty table.
+- "Stop all sending" for everyone (`lib/platform.ts`) and a suspension hold in the same places as `Business.stoppedAt`.
+- Every campaign goes through `doubtsAbout` when it starts. New spam rules belong in `sms.rules.ts`, with examples in its test of what must and must not be held.
 - An SMS counts for the day it went out, and while it waits for the day it is planned for. Campaigns ask `roomToday` in every round, because one that was paused may meet a full day.
 - "Stop all sending" (`Business.stoppedAt`) has to hold everywhere at once: live keys, new SMS, SMS in line and running campaigns. Stopping needs no password and has no limit, going on needs the password.
 - What a customer or a key spent today is changed only by `lib/dailySpend.ts`. What comes back goes through `unspendToday` and `giveBack` with the day it was spent.
