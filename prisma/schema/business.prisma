@@ -1,0 +1,38 @@
+enum BusinessKind {
+  OWN_BUSINESS
+  SOFTWARE_COMPANY
+}
+
+enum MemberRole {
+  OWNER
+  STAFF
+}
+
+/// The customer. Everything sent, paid or stored later belongs to one business.
+model Business {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  name      String
+  kind      BusinessKind
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @db.Timestamptz(3)
+
+  members  BusinessMember[]
+  activity ActivityLog[]
+
+  @@map("businesses")
+}
+
+model BusinessMember {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  businessId String     @db.Uuid
+  userId     String     @db.Uuid
+  role       MemberRole
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+  @@index([userId])
+  @@map("business_members")
+}
