@@ -5,7 +5,7 @@ import app from "../app.js";
 import { auth } from "../app/lib/auth.js";
 import { mail } from "../app/lib/mail.js";
 import { prisma } from "../app/lib/prisma.js";
-import type { AccountLevel } from "../generated/prisma/client.js";
+import type { AccountLevel, Prisma } from "../generated/prisma/client.js";
 import { sms } from "../app/lib/sms.js";
 import type { Limit } from "../app/lib/throttle.js";
 import { keyedHash } from "../app/utils/secrets.js";
@@ -95,11 +95,10 @@ let hashed: Promise<string> | undefined;
 const passwordHash = () => (hashed ??= auth.$context.then(({ password }) => password.hash(PASSWORD)));
 
 /**
- * A logged-in customer put straight into the database. Tests that are not about signing up use this one:
+ * A logged-in person put straight into the database. Tests that are not about signing up use this one:
  * hashing passwords is slow on purpose, and hundreds of them would make every test run slow too.
- * All their papers are checked already, unless a test wants another level.
  */
-export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "OWN_BUSINESS", level: AccountLevel = "FULL") {
+async function newPerson({ appOn = false, ...more }: Partial<Prisma.UserCreateInput> & { appOn?: boolean }) {
   const { phone, email, businessName } = newForm();
   const token = randomBytes(24).toString("base64url");
   const id = randomUUID();
@@ -111,9 +110,9 @@ export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "O
       emailVerified: true,
       phone: saved(phone),
       accounts: { create: { accountId: id, providerId: "credential", password: await passwordHash() } },
-      twoFactor: { create: { secret: "none", backupCodes: "" } },
+      twoFactor: { create: { secret: "none", backupCodes: "", verified: appOn } },
       sessions: { create: { token, expiresAt: new Date(Date.now() + 86_400_000) } },
-      memberships: { create: { role: "OWNER", business: { create: { name: businessName, kind, level } } } },
+      ...more,
     },
     include: { memberships: true },
   });
@@ -122,6 +121,13 @@ export async function newCustomer(kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "O
   browser.cookies.set("tipun.session_token", encodeURIComponent(`${token}.${signature}`));
   return { browser, userId: user.id, businessId: user.memberships[0]?.businessId ?? "", phone: saved(phone), email };
 }
+
+/** All papers of this customer are checked already, unless a test wants another level. */
+export const newCustomer = (kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "OWN_BUSINESS", level: AccountLevel = "FULL") =>
+  newPerson({ memberships: { create: { role: "OWNER", business: { create: { name: "Nusrat Fashion", kind, level } } } } });
+
+/** A Super Admin with an authenticator app */
+export const newAdmin = ({ appOn = true } = {}) => newPerson({ name: "Sadia", role: "SUPER_ADMIN", appOn });
 
 /** Signs up and opens the link in the mail, so the email works for login and password links too. */
 export async function signUpConfirmed(form = newForm()) {
