@@ -1,5 +1,6 @@
 import { env } from "../../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
+import { RATES } from "../../lib/rates.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer } from "../auth/auth.interface.js";
 import type { WalletEntryView, WalletView } from "./wallet.interface.js";
@@ -9,6 +10,7 @@ async function get(me: Customer): Promise<WalletView> {
   const { balance } = await prisma.business.findUniqueOrThrow({ where: { id: me.business.id }, select: { balance: true } });
   return {
     balance: balance.toFixed(2),
+    prices: { sms: RATES.sms.toFixed(2), callMinute: RATES.callMinute.toFixed(2) },
     minRecharge: MIN_RECHARGE,
     maxRecharge: MAX_RECHARGE,
     methods: ["BKASH", "NAGAD", "CARD", ...(env.BANK_ACCOUNT ? (["BANK"] as const) : [])],

@@ -5,6 +5,8 @@ type Taka = string;
 
 export interface WalletView {
   balance: Taka;
+  /** What one SMS and one minute of calling cost */
+  prices: { sms: Taka; callMinute: Taka };
   minRecharge: number;
   maxRecharge: number;
   /** The ways to pay that work right now */
