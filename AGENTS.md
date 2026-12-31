@@ -25,6 +25,9 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - Codes and tokens are stored as a keyed hash (`keyedHash`) and compared with `sameText`. API keys are long enough for `plainHash`. What we must read again later is encrypted with `seal`. No code, key or secret in a log, an SMS row or an error.
 - **`/v1` is a promise to customers.** Never rename or remove a field, an error word or an event there, only add. Their software reads it.
 - `req.ip` decides where an API key works, so `PROXY_HOPS` must be right on every server. Never read `X-Forwarded-For` yourself.
+- The price of an SMS is taken with `payFor()`, which also keeps the daily number of SMS of customers whose business papers are not checked.
+- What a customer may do depends on `Business.level`. Only `KycReview.decide` changes it. New things that cost money or reach strangers start with `requireVerified`.
+- NID numbers and papers never go into a log, an error, a mail or an answer to the website. `KycReview.open` is the only way to a file, and it writes down who looked.
 - Every price a key pays goes through `spend` and `giveBack`, together with `moveMoney`.
 - Tell a customer's server something with `tell(tx, ...)`, in the transaction of the change itself. Requests to an address a customer typed go only through `bring`, which keeps us out of private networks.
 - Work that goes on after the answer runs in `inBackground`, so the server can finish it before it stops. It must also survive being cut off: leave a row that a round in `server.ts` picks up.
@@ -33,7 +36,7 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - A `StoppedNumber` gets nothing from that customer's campaigns, whatever list it is in. Check it when sending, not when saving a list.
 - **An SMS goes out at most once.** It is claimed (`SENDING`) before the supplier gets it, and one without an answer is never sent again and never charged. Campaigns send only through `sendDue`, from 9 AM to 9 PM and one campaign per customer in a round. SMS and codes through `/v1` may go out at any hour and also to stopped numbers, because someone is waiting for them.
 - A campaign takes the most it can cost when it starts and gives back the rest in `settle`, once.
-- Bodies are at most 20 kB. A module that needs more reads its own body after the login check, like `module/contacts`.
+- Bodies are at most 20 kB. A module that needs more reads its own body after the login check, like `module/contacts` and `module/kyc`.
 - Only `payment.check` decides whether something was paid, never what comes back through a browser.
 - Ids are `uuid(7)`, times are `Timestamptz(3)`, money is `Decimal`, tables are snake_case and plural.
 - Migrations only add. Never edit one that is on `main`, never `db push` or reset a shared database.
