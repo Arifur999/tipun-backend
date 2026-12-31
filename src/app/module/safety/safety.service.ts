@@ -51,8 +51,8 @@ async function setLimit({ dailyLimit, password }: LimitInput, me: Customer, visi
   });
 }
 
-/** One for every paper we look at would bury the rest */
-const OURS: string[] = ["kyc.opened", "kyc.nid_seen"] satisfies Action[];
+/** What we look at ourselves is nothing the customer did or has to know */
+const OURS: string[] = ["kyc.opened", "kyc.nid_seen", "log.downloaded", "messages.read", "watch.fine"] satisfies Action[];
 const FROM_STRANGERS: string[] = ["login.blocked", "login.code_blocked"] satisfies Action[];
 
 function whoDid(action: string, role: string | undefined): ActivityView["by"] {

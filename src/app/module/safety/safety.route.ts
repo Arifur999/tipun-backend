@@ -13,6 +13,7 @@ router.get("/", SafetyController.get);
 router.post("/stop", SafetyController.stop);
 router.post("/allow", validateRequest(SafetyValidation.allow), SafetyController.allow);
 router.put("/limit", validateRequest(SafetyValidation.limit), SafetyController.setLimit);
+router.get("/warning", SafetyController.warning);
 router.get("/activity", SafetyController.activity);
 
 export const SafetyRoutes = router;

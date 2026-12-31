@@ -4,6 +4,7 @@ import catchAsync from "../../shared/catchAsync.js";
 import { metaOf, readPaging } from "../../shared/paging.js";
 import sendResponse from "../../shared/sendResponse.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
+import { WatchService } from "../watch/watch.service.js";
 import { SafetyService } from "./safety.service.js";
 
 const customerOf = (res: Response) => res.locals.me as Customer;
@@ -34,4 +35,15 @@ const activity = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "What happened in your account", data: entries, meta: metaOf(paging, total) });
 });
 
-export const SafetyController = { get, stop, allow, setLimit, activity };
+const warning = catchAsync(async (_req, res) => {
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "Your warnings", data: await WatchService.mine(customerOf(res)) });
+});
+
+export const SafetyController = {
+  get,
+  stop,
+  allow,
+  setLimit,
+  warning,
+  activity,
+};
