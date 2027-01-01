@@ -23,10 +23,14 @@ const suppliers: Record<typeof env.SMS_SUPPLIER, Supplier> = {
 /** Hands an SMS of a customer to the supplier. */
 const deliver: Supplier = (...message) => suppliers[env.SMS_SUPPLIER](...message);
 
+/** The one answer after which an SMS may be sent again: it surely did not go out, and the number is fine. */
+export class SmsBusy extends Error {}
+
 /** Sends an SMS from Tipun itself, such as a login code. Throws when it did not go out. */
 async function send(to: string, text: string) {
   const result = await suppliers[env.SMS_SUPPLIER](to, text, null);
-  if (result.state !== "SENT") throw new Error(`The supplier did not take the SMS: ${result.state === "REFUSED" ? result.problem : result.state}`);
+  if (result.state === "BUSY") throw new SmsBusy("The supplier is too busy for an SMS");
+  if (result.state === "REFUSED") throw new Error(`The supplier did not take the SMS: ${result.problem}`);
 }
 
 export const sms = { send, deliver, pretend };
