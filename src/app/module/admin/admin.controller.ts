@@ -12,6 +12,7 @@ import { ReviewService } from "../campaign/campaign.review.js";
 import { CHECK_TABS, KycReview } from "../kyc/kyc.review.js";
 import { sendSound } from "../voice/voice.controller.js";
 import { VOICE_TABS, VoiceReview } from "../voice/voice.review.js";
+import { PAYOUT_TABS, PayoutReview } from "../wallet/wallet.payout.review.js";
 import { RECHARGE_TABS, RechargeReview } from "../wallet/wallet.review.js";
 import { WATCH_TABS, WatchReview } from "../watch/watch.review.js";
 import { CUSTOMER_TABS, CustomerService } from "./admin.customers.js";
@@ -75,6 +76,22 @@ const acceptRecharge = catchAsync(async (req, res) => {
 const closeRecharge = catchAsync(async (req, res) => {
   await RechargeReview.close(readId(req), req.body.reason, adminOf(res), visitorOf(res));
   answer(res, "Recharge closed");
+});
+
+const payouts = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { payouts: data, total } = await PayoutReview.list(readTab(req, PAYOUT_TABS), paging);
+  answerPage(res, "Money to send back", data, paging, total);
+});
+
+const sendPayout = catchAsync(async (req, res) => {
+  await PayoutReview.send(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Written down as sent");
+});
+
+const refusePayout = catchAsync(async (req, res) => {
+  await PayoutReview.refuse(readId(req), req.body.reason, adminOf(res), visitorOf(res));
+  answer(res, "The money is on the balance again");
 });
 
 const campaigns = catchAsync(async (req, res) => {
@@ -233,6 +250,9 @@ export const AdminController = {
   recharges,
   acceptRecharge,
   closeRecharge,
+  payouts,
+  sendPayout,
+  refusePayout,
   campaigns,
   releaseCampaign,
   refuseCampaign,

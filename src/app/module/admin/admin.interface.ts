@@ -24,7 +24,7 @@ export interface TodayView {
   costUnknown: boolean;
   /** Who spent the most today */
   top: { id: string; name: string; kind: BusinessKind; spent: Taka }[];
-  waiting: { kyc: number; oldestKyc: Date | null; campaigns: number; recharges: number; voices: number; watched: number; areas: number };
+  waiting: { kyc: number; oldestKyc: Date | null; campaigns: number; recharges: number; voices: number; watched: number; areas: number; payouts: number };
 }
 
 export interface CustomerView {

@@ -47,6 +47,19 @@ export const AdminValidation = {
       .nullable(),
     password,
   }),
+  payout: WalletValidation.payout,
+  /** How the money really went back */
+  sendPayout: z.object({
+    fee: taka(2),
+    reference: z
+      .string()
+      .trim()
+      .min(2)
+      .max(60)
+      .regex(/^[\w\-./ ]+$/),
+    password,
+  }),
+  closeAccount: z.object({ reason, password }),
   changeBalance: z.object({
     /** Made by the form, so pressing the button twice adds the money once */
     id: z.uuid(),
@@ -68,6 +81,8 @@ export const AdminValidation = {
   rules: z.object({ off: z.array(z.enum(RULES)).max(RULES.length), password }),
 };
 
+export type SendPayoutInput = z.output<typeof AdminValidation.sendPayout>;
+export type CloseInput = z.output<typeof AdminValidation.closeAccount>;
 export type BalanceInput = z.output<typeof AdminValidation.changeBalance>;
 export type OwnPricesInput = z.output<typeof AdminValidation.ownPrices>;
 export type SenderInput = z.output<typeof AdminValidation.sender>;

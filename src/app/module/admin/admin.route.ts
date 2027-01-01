@@ -23,6 +23,10 @@ router.get("/recharges", AdminController.recharges);
 router.post("/recharges/:id/accept", validateRequest(AdminValidation.acceptRecharge), AdminController.acceptRecharge);
 router.post("/recharges/:id/close", validateRequest(AdminValidation.reason), AdminController.closeRecharge);
 
+router.get("/payouts", AdminController.payouts);
+router.post("/payouts/:id/send", validateRequest(AdminValidation.sendPayout), AdminController.sendPayout);
+router.post("/payouts/:id/refuse", validateRequest(AdminValidation.reason), AdminController.refusePayout);
+
 router.get("/campaigns", AdminController.campaigns);
 router.post("/campaigns/:id/release", AdminController.releaseCampaign);
 router.post("/campaigns/:id/refuse", validateRequest(AdminValidation.refuse), AdminController.refuseCampaign);
