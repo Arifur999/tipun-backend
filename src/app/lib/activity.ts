@@ -26,6 +26,7 @@ export const ACTIONS = {
   "customer.warned": "sending",
   "watch.fine": "sending",
   "messages.read": "sending",
+  "number.searched": "sending",
   "recharge.started": "money",
   "recharge.accepted": "money",
   "recharge.closed": "money",

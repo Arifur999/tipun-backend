@@ -47,6 +47,8 @@ router.get("/watch", AdminController.watched);
 router.post("/watch/:id/fine", validateRequest(AdminValidation.fine), AdminController.watchFine);
 router.post("/watch/:id/warn", validateRequest(AdminValidation.warn), AdminController.watchWarn);
 
+router.get("/sent", AdminController.sentTo);
+
 router.get("/customers", AdminController.customers);
 router.get("/customers/:id", AdminController.customer);
 router.get("/customers/:id/messages", AdminController.messages);

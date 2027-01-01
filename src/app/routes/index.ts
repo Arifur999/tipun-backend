@@ -11,6 +11,7 @@ import { KycRoutes } from "../module/kyc/kyc.route.js";
 import { OverviewRoutes } from "../module/overview/overview.route.js";
 import { ReplyRoutes } from "../module/reply/reply.route.js";
 import { SafetyRoutes } from "../module/safety/safety.route.js";
+import { SentRoutes } from "../module/sent/sent.route.js";
 import { VoiceRoutes } from "../module/voice/voice.route.js";
 import { WalletRoutes } from "../module/wallet/wallet.route.js";
 import { WebhookRoutes } from "../module/webhook/webhook.route.js";
@@ -27,6 +28,7 @@ const moduleRoutes = [
   { path: "/overview", route: OverviewRoutes },
   { path: "/wallet", route: WalletRoutes },
   { path: "/campaigns", route: CampaignRoutes },
+  { path: "/sent", route: SentRoutes },
   { path: "/areas", route: AreaRoutes },
   { path: "/replies", route: ReplyRoutes },
   { path: "/api-keys", route: ApiKeyRoutes },

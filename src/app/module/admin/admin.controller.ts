@@ -10,6 +10,7 @@ import { AREA_TABS, AreaReview } from "../area/area.review.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { ReviewService } from "../campaign/campaign.review.js";
 import { CHECK_TABS, KycReview } from "../kyc/kyc.review.js";
+import { SentService } from "../sent/sent.service.js";
 import { sendSound } from "../voice/voice.controller.js";
 import { VOICE_TABS, VoiceReview } from "../voice/voice.review.js";
 import { PAYOUT_TABS, PayoutReview } from "../wallet/wallet.payout.review.js";
@@ -182,6 +183,12 @@ const messages = catchAsync(async (req, res) => {
   answerPage(res, "What this customer sent", texts, paging, total);
 });
 
+const sentTo = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { found, total } = await SentService.toNumber(readFind(req), adminOf(res), visitorOf(res), paging);
+  answerPage(res, "What this number got", found, paging, total);
+});
+
 const customers = catchAsync(async (req, res) => {
   const paging = readPaging(req);
   const { customers: data, total } = await CustomerService.list(readTab(req, CUSTOMER_TABS), readFind(req), paging);
@@ -301,6 +308,7 @@ export const AdminController = {
   watchFine,
   watchWarn,
   messages,
+  sentTo,
   customers,
   customer,
   suspend,

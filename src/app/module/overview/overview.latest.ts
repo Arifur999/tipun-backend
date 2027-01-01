@@ -6,7 +6,8 @@ const DAYS = 30;
 /** Whose messages. For one key also the ones of a test key, which never reach anybody. */
 type Whose = { businessId: string; apiKeyId: string } | { businessId: string; isTest: false };
 
-const about = { id: true, phone: true, claimedAt: true, campaign: { select: { name: true } }, apiKey: { select: { name: true } } } as const;
+/** What every SMS and every call has */
+export const about = { id: true, phone: true, claimedAt: true, campaign: { select: { name: true } }, apiKey: { select: { name: true } } } as const;
 
 interface Row {
   id: string;
@@ -16,7 +17,7 @@ interface Row {
   apiKey: { name: string } | null;
 }
 
-const viewOf = ({ id, phone, claimedAt, campaign, apiKey }: Row) => ({
+export const viewOf = ({ id, phone, claimedAt, campaign, apiKey }: Row) => ({
   id,
   phone,
   at: claimedAt ?? new Date(),
