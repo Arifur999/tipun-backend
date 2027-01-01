@@ -76,6 +76,18 @@ describe("login", () => {
     expect((await login(attacker, phone)).body.code).toBe("TOO_MANY_TRIES");
   });
 
+  it("does not show whose number belongs to a Super Admin once strangers have guessed too often", async () => {
+    const [{ userId, phone }, { form }] = [await newAdmin(), await signUp()];
+    await fillUp(LIMITS.loginAnywhere, userId);
+    await fillUp(LIMITS.loginAnywhere, await idOf(form.phone));
+    await fillUp(LIMITS.loginAnywhere, "+8801999999998");
+    const codes = [];
+    for (const number of [phone, form.phone, "+8801999999998"]) codes.push((await login(new Browser(), number, "not-the-password-9")).body.code);
+    expect(codes).toEqual(["TOO_MANY_TRIES", "TOO_MANY_TRIES", "TOO_MANY_TRIES"]);
+    // Nor does a customer learn that the password was right
+    expect((await login(new Browser(), form.phone)).body.code).toBe("TOO_MANY_TRIES");
+  });
+
   it("checks no more than five codes, also when many arrive at the same moment", async () => {
     const { form } = await signUp();
     const browser = new Browser();

@@ -53,17 +53,25 @@ async function login({ identifier, password }: LoginInput, visitor: Visitor): Pr
   const tries = await countTry(LIMITS.loginHere, here);
   const remembered = await auth.api.findRememberedDevice({ body: { userId: user?.id ?? "" }, headers });
   // A stranger who guesses from everywhere fills this one up. The owner's own devices do not have to wait for it, and neither does a
-  // Super Admin: nobody may shut out the one who can stop an attack, and their password alone opens nothing.
-  if (!remembered.identifier && !(user && provesEveryTime(user))) await countTry(LIMITS.loginAnywhere, who);
+  // Super Admin with the right password: nobody may shut out the one who can stop an attack, and their password alone opens nothing.
+  const full = remembered.identifier
+    ? null
+    : await countTry(LIMITS.loginAnywhere, who).then(
+        () => null,
+        (error: unknown) => error,
+      );
+  const email = full && !(user && provesEveryTime(user)) ? NOBODY : (user?.email ?? NOBODY);
 
-  const { response, cookies } = await callAuth(() =>
-    auth.api.signInEmail({ body: { email: user?.email ?? NOBODY, password }, headers, returnHeaders: true }),
-  ).catch((error: unknown) => {
-    // After the answer, so it takes no longer than for a number nobody has
-    if (user && tries === LIMITS.loginHere.max && isCode(error, "WRONG_LOGIN"))
-      inBackground("Noting a blocked login", () => logActivity({ action: "login.blocked", userId: user.id, visitor }));
-    throw error;
-  });
+  const { response, cookies } = await callAuth(() => auth.api.signInEmail({ body: { email, password }, headers, returnHeaders: true })).catch(
+    (error: unknown) => {
+      // Everyone who waits gets this answer, and after the same work, so it does not show whose number belongs to a Super Admin
+      if (full) throw full;
+      // After the answer, so it takes no longer than for a number nobody has
+      if (user && tries === LIMITS.loginHere.max && isCode(error, "WRONG_LOGIN"))
+        inBackground("Noting a blocked login", () => logActivity({ action: "login.blocked", userId: user.id, visitor }));
+      throw error;
+    },
+  );
   if (!user) throw new AppError("WRONG_LOGIN");
   await Promise.all([clearTries(LIMITS.loginHere, here), clearTries(LIMITS.loginAnywhere, who)]);
 
