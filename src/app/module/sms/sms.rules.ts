@@ -6,6 +6,9 @@ import { plain } from "../../utils/visible.js";
 export const TEXT_RULES = ["PRIZE", "SECRET", "LINK"] as const;
 export type TextRule = (typeof TEXT_RULES)[number];
 
+/** The word is over here. Bangla puts endings behind it, so most words of ours go without. */
+const END = "(?![\\p{L}\\p{M}])";
+
 /** A word of its own, in any script. "opinion" has no "pin" in it, but "পিনটা" has. */
 export const wordsOf = (latin: string, bangla: string) =>
   new RegExp(`(?<![a-z0-9])(?:${latin})(?![a-z])|(?<![\\p{L}\\p{M}])(?:${bangla.normalize("NFKC")})`, "iu");
@@ -14,7 +17,9 @@ const PRIZE = wordsOf(
   "lottery|lotto|jackpot|prizes?|winners?|you(?:'ve| have)? won|puroskar|jitechen|jitesen|lotari",
   "লটারি|লটারী|পুরস্কার|পুরষ্কার|জিতেছেন|জিতছেন|বিজয়ী|জ্যাকপট",
 );
-const SECRET = wordsOf("pin|pins|otp|passwords?|passcode|cvv|pin ?code", "পিন|ওটিপি|পাসওয়ার্ড|পাসকোড|গোপন (?:কোড|নম্বর|নাম্বার)");
+/** Pintu and Pinaki are names, so "পিন" has to end there */
+const PIN = `পিন(?:টা|টি|টার|টির|ের|ে|কে|ও|ই|গুলো|গুলি|কোড|নম্বর|নাম্বার)?${END}`;
+const SECRET = wordsOf("pin|pins|otp|passwords?|passcode|cvv|pin ?code", `${PIN}|ওটিপি|পাসওয়ার্ড|পাসকোড|গোপন (?:কোড|নম্বর|নাম্বার)`);
 /** "Your bKash account is blocked, verify now" */
 const SCARE =
   /(?:account|acount|অ্যাকাউন্ট|একাউন্ট|এ্যাকাউন্ট).{0,60}(?:block|suspend|verify|locked|close|বন্ধ|ব্লক|ভেরিফাই|লক)|(?:block|suspend|verify|ব্লক|ভেরিফাই).{0,60}(?:account|অ্যাকাউন্ট|একাউন্ট)/iu;
@@ -34,7 +39,25 @@ const SHARED =
 
 /** Endings that are surely a website. "in", "me" or "be" only count with something behind them, because "Call.me" is a missing space. */
 const SURE =
-  "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|io|co|bd|ly|gl|gd|cc|tk|ml|ga|cf|gq|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech|sbs|cfd|cam|cyou|ru|cn|support|help|email|zip|mov|uk|eu|ai|tv|agency|digital|services|center|finance|loan|loans|world|zone|space|host|website|blog|asia|mobi|tel|ws|pw|su|network|systems|solutions|cloud|codes|software|rocks|guru|expert|bet|casino|bid|trade|stream|racing|monster|quest|bond|lat|ooo|wiki";
+  "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech|sbs|cfd|cam|cyou|support|help|email|zip|mov|agency|digital|services|center|finance|loan|loans|world|zone|space|host|blog|asia|mobi|tel|network|systems|solutions|cloud|codes|software|rocks|guru|expert|bet|casino|bid|trade|stream|racing|monster|quest|bond|lat|ooo|wiki|news|download|pub|ink|social|games|" +
+  "ae|af|ag|ai|al|ao|aq|au|aw|ax|az|bb|bd|bf|bg|bh|bi|bj|bn|bo|br|bs|bt|bw|bz|ca|cc|cd|cf|cg|ch|ci|ck|cl|cn|co|cr|cu|cw|cx|cy|cz|dj|dk|dz|ec|ee|eg|es|et|eu|fi|fj|fk|fm|fo|fr|ga|gd|gf|gg|gh|gi|gl|gn|gp|gq|gr|gs|gt|gu|gw|gy|hk|hn|hr|ht|hu|ie|il|im|io|iq|ir|jm|jo|jp|kh|kn|kp|kr|kw|ky|kz|lb|lc|li|lk|lr|ls|lt|lu|lv|ly|mc|mh|mk|ml|mn|mo|mp|mq|mt|mu|mv|mw|mx|mz|nc|nf|ng|nl|np|nr|nu|nz|om|pe|pf|pg|pk|pl|pn|pt|pw|py|qa|ro|ru|rw|sa|sb|sc|sd|sg|sh|si|sk|sn|sr|ss|su|sv|sx|sy|sz|td|tf|tg|th|tj|tk|tl|tm|tn|tr|tt|tv|tw|tz|ua|ug|uk|us|uy|uz|va|vc|ve|vg|vi|vn|vu|wf|ws|ye|yt|za|zm|zw";
+/**
+ * Endings that are also words: "Come today.It is open", "call.me", "Dr.Md Karim", "off.Delivery is free". They only count when the
+ * name in front of them is none a sentence has, as in "bkash-update.in" and "offer24.me", or with something behind them.
+ */
+const WORDS =
+  "ac|ad|am|ar|as|at|ba|be|by|cm|cv|de|dm|do|er|gb|ge|gm|hm|id|in|is|it|je|ke|kg|ki|km|la|ma|md|me|mg|mm|mr|ms|my|na|ne|ni|no|pa|ph|pm|pr|ps|re|rs|se|sl|sm|so|st|tc|to|" +
+  "academy|bank|business|care|cash|chat|clothing|company|credit|date|deals|delivery|design|education|exchange|express|fashion|free|game|gift|gifts|gold|group|health|inc|international|llc|ltd|market|marketing|media|money|now|one|photos|plus|review|reviews|sale|school|science|shopping|studio|team|travel|work|works";
+/** Amounts, as in "500.tk" and "5.kg", the degrees B.Com and M.Sc, and someone's initials: "M.R.Shop" */
+const NO_SITE = /^(?:[\d.]+\.[a-z]{2}|[bm]\.(?:com|sc)|(?:[a-z]\.){2,}[a-z]+)$/;
+const ENDS_IN_WORD = new RegExp(`\\.(?:${WORDS})$`);
+/** A name with "-" or a number behind letters */
+const ODD_NAME = /-|[a-z]\d/;
+const GOES_ON = /^(?:\/|[?#]\S|:(?:80|443|\d{4,5})(?!\d))/;
+
+/** Whether a name without "https" or "www" in front of it is a website. `rest` is what stands behind it. */
+const isSite = (name: string, rest: string) => GOES_ON.test(rest) || (!NO_SITE.test(name) && (!ENDS_IN_WORD.test(name) || ODD_NAME.test(name)));
+
 const HOST = "(?:[a-z0-9-]+\\.)+";
 /** "https://shop.com@bit.ly/x" and "https://bit.ly\x" both open bit.ly, and "https://evil.com,.shop.com" opens evil.com */
 const WHOLE = "(?:https?://|www\\.)(?:[^\\s/?#\\\\]*@)?(?<full>\\[[^\\]\\s]+\\]|[\\p{L}\\p{M}\\p{N}.-]+)";
@@ -97,21 +120,27 @@ export function rulesMetBy(text: string, knownSites: string[] = []): TextRule[] 
   return TEXT_RULES.filter((rule) => met[rule]);
 }
 
+/** Asks for it. "Portal password: abc123" hands it out, and a school may write that. */
+const ASK = wordsOf("send|give|tell|reply|enter|share|submit|provide|type|din|den|pathan|bolun|janan|likhun", `দিন${END}|পাঠান|পাঠিয়ে|বলুন|জানান|লিখুন`);
+/** "Never tell anyone your PIN, even if they say you won" is what a bank writes. "Send your PIN. Tell nobody." is not. */
+const WARNING = wordsOf(
+  "(?:never|do not|does not|don['’]t|doesn['’]t) (?:ever )?(?:share|give|tell|send|disclose|ask)|(?:diben|deben|bolben|janaben|share korben) na",
+  "দেবেন না|দিবেন না|বলবেন না|জানাবেন না|শেয়ার করবেন না|(?:চাই|চায়|চাইবে|চাইব|চাইবো) না",
+);
+
+/** A prize for a PIN or a code. No honest shop writes that, so a campaign with it does not even wait for a Super Admin. */
+export const isClearScam = (text: string) =>
+  readings(text).some(
+    (way) =>
+      PRIZE.test(way) &&
+      way.split(/[।\n]|[.!?]\s/u).some((sentence) => SECRET.test(sentence) && !WARNING.test(sentence) && (ASK.test(sentence) || PRIZE.test(sentence))),
+  );
+
 /**
  * For SMS that a customer's software sends one by one. Nobody can read those first, so only what no honest shop writes is refused:
  * a link that hides where it leads, or a prize together with a link or a secret.
  */
 export function isScam(text: string) {
-  const met = rulesMetBy(text);
-  return sitesIn(text).some(isShort) || (met.includes("PRIZE") && met.length > 1);
-}
-
-/** "Never tell anyone your PIN, even if they say you won" is what a bank writes. "Send your PIN. Tell nobody." is not. */
-const WARNING = wordsOf("(?:never|do not|don['’]t) (?:ever )?(?:share|give|tell|send)", "দেবেন না|দিবেন না|বলবেন না|জানাবেন না|শেয়ার করবেন না");
-
-/** A prize for a PIN or a code. No honest shop writes that, so a campaign with it does not even wait for a Super Admin. */
-export function isClearScam(text: string) {
-  const met = rulesMetBy(text);
-  const sentences = plain(text).split(/।|[.!?]\s/u);
-  return met.includes("PRIZE") && met.includes("SECRET") && !sentences.some((sentence) => WARNING.test(sentence) && SECRET.test(sentence));
+  const sites = sitesIn(text);
+  return sites.some(isShort) || isClearScam(text) || (sites.length > 0 && readings(text).some((way) => PRIZE.test(way)));
 }

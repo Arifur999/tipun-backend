@@ -115,6 +115,16 @@ describe("what a campaign refuses without a look", () => {
     expect(isClearScam("You won a prize! Send your PIN to claim it. Do not tell anyone.")).toBe(true);
     expect(isClearScam("লটারি জেতার কথা বলে কেউ পিন চাইলে দেবেন না")).toBe(false);
   });
+
+  it.each([
+    "প্রিয় পিন্টু, আমাদের লাকি ড্রয়ের বিজয়ীদের তালিকা দোকানে টানানো হয়েছে।",
+    "আগামীকাল বার্ষিক পুরস্কার বিতরণী অনুষ্ঠান। অভিভাবক পোর্টালের পাসওয়ার্ড: abc123",
+    "Dear member, your account will be closed on 31 Dec if dues are not paid. Pay in time and be a winner of our raffle.",
+    "We never ask for your PIN, not even for a prize",
+    "পুরস্কারের কথা বলেও আমরা কখনো ওটিপি চাই না",
+  ])("is not %s", (text) => expect([isClearScam(text), isScam(text)]).toEqual([false, false]));
+
+  it.each(["লটারি জিতেছেন! আপনার পিনটা পাঠান", "পুরস্কার পেতে ওটিপি দিন", "Apni jitechen. PIN pathan"])("is %s", (text) => expect(isClearScam(text)).toBe(true));
 });
 
 describe("a name in front of a code", () => {
@@ -131,7 +141,10 @@ describe("what the SMS API refuses", () => {
   it.each(["Pay here: bit.ly/x1", "You won a prize, send your PIN", "You w0n a pr1ze, send your P.I.N", "লটারি জিতেছেন, দেখুন win.xyz"])("refuses %s", (text) =>
     expect(isScam(text)).toBe(true),
   );
-  it.each(["Your PIN is 4821", "Track your parcel: https://courier.example/t/9", "Quiz winners: Rahim and Karim"])("allows %s", (text) =>
-    expect(isScam(text)).toBe(false),
-  );
+  it.each([
+    "Never share your PIN or OTP with anyone, even if they say you won a prize.",
+    "Your PIN is 4821",
+    "Track your parcel: https://courier.example/t/9",
+    "Quiz winners: Rahim and Karim",
+  ])("allows %s", (text) => expect(isScam(text)).toBe(false));
 });
