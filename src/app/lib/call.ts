@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { env } from "../../config/env.js";
 import { logger } from "../shared/logger.js";
 
-/** The supplier has to hang up after this, so no call ever costs more than one minute. */
+/** Every order says this to the supplier, so no call ever costs more than one minute. */
 export const MAX_CALL_SECONDS = 60;
 
 export interface CallOrder {
@@ -13,6 +13,8 @@ export interface CallOrder {
   sound: Buffer;
   /** The keys that mean something. Every other key is ignored. */
   keys: string[];
+  /** After so long the supplier hangs up */
+  maxSeconds: number;
 }
 
 /** What became of a call */

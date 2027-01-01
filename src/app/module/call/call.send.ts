@@ -1,6 +1,6 @@
 import { Prisma, type Call } from "../../../generated/prisma/client.js";
 import { inBackground } from "../../lib/background.js";
-import { calls as supplier, type CallEnd, type CallResult } from "../../lib/call.js";
+import { calls as supplier, MAX_CALL_SECONDS, type CallEnd, type CallResult } from "../../lib/call.js";
 import { isDaytime } from "../../lib/daytime.js";
 import { rateFor } from "../../lib/prices.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
@@ -65,7 +65,9 @@ export async function endCall(id: string, { answered, seconds, pressed }: CallEn
   const call = await prisma.call.findUnique({ where: { id } });
   const known = call && pressed && keysOf(call).includes(pressed) ? pressed : null;
   if (call?.problem === "NO_RESULT") return prisma.$transaction((tx) => takeAnswer(tx, { ...call, pressed: known }));
-  await finish(id, { status: "ANSWERED", seconds: Math.max(0, Math.round(seconds)), pressed: known });
+  // The customer pays for one minute at most, so a longer call costs us money
+  if (seconds > MAX_CALL_SECONDS + 1) logger.error(`The supplier let call ${id} run for ${seconds} seconds`);
+  await finish(id, { status: "ANSWERED", seconds: Math.min(MAX_CALL_SECONDS, Math.max(0, Math.round(seconds))), pressed: known });
 }
 
 export const soundOf = async (voiceId: string | null) => {
@@ -81,7 +83,7 @@ export async function placeCall(call: Call, sound: Buffer | null) {
   if (!sound && !call.isTest) return refuse(call.id, "NO_SOUND");
   let result: CallResult;
   try {
-    const order = { id: call.id, to: call.phone, sound: sound ?? Buffer.alloc(0), keys: keysOf(call) };
+    const order = { id: call.id, to: call.phone, sound: sound ?? Buffer.alloc(0), keys: keysOf(call), maxSeconds: MAX_CALL_SECONDS };
     result = await (call.isTest ? supplier.pretend : supplier.place)(order);
   } catch (error) {
     logger.error(`No answer from the supplier for call ${call.id}`, error);

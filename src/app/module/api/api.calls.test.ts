@@ -45,7 +45,7 @@ describe("calling someone", () => {
       ...{ key: null, action: null, seconds: null, cost: "0.60" },
     });
     await backgroundDone();
-    expect(called.mock.calls).toEqual([[{ id: readRef("call", body.id), to: "+8801712345678", sound: wav(), keys: ["1", "2"] }]]);
+    expect(called.mock.calls).toEqual([[{ id: readRef("call", body.id), to: "+8801712345678", sound: wav(), keys: ["1", "2"], maxSeconds: 60 }]]);
     expect((await software.read(`/calls/${body.id}`)).body).toEqual({ ...body, status: "answered", key: "1", action: "confirm", seconds: 21 });
     expect(await balance(browser)).toBe("99.40");
     expect((await prisma.apiKey.findUniqueOrThrow({ where: { id: keyId } })).spentToday.toFixed(2)).toBe("0.60");
