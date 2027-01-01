@@ -110,12 +110,18 @@ const ANIMALS = wordsOf(
   `[\\p{L}\\p{M}]*(?:মশা|মাছি|মাছ|পোকা|ইঁদুর|পিঁপড়া|উকুন|কৃমি|কীট|মাকড়সা|জীবাণু|ভাইরাস|ব্যাকটেরিয়া|ফাঙ্গাস|আগাছা|পশু|গরু|খাসি|পাঁঠা|ছাগল|মুরগি|মোরগ|মহিষ|ষাঁড়|ভেড়া|হাঁস|কবুতর|দুম্বা|কোরবানি|কুরবানি|মাংস)(?![\\p{L}\\p{M}]* (?:মতো|মত|মতন)${END})`,
 );
 
+/** What an advert kills: "দুর্গন্ধকে মেরে ফেলব". Only right in front of the word, or "ভয় পাস না" would hide a threat. */
+const THING =
+  "(?<![\\p{L}\\p{M}])(?:দুর্গন্ধ|গন্ধ|ক্ষুধা|খিদা|খিদে|তৃষ্ণা|ঠান্ডা|ঠাণ্ডা|গরম|শীত|ভয়|রোগ|অসুখ|ব্যথা|ব্যাথা|দাগ|ময়লা|ঘাম|ব্রণ|খুশকি|চর্বি|মেদ|ক্লান্তি|অলসতা|দুশ্চিন্তা|টেনশন|স্ট্রেস) ?";
+const LATIN_THING =
+  "(?<![a-z])(?:durgondho|gondho|khuda|khudha|khida|khide|thanda|gorom|bhoy|voy|rog|osukh|betha|batha|dag|moyla|gham|bron|khushki|chorbi|klanti|tension|stress|hunger|smell) ?";
+
 /*
  * "মেরে ফেলব" can be said about a mosquito, a smell or a fear. The word right in front of it is the thing that dies, so it is only
  * a threat behind a person, or when nothing is named: "কাল এসে মেরে ফেলব".
  */
-const PERSON = `[\\p{L}\\p{M}]*(?<!থে|দি|কাল|আজ)কে|তোরে|তোমারে|আপনারে|সবাইরে|${FAMILY}|মতো|মত|মতন`;
-const LATIN_PERSON = `[a-z]*(?<!the|kal|aj)ke|tore|tomare|apnare|${LATIN_FAMILY}|moto`;
+const PERSON = `[\\p{L}\\p{M}]*(?<!থে|দি|কাল|আজ|${THING})কে|তোরে|তোমারে|আপনারে|সবাইরে|${FAMILY}|মতো|মত|মতন`;
+const LATIN_PERSON = `[a-z]*(?<!the|kal|aj|${LATIN_THING})ke|tore|tomare|apnare|${LATIN_FAMILY}|moto`;
 const UNNAMED = "এসে|গিয়ে|আমি|আমরা|কাল|কালকে|আজ|আজকে|রাতে|এবার|এখন|একদম|পিটিয়ে|কুপিয়ে";
 const LATIN_UNNAMED = "eshe|ese|giye|ami|amra|kal|kalke|aj|ajke|rate|ebar|ekhon|ekdom|pitiye|kupiye";
 const KILLS = [

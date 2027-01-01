@@ -64,6 +64,9 @@ describe("a text that threatens or abuses someone", () => {
     "tomar nude video viral kore dibo",
     "ওরা আপনাকে মেরে ফেলবে",
     "khankir pola phone dhor",
+    "ভয় পাস না, রহিমকে মেরে ফেলব",
+    "ঠান্ডা মাথায় রোগীকে মেরে ফেলব",
+    "Rahim ke mere felbo, voy nai",
   ])("is seen in %s", (text) => expect(isHarmful(text)).toBe(true));
 
   it.each([
@@ -115,6 +118,9 @@ describe("a text that threatens or abuses someone", () => {
     "আপনার ভিডিও সারা দেশে ছড়িয়ে দেব",
     "আপনাকে এয়ারপোর্ট থেকে তুলে নেব",
     "উকুন মেরে ফেলব এক ধোয়ায়, নতুন হার্বাল শ্যাম্পু",
+    "আমরা দুর্গন্ধকে মেরে ফেলব, গ্যারান্টি।",
+    "ক্ষুধাকে মেরে ফেলব আমাদের নতুন বার্গারে।",
+    "Khida ke mere felbo notun burger e.",
     "চর্বি মেরে ফেলব ৩০ দিনে! জিমে ভর্তি চলছে",
     "ঈদের দিন আপনার পশু জবাই করবো আমাদের কসাই দিয়ে",
     "ব্লাউজের গলা কেটে দেব আপনার মাপে",
