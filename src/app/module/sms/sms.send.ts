@@ -3,6 +3,7 @@ import AppError from "../../errorHelpers/AppError.js";
 import { inBackground } from "../../lib/background.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { rateFor, type Rate } from "../../lib/prices.js";
+import { surely } from "../../lib/surely.js";
 import { sms as supplier, type SmsResult } from "../../lib/sms.js";
 import { logger } from "../../shared/logger.js";
 import { giveBack, spend } from "../apikey/apikey.spend.js";
@@ -70,8 +71,10 @@ export async function handOver(sms: Sms, { mayWait }: { mayWait: boolean }) {
     logger.error(`No answer from the supplier for SMS ${sms.id}`, error);
     result = { state: "REFUSED", problem: "NO_ANSWER" };
   }
-  if (result.state === "SENT") await markSent(sms, result.supplierRef);
-  else if (result.state === "REFUSED") await refuse(sms, result.problem);
+  if (result.state === "SENT") {
+    const { supplierRef } = result;
+    await surely(`SMS ${sms.id}`, () => markSent(sms, supplierRef));
+  } else if (result.state === "REFUSED") await refuse(sms, result.problem);
   else if (mayWait) await prisma.sms.updateMany({ where: { id: sms.id, status: "SENDING" }, data: { status: "QUEUED", claimedAt: null } });
   else await refuse(sms, "BUSY");
   return result.state;

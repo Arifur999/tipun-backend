@@ -4,6 +4,7 @@ import { calls as supplier, type CallEnd, type CallResult } from "../../lib/call
 import { isDaytime } from "../../lib/daytime.js";
 import { rateFor } from "../../lib/prices.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
+import { surely } from "../../lib/surely.js";
 import { logger } from "../../shared/logger.js";
 import { giveBack, spend } from "../apikey/apikey.spend.js";
 import { checkDailyCalls } from "../kyc/kyc.level.js";
@@ -89,8 +90,11 @@ export async function placeCall(call: Call, sound: Buffer | null) {
   if (result.state === "REFUSED") return refuse(call.id, result.problem);
   const isStillOurs = { id: call.id, status: "CALLING" as const };
   if (result.state === "BUSY") return void (await prisma.call.updateMany({ where: isStillOurs, data: { status: "QUEUED", claimedAt: null } }));
-  await prisma.call.updateMany({ where: { id: call.id }, data: { supplierRef: result.supplierRef } });
-  if (result.end) await endCall(call.id, result.end);
+  const { supplierRef, end } = result;
+  await surely(`Call ${call.id}`, async () => {
+    await prisma.call.updateMany({ where: { id: call.id }, data: { supplierRef } });
+    if (end) await endCall(call.id, end);
+  });
 }
 
 /** Why a phone may not ring at this moment. It was all fine when the request came in, but a call can wait for minutes. */
