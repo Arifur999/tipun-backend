@@ -68,7 +68,8 @@ async function change(id: string, { name, allowedIps, dailyLimit, password }: Ch
   await requireForLive(kind, password, me, visitor);
   const guards = kind === "LIVE" ? { allowedIps, dailyLimit } : {};
   await prisma.$transaction(async (tx) => {
-    await tx.apiKey.update({ where: { id, businessId }, data: { name, ...guards } });
+    const { count } = await tx.apiKey.updateMany({ where: { id, businessId, removedAt: null }, data: { name, ...guards } });
+    if (count === 0) throw new AppError("NOT_FOUND");
     await logActivity({ action: "key.changed", userId: me.id, businessId, visitor }, tx);
   });
 }
