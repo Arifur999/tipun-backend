@@ -78,6 +78,8 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 | `GET /wallet/recharges`                       | Past recharges, in pages                                                            |
 | `POST /wallet/recharges`                      | Starts a recharge and says where to pay                                             |
 | `GET /wallet/recharges/:id`                   | One recharge, checked with the payment company                                      |
+| `GET /wallet/payouts`                         | Money asked back before, in pages                                                   |
+| `POST /wallet/payouts`                        | Asks money back that was paid in and not spent, with the password                   |
 | `GET /contacts/lists`                         | The number lists, in pages                                                          |
 | `POST /contacts/lists`                        | Saves an uploaded list of up to 10,000 people                                       |
 | `GET /contacts/lists/:id`                     | One list                                                                            |
@@ -127,6 +129,7 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 | `POST /account/app`                           | Makes a secret for an authenticator app, `/confirm` turns it on                     |
 | `POST /account/app/off`                       | Back to login codes by SMS                                                          |
 | `POST /account/app/backup-codes`              | Ten new codes for a lost phone                                                      |
+| `POST /account/close`                         | Closes the account, with the password. Its data is deleted 30 days later            |
 | `GET /safety`                                 | Whether sending is stopped, and what may be spent in a day                          |
 | `POST /safety/stop`                           | Stops everything at once. `/allow` lets it go on                                    |
 | `PUT /safety/limit`                           | The most to spend in a day                                                          |
@@ -149,6 +152,8 @@ These need the role and an authenticator app. What moves money, opens something 
 | `POST /admin/kyc/:id/decide`        | Approves, or sends back with a reason                                             |
 | `GET /admin/recharges`              | Bank transfers, and payments of another amount                                    |
 | `POST /admin/recharges/:id/accept`  | Adds what really arrived. `/close` when nothing did                               |
+| `GET /admin/payouts`                | Money customers want back, with the payments it came in with                      |
+| `POST /admin/payouts/:id/send`      | Writes down that it was sent. `/refuse` puts it back on the balance               |
 | `GET /admin/campaigns`              | Campaigns that look like spam                                                     |
 | `POST /admin/campaigns/:id/release` | Lets one go out. `/refuse` gives the money back                                   |
 | `GET /admin/voices`                 | Recordings nobody has listened to yet, or `?tab=approved`. `/:id/sound` plays one |
@@ -162,6 +167,8 @@ These need the role and an authenticator app. What moves money, opens something 
 | `GET /admin/customers`              | Everyone, by name or number. `/:id` shows one                                     |
 | `POST /admin/customers/:id/suspend` | Shuts a customer out at once. `/allow` lets them in again                         |
 | `POST /admin/customers/:id/balance` | Adds or takes up to 10,000 taka by hand                                           |
+| `POST /admin/customers/:id/payout`  | Asks money back for a customer who cannot do it themselves                        |
+| `POST /admin/customers/:id/close`   | Closes the account for a customer. `/campaigns/cancel` stops what they have going |
 | `PUT /admin/customers/:id/prices`   | Prices of their own                                                               |
 | `PUT /admin/customers/:id/sender`   | The name their SMS may go out under                                               |
 | `GET /admin/customers/:id/messages` | The texts they sent in the last 30 days, without numbers and codes                |
