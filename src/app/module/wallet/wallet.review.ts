@@ -90,7 +90,7 @@ async function accept(id: string, { bank, password }: Acceptance, admin: Me, vis
   await prisma
     .$transaction(async (tx) => {
       const { count } = await tx.recharge.updateMany({
-        where: { id, status: "PENDING", ...FOR_US },
+        where: { id, ...CAN_COME },
         data: { status: "PAID", settledAt: new Date(), supplierRef, paidAmount: amount.equals(recharge.amount) ? null : amount },
       });
       if (count === 0) throw new AppError("ALREADY_DONE");

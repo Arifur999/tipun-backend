@@ -136,6 +136,19 @@ async function list(me: Customer, { take, skip }: Paging) {
   return { recharges: recharges.map(viewOf), total };
 }
 
+/** For someone who picked the wrong way to pay. Money that comes in all the same is still added. */
+async function cancel(id: string, me: Customer, visitor: Visitor) {
+  await findMine(id, me);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.recharge.updateMany({
+      where: { id, status: "PENDING", paidAmount: null },
+      data: { status: "CANCELLED", settledAt: new Date() },
+    });
+    if (count === 0) throw new AppError("ALREADY_DONE");
+    await logActivity({ action: "recharge.closed", userId: me.id, businessId: me.business.id, visitor }, tx);
+  });
+}
+
 /** The buttons on the test page. Without the test supplier this does not exist. */
 async function pressTestButton(id: string, state: "PAID" | "FAILED" | "CANCELLED", me: Customer) {
   const recharge = await findMine(id, me);
@@ -147,7 +160,7 @@ async function pressTestButton(id: string, state: "PAID" | "FAILED" | "CANCELLED
 /**
  * Asks about payments nobody came back from: people pay and then close the browser.
  * After a day without money we stop waiting, but a late payment is still looked for once an hour until the third day.
- * Bank transfers wait for a person instead, see wallet.review.ts.
+ * Bank transfers wait for a person instead, see wallet.review.ts, but not for ever.
  */
 async function checkUnfinished(now = Date.now()) {
   const before = (time: number) => ({ lt: new Date(now - time) });
@@ -183,4 +196,4 @@ async function checkUnfinished(now = Date.now()) {
   }
 }
 
-export const RechargeService = { start, settle, get, list, pressTestButton, checkUnfinished };
+export const RechargeService = { start, settle, get, list, cancel, pressTestButton, checkUnfinished };

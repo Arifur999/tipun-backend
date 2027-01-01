@@ -76,8 +76,15 @@ describe("a bank transfer", () => {
     const [{ browser: admin }, { browser, id }] = [await newAdmin(), await bankTransfer()];
     expect((await admin.write(`/admin/recharges/${id}/close`, { reason: "Nothing arrived" })).status).toBe(200);
     expect((await admin.write(`/admin/recharges/${id}/close`, { reason: "Nothing arrived" })).body.code).toBe("ALREADY_DONE");
-    expect((await accept(admin, id, { amount: "500", reference: newReference() })).body.code).toBe("ALREADY_DONE");
     expect((await browser.read(`/wallet/recharges/${id}`)).body.data.status).toBe("CANCELLED");
+  });
+
+  it("can still be added when the money comes after it was closed, and once", async () => {
+    const [{ browser: admin }, { browser, id }] = [await newAdmin(), await bankTransfer()];
+    await browser.write(`/wallet/recharges/${id}/cancel`);
+    const answers = await Promise.all([1, 2].map(() => accept(admin, id, { amount: "500", reference: newReference() })));
+    expect(answers.map(({ body }) => body.code).sort()).toEqual(["ALREADY_DONE", undefined]);
+    expect(await balance(browser)).toBe("500.00");
   });
 });
 

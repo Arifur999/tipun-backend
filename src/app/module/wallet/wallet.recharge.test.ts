@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { fillUp, newCustomer } from "../../../test/website.js";
+import { fillUp, newCustomer, type Browser } from "../../../test/website.js";
 import { balance, press, start, startOne } from "../../../test/wallet.js";
 import { payment, type PaymentResult } from "../../lib/payment.js";
 import { prisma } from "../../lib/prisma.js";
@@ -96,6 +96,32 @@ describe("bank transfer", () => {
     await makeOlder(id, 48);
     await RechargeService.checkUnfinished();
     expect((await findRecharge(id)).status).toBe("PENDING");
+  });
+
+  it("is cancelled by itself when nothing came for two weeks", async () => {
+    const { browser, id } = await startOne({ method: "BANK" });
+    const { createdAt } = await makeOlder(id, 13 * 24);
+    await RechargeService.checkUnfinished();
+    const shown = (await browser.read(`/wallet/recharges/${id}`)).body.data;
+    expect(shown).toMatchObject({ status: "PENDING", waitsUntil: new Date(createdAt.getTime() + 14 * 86_400_000).toISOString() });
+    await makeOlder(id, 15 * 24);
+    await RechargeService.checkUnfinished();
+    expect((await browser.read(`/wallet/recharges/${id}`)).body.data).toMatchObject({ status: "CANCELLED", bankAccount: null, waitsUntil: null });
+  });
+});
+
+describe("cancelling a recharge", () => {
+  it("is done by its owner, once, and never after it was paid", async () => {
+    const { browser, id } = await startOne({ method: "BANK" });
+    const { browser: stranger } = await newCustomer();
+    const cancel = async (who: Browser, which: string) => (await who.write(`/wallet/recharges/${which}/cancel`)).body.code;
+    expect(await cancel(stranger, id)).toBe("NOT_FOUND");
+    expect(await cancel(browser, id)).toBeUndefined();
+    expect(await cancel(browser, id)).toBe("ALREADY_DONE");
+    expect((await findRecharge(id)).status).toBe("CANCELLED");
+    const { browser: payer, id: paidOne } = await startOne();
+    await press(payer, paidOne);
+    expect(await cancel(payer, paidOne)).toBe("ALREADY_DONE");
   });
 });
 

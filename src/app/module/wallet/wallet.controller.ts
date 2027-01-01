@@ -41,6 +41,11 @@ const recharge = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Your recharge", data: await RechargeService.get(readId(req), customerOf(res)) });
 });
 
+const cancelRecharge = catchAsync(async (req, res) => {
+  await RechargeService.cancel(readId(req), customerOf(res), res.locals.visitor as Visitor);
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "Recharge cancelled" });
+});
+
 const testResult = catchAsync(async (req, res) => {
   await RechargeService.pressTestButton(readId(req), req.body.state, customerOf(res));
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Done" });
@@ -57,4 +62,4 @@ const askPayout = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.CREATED, success: true, message: "We will send it back" });
 });
 
-export const WalletController = { setLowBalance, payouts, askPayout, wallet, entries, recharges, startRecharge, recharge, testResult };
+export const WalletController = { setLowBalance, payouts, askPayout, wallet, entries, recharges, startRecharge, recharge, cancelRecharge, testResult };

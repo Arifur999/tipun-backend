@@ -17,6 +17,7 @@ router.put("/low-balance", validateRequest(WalletValidation.lowBalance), WalletC
 router.get("/recharges", WalletController.recharges);
 router.post("/recharges", validateRequest(WalletValidation.recharge), WalletController.startRecharge);
 router.get("/recharges/:id", WalletController.recharge);
+router.post("/recharges/:id/cancel", WalletController.cancelRecharge);
 router.post("/recharges/:id/test", validateRequest(WalletValidation.testResult), WalletController.testResult);
 
 export const WalletRoutes = router;
