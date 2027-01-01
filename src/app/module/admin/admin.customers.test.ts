@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { everyPage } from "../../../test/admin.js";
 import { newSoftware } from "../../../test/software.js";
-import { Browser, lastCode, lastSms, lastToken, newAdmin, newCustomer, PASSWORD, signUp } from "../../../test/website.js";
+import { Browser, lastCode, lastSms, lastToken, newAdmin, newCustomer, newForm, PASSWORD, saved, signUp } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
@@ -158,4 +158,50 @@ it("the log shows who did what, and only one customer's when asked", async () =>
   const file = (await admin.read(`/admin/log/file?customer=${businessId}`)).body.data;
   expect(file).toMatchObject([{ action: "customer.suspended", note: reason }]);
   expect((await read(`customer=${businessId}`)).map(({ action }) => action)).toEqual(["log.downloaded", "customer.suspended"]);
+});
+
+describe("correcting who a customer is", () => {
+  it("moves the login to another number, logs everyone out and tells the old number", async () => {
+    const [{ browser: admin, userId: adminId }, { browser, businessId, userId, phone: old }] = [await newAdmin(), await newCustomer()];
+    const phone = saved(newForm().phone);
+    const change = { phone, reason: "Saw the NID on a video call", password: PASSWORD };
+    expect((await admin.change(`/admin/customers/${businessId}/phone`, { ...change, password: WRONG })).body.code).toBe("WRONG_PASSWORD");
+    expect((await admin.change(`/admin/customers/${businessId}/phone`, { ...change, phone: "12345" })).status).toBe(400);
+    expect((await admin.change(`/admin/customers/${businessId}/phone`, change)).status).toBe(200);
+    await backgroundDone();
+    expect((await browser.get("/me")).status).toBe(401);
+    expect(lastSms(old)).toBe(smsText.phoneLeft("bn"));
+    expect(lastSms(phone)).toBe(smsText.phoneNew("bn"));
+    // The code goes to the new number now, and the old one is nobody's
+    const again = new Browser();
+    expect((await again.post("/login", { identifier: old, password: PASSWORD })).body.code).toBe("WRONG_LOGIN");
+    expect((await again.post("/login", { identifier: phone, password: PASSWORD })).body.data).toMatchObject({ step: "code" });
+    expect((await again.post("/login/verify", { code: lastCode(phone), rememberDevice: false })).status).toBe(200);
+    expect((await admin.change(`/admin/customers/${businessId}/phone`, change)).body.code).toBe("ALREADY_DONE");
+    const [log] = await prisma.activityLog.findMany({ where: { businessId, action: "phone.changed" } });
+    expect(log).toMatchObject({ userId: adminId, note: `${old} > ${phone}: ${change.reason}` });
+    expect(await prisma.verification.count({ where: { value: userId } })).toBe(0);
+  });
+
+  it("takes no number that someone else has, and leaves the old one free for a new account", async () => {
+    const [{ browser: admin }, { form }, other] = [await newAdmin(), await signUp(), await newCustomer()];
+    const [found] = await find(admin, `find=${form.phone}`);
+    const change = (phone: string) => admin.change(`/admin/customers/${found?.id}/phone`, { phone, reason: "Lost the SIM", password: PASSWORD });
+    expect((await change(other.phone)).body.code).toBe("PHONE_TAKEN");
+    expect((await change(newForm().phone)).status).toBe(200);
+    await backgroundDone();
+    await signUp({ ...newForm(), phone: form.phone });
+    expect(await find(admin, `find=${form.phone}`)).toHaveLength(1);
+  });
+
+  it("gives the business another name, but never ours", async () => {
+    const [{ browser: admin }, { browser, businessId }] = [await newAdmin(), await newCustomer()];
+    const change = (name: string) => admin.change(`/admin/customers/${businessId}/name`, { name, password: PASSWORD });
+    expect((await change("Tipun Support")).status).toBe(400);
+    expect((await change("Rahim Traders")).status).toBe(200);
+    expect((await change("Rahim Traders")).body.code).toBe("ALREADY_DONE");
+    expect((await browser.get("/me")).body.data.business.name).toBe("Rahim Traders");
+    await admin.write(`/admin/customers/${businessId}/suspend`, { reason });
+    expect((await change("Karim Traders")).body.code).toBe("ALREADY_DONE");
+  });
 });

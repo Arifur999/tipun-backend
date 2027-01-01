@@ -6,7 +6,7 @@ import { isOurName } from "../../utils/ourName.js";
 /** The database refuses some of these, so stop them at the door */
 const NO_CONTROL_CHARACTERS = /^\P{Cc}*$/u;
 
-const phone = z
+export const phone = z
   .string()
   .max(30)
   .transform((value, ctx) => {
@@ -33,15 +33,17 @@ const backupCode = z
 
 export const secondCode = z.union([code, backupCode]);
 
+export const businessName = z
+  .string()
+  .trim()
+  .min(2)
+  .max(80)
+  .regex(/^[^\p{Cc}<>]+$/u, "Use letters and numbers")
+  .refine((name) => !isOurName(name), "This is our name");
+
 const signup = z.object({
   kind: z.enum(["OWN_BUSINESS", "SOFTWARE_COMPANY"]),
-  businessName: z
-    .string()
-    .trim()
-    .min(2)
-    .max(80)
-    .regex(/^[^\p{Cc}<>]+$/u, "Use letters and numbers")
-    .refine((name) => !isOurName(name), "This is our name"),
+  businessName,
   phone,
   email,
   password: newPassword,

@@ -16,6 +16,7 @@ import { PAYOUT_TABS, PayoutReview } from "../wallet/wallet.payout.review.js";
 import { RECHARGE_TABS, RechargeReview } from "../wallet/wallet.review.js";
 import { WATCH_TABS, WatchReview } from "../watch/watch.review.js";
 import { CUSTOMER_TABS, CustomerService } from "./admin.customers.js";
+import { IdentityService } from "./admin.identity.js";
 import { LOG_TABS, LogService } from "./admin.log.js";
 import { PriceService } from "./admin.prices.js";
 import { TodayService } from "./admin.today.js";
@@ -219,6 +220,16 @@ const closeCustomer = catchAsync(async (req, res) => {
   answer(res, "Account closed");
 });
 
+const changePhone = catchAsync(async (req, res) => {
+  await IdentityService.changePhone(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Number changed");
+});
+
+const changeName = catchAsync(async (req, res) => {
+  await IdentityService.changeName(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Name changed");
+});
+
 const setOwnPrices = catchAsync(async (req, res) => {
   await CustomerService.setOwnPrices(readId(req), req.body, adminOf(res), visitorOf(res));
   answer(res, "Prices saved");
@@ -293,6 +304,8 @@ export const AdminController = {
   askPayout,
   cancelCampaigns,
   closeCustomer,
+  changePhone,
+  changeName,
   setOwnPrices,
   setSender,
   turnOffApp,

@@ -79,7 +79,7 @@ async function list(tab: keyof typeof tabs, find: string, { take, skip }: Paging
 const OWNER = { where: { role: "OWNER" }, include: { user: { include: { twoFactor: { select: { verified: true } } } } } } as const;
 
 /** The customer with their owner */
-async function find(id: string) {
+export async function findCustomer(id: string) {
   const business = await prisma.business.findUnique({ where: { id }, include: { members: OWNER } });
   const owner = business?.members[0]?.user;
   if (!business || !owner) throw new AppError("NOT_FOUND");
@@ -87,7 +87,7 @@ async function find(id: string) {
 }
 
 async function get(id: string): Promise<CustomerDetail> {
-  const { business, owner } = await find(id);
+  const { business, owner } = await findCustomer(id);
   const [[view], prices, papers, liveKeys, entries, canGoBack, payout, openCampaigns] = await Promise.all([
     viewsOf([business]),
     Promise.all(
@@ -131,7 +131,7 @@ async function get(id: string): Promise<CustomerDetail> {
 
 /** Shuts a customer out: their logins end, their keys stop and their campaigns pause at once. They stay paused until the customer lets them go on. No password, because this can be urgent. Someone who closed the account to get around it is suspended all the same. */
 async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) {
-  const { owner } = await find(id);
+  const { owner } = await findCustomer(id);
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.business.updateMany({
       where: { id, erasedAt: null, OR: [{ suspendedAt: null }, { closedAt: { not: null } }] },
@@ -148,7 +148,7 @@ async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) 
 
 /** Lets someone in again who was suspended, or whose account was closed a short while ago. */
 async function allow(id: string, password: string, admin: Me, visitor: Visitor) {
-  const { owner } = await find(id);
+  const { owner } = await findCustomer(id);
   await requirePassword(password, admin, visitor);
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.business.updateMany({
@@ -164,7 +164,7 @@ async function allow(id: string, password: string, admin: Me, visitor: Visitor) 
 
 /** Adds or takes money by hand, for example to make up for a mistake of ours. */
 async function changeBalance(businessId: string, { id, way, amount, reason, password }: BalanceInput, admin: Me, visitor: Visitor) {
-  await find(businessId);
+  await findCustomer(businessId);
   await countTry(ADMIN_LIMITS.money, admin.id);
   await requirePassword(password, admin, visitor);
   const change = way === "ADD" ? new Prisma.Decimal(amount) : new Prisma.Decimal(amount).negated();
@@ -177,27 +177,27 @@ async function changeBalance(businessId: string, { id, way, amount, reason, pass
 
 /** Writes down that a customer wants money back, for someone who wrote to us or cannot log in. It is sent from the list of payouts. */
 async function askPayout(businessId: string, { amount, password }: PayoutInput, admin: Me, visitor: Visitor) {
-  await find(businessId);
+  await findCustomer(businessId);
   await countTry(ADMIN_LIMITS.money, admin.id);
   await requirePassword(password, admin, visitor);
   await takeOut({ businessId, amount, by: admin, visitor });
 }
 
 async function cancelCampaigns(businessId: string, admin: Me, visitor: Visitor) {
-  await find(businessId);
+  await findCustomer(businessId);
   await RunService.cancelAll(businessId, admin, visitor);
 }
 
 /** For a customer who asked us to. Someone who is suspended stays suspended, or they could start again with the same number. */
 async function close(businessId: string, { reason, password }: CloseInput, admin: Me, visitor: Visitor) {
-  await find(businessId);
+  await findCustomer(businessId);
   await requirePassword(password, admin, visitor);
   await closeAccount({ businessId, by: admin, reason, visitor });
 }
 
 /** Prices we agreed on with this customer. Null goes back to the usual one. What is already in line keeps its old price. */
 async function setOwnPrices(id: string, { password, ...prices }: OwnPricesInput, admin: Me, visitor: Visitor) {
-  const { business } = await find(id);
+  const { business } = await findCustomer(id);
   await countTry(ADMIN_LIMITS.change, admin.id);
   for (const service of SERVICES) {
     const price = prices[service];
@@ -216,7 +216,7 @@ async function setOwnPrices(id: string, { password, ...prices }: OwnPricesInput,
 
 /** Lets a customer send SMS under their own name, once the supplier has registered it, or takes the name away again. */
 async function setSender(id: string, { senderName, password }: SenderInput, admin: Me, visitor: Visitor) {
-  const { business, owner } = await find(id);
+  const { business, owner } = await findCustomer(id);
   if (senderName === business.senderName) throw new AppError("ALREADY_DONE");
   // Only the papers show whose name it is
   if (senderName && business.level !== "FULL") throw new AppError("KYC_NEEDED");
@@ -233,7 +233,7 @@ async function setSender(id: string, { senderName, password }: SenderInput, admi
 
 /** For someone who lost their phone and their backup codes. Login then sends codes by SMS again, and whoever has the phone is logged out. */
 async function turnOffApp(id: string, password: string, admin: Me, visitor: Visitor) {
-  const { owner } = await find(id);
+  const { owner } = await findCustomer(id);
   if (!owner.twoFactor?.verified) throw new AppError("ALREADY_DONE");
   await requirePassword(password, admin, visitor);
   await prisma.$transaction(async (tx) => {

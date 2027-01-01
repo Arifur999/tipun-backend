@@ -18,6 +18,8 @@ export const ACTIONS = {
   "app.new_codes": "login",
   "customer.suspended": "login",
   "customer.allowed": "login",
+  "phone.changed": "login",
+  "name.changed": "login",
   "account.closed": "login",
   "account.erased": "login",
   "log.downloaded": "login",

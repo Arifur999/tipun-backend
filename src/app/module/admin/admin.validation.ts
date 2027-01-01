@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { password } from "../account/account.validation.js";
+import { businessName, phone } from "../auth/auth.validation.js";
 import { RULES } from "../campaign/campaign.rules.js";
 import { senderName } from "../kyc/kyc.validation.js";
 import { bankRef, MAX_RECHARGE, taka, WalletValidation } from "../wallet/wallet.validation.js";
@@ -60,6 +61,9 @@ export const AdminValidation = {
     password,
   }),
   closeAccount: z.object({ reason, password }),
+  /** The reason says how we made sure that it is really them */
+  phone: z.object({ phone, reason, password }),
+  name: z.object({ name: businessName, password }),
   changeBalance: z.object({
     /** Made by the form, so pressing the button twice adds the money once */
     id: z.uuid(),
@@ -82,6 +86,8 @@ export const AdminValidation = {
 };
 
 export type SendPayoutInput = z.output<typeof AdminValidation.sendPayout>;
+export type PhoneInput = z.output<typeof AdminValidation.phone>;
+export type NameInput = z.output<typeof AdminValidation.name>;
 export type CloseInput = z.output<typeof AdminValidation.closeAccount>;
 export type BalanceInput = z.output<typeof AdminValidation.changeBalance>;
 export type OwnPricesInput = z.output<typeof AdminValidation.ownPrices>;
