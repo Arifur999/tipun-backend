@@ -1,4 +1,5 @@
-import { plain, wordsOf } from "../sms/sms.rules.js";
+import { readings } from "../../utils/readings.js";
+import { wordsOf } from "../sms/sms.rules.js";
 
 /*
  * What a threat, blackmail or abuse looks like. Three such texts stop all sending of a customer, so when a text could also come
@@ -139,10 +140,7 @@ const VIOLENT = [
 ];
 
 /** Signs between words become one space, so "kill-you" reads like "kill you". Only the end of a sentence stays. */
-const calm = (text: string) =>
-  plain(text)
-    .replace(/[^\p{L}\p{M}\p{N}'’]+/gu, (signs) => (/।|[.!?]\s/u.test(signs) ? ". " : " "))
-    .trim();
+const calm = (text: string) => text.replace(/[^\p{L}\p{M}\p{N}'’]+/gu, (signs) => (/।|[.!?]\s/u.test(signs) ? ". " : " ")).trim();
 
 const ALWAYS = [...THREATS, ...BLACKMAIL, ...PICTURES, ...ABUSE];
 const isIn = (text: string) => (words: RegExp) => words.test(text);
@@ -155,5 +153,6 @@ const isThreat = (text: string) =>
 /** A joining sign nobody sees can stand inside a word or between two */
 const JOINERS = /[\u200C\u200D]/;
 
-/** A threat, blackmail or abuse. Letters with spaces between them, or ones that only look alike, are not caught. */
-export const isHarmful = (text: string) => isThreat(calm(text)) || (JOINERS.test(text) && isThreat(calm(text.split(JOINERS).join(" "))));
+/** A threat, blackmail or abuse, also when it is written in an odd way */
+export const isHarmful = (text: string) =>
+  (JOINERS.test(text) ? [text, text.split(JOINERS).join(" ")] : [text]).flatMap(readings).some((way) => isThreat(calm(way)));

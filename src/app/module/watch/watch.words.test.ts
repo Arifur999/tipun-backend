@@ -18,6 +18,10 @@ describe("a text that threatens or abuses someone", () => {
     "taka na dile dekhe nibo",
     "কুত্তার বাচ্চা টাকা দে",
     "You are a haramjada",
+    "I will k1ll you",
+    "I will k\u0456ll you",
+    "I will k i l l you",
+    "I will k!ll you tomorrow",
     "মে\u200Bরে ফে\u200Bলব তোকে",
     "I  will   ｋｉｌｌ you",
     // Between the letters of "kill" stands one sign that nobody sees
