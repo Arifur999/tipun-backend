@@ -9,6 +9,7 @@ export const AccountValidation = {
   password: z.object({ password, newPassword }),
   email: z.object({ email, password }),
   startApp: z.object({ password }),
+  close: z.object({ password }),
   confirmApp: z.object({ code }),
   withCode: z.object({ password, code: secondCode }),
 };

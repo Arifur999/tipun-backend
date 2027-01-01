@@ -4,8 +4,9 @@ import catchAsync from "../../shared/catchAsync.js";
 import { readId } from "../../shared/paging.js";
 import sendResponse from "../../shared/sendResponse.js";
 import { EmailService } from "../auth/auth.email.js";
-import type { Login, Visitor } from "../auth/auth.interface.js";
+import type { Customer, Login, Visitor } from "../auth/auth.interface.js";
 import { AppService } from "./account.app.js";
+import { closeMine } from "./account.closing.js";
 import { DeviceService } from "./account.devices.js";
 import { changePassword } from "./account.password.js";
 import { AccountService } from "./account.service.js";
@@ -58,4 +59,9 @@ const backupCodes = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Keep these codes, they are never shown again", data });
 });
 
-export const AccountController = { get, password, email, logOutOne, logOutOthers, startApp, confirmApp, turnOffApp, backupCodes };
+const close = catchAsync(async (req, res) => {
+  await closeMine(req.body.password, res.locals.me as Customer, visitorOf(res));
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "Your account is closed" });
+});
+
+export const AccountController = { get, close, password, email, logOutOne, logOutOthers, startApp, confirmApp, turnOffApp, backupCodes };
