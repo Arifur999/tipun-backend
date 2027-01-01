@@ -3,8 +3,10 @@ import type { Language, Recharge } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
+import { smsText } from "../../lib/messages.js";
 import { isTestPayment, payment, setTestResult, type PaymentResult } from "../../lib/payment.js";
 import { prisma } from "../../lib/prisma.js";
+import { tellOwner } from "../../lib/tellOwner.js";
 import { countTry } from "../../lib/throttle.js";
 import { logger } from "../../shared/logger.js";
 import type { Paging } from "../../shared/paging.js";
@@ -21,6 +23,8 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** A bank transfer nobody made does not stand in our list for ever. One that comes later can still be added. */
 const BANK_DAYS = 14;
+/** So long a payment company is asked about a recharge that failed or was cancelled, because someone may have paid after all */
+const LATE_DAYS = 3;
 
 const pageOf = (id: string, language: Language) => `${env.WEB_URL}${language === "en" ? "/en" : ""}/dashboard/recharge/${id}`;
 
@@ -74,15 +78,19 @@ async function writeDown(recharge: Recharge, result: PaymentResult) {
       logger.error(`Recharge ${recharge.id} is for ${recharge.amount.toFixed(2)} but ${result.amount.toFixed(2)} was paid. Someone has to look at it.`);
     return;
   }
-  await prisma.$transaction(async (tx) => {
+  const isAdded = await prisma.$transaction(async (tx) => {
     const { count } = await tx.recharge.updateMany({
       // A payment can still arrive after we gave up on it, so "paid" also wins over failed and cancelled
       where: { id: recharge.id, status: result.state === "PAID" ? { not: "PAID" } : "PENDING" },
       data: { status: result.state, settledAt: new Date(), supplierRef: result.state === "PAID" ? result.supplierRef : undefined },
     });
-    if (count === 0 || result.state !== "PAID") return;
+    if (count === 0 || result.state !== "PAID") return false;
     await moveMoney(tx, { businessId: recharge.businessId, kind: "RECHARGE", amount: recharge.amount, reference: `recharge:${recharge.id}` });
+    return true;
   });
+  // They were told that nothing was added
+  if (isAdded && recharge.status !== "PENDING")
+    await tellOwner(recharge.businessId, "SMS about a late payment", (language) => smsText.recharged(language, recharge.amount.toFixed(2)));
 }
 
 /** Asks the payment company. When it does not answer, the recharge stays as it is and is asked about again later. */
@@ -111,13 +119,20 @@ const findMine = async (id: string, me: Customer) => {
   return recharge;
 };
 
-/** One recharge. While it is unpaid, the payment company is asked first, so the page is right as soon as the customer comes back. */
+const canStillCome = ({ method, status, paidAmount, createdAt }: Recharge) =>
+  method !== "BANK" && !paidAmount && (status === "PENDING" || (status !== "PAID" && createdAt.getTime() > Date.now() - LATE_DAYS * DAY));
+
+/** The payment company is asked first, also about one that was cancelled: people pay in one window and cancel in another. */
+async function findFresh(id: string, me: Customer) {
+  const recharge = await findMine(id, me);
+  if (!canStillCome(recharge) || !(await mayAsk(me))) return recharge;
+  await refresh(recharge);
+  return findMine(id, me);
+}
+
+/** One recharge, right as soon as the customer comes back from paying. */
 async function get(id: string, me: Customer): Promise<RechargeDetail> {
-  let recharge = await findMine(id, me);
-  if (recharge.status === "PENDING" && recharge.method !== "BANK" && (await mayAsk(me))) {
-    await refresh(recharge);
-    recharge = await findMine(id, me);
-  }
+  const recharge = await findFresh(id, me);
   const waiting = recharge.status === "PENDING";
   return {
     ...viewOf(recharge),
@@ -138,7 +153,7 @@ async function list(me: Customer, { take, skip }: Paging) {
 
 /** For someone who picked the wrong way to pay. Money that comes in all the same is still added. */
 async function cancel(id: string, me: Customer, visitor: Visitor) {
-  await findMine(id, me);
+  await findFresh(id, me);
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.recharge.updateMany({
       where: { id, status: "PENDING", paidAmount: null },
@@ -176,7 +191,7 @@ async function checkUnfinished(now = Date.now()) {
       createdAt: before(5 * MINUTE),
       OR: [
         { status: "PENDING" },
-        { status: { in: ["CANCELLED", "FAILED"] }, createdAt: { gt: new Date(now - 3 * DAY) }, OR: [{ checkedAt: null }, { checkedAt: before(HOUR) }] },
+        { status: { in: ["CANCELLED", "FAILED"] }, createdAt: { gt: new Date(now - LATE_DAYS * DAY) }, OR: [{ checkedAt: null }, { checkedAt: before(HOUR) }] },
       ],
     },
     // The one that has waited longest for a look comes first, so nothing blocks the line

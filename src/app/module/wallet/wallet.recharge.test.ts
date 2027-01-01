@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { fillUp, newCustomer, type Browser } from "../../../test/website.js";
+import { fillUp, lastSms, newCustomer, type Browser } from "../../../test/website.js";
+import { backgroundDone } from "../../lib/background.js";
+import { smsText } from "../../lib/messages.js";
 import { balance, press, start, startOne } from "../../../test/wallet.js";
 import { payment, type PaymentResult } from "../../lib/payment.js";
 import { prisma } from "../../lib/prisma.js";
@@ -122,6 +124,37 @@ describe("cancelling a recharge", () => {
     const { browser: payer, id: paidOne } = await startOne();
     await press(payer, paidOne);
     expect(await cancel(payer, paidOne)).toBe("ALREADY_DONE");
+  });
+});
+
+describe("someone who pays in one window and cancels in another", () => {
+  it("cannot cancel what is paid already", async () => {
+    const { browser, id } = await startOne();
+    askCompany.mockResolvedValue(paid(`trx-${id}`));
+    expect((await browser.write(`/wallet/recharges/${id}/cancel`)).body.code).toBe("ALREADY_DONE");
+    expect([(await findRecharge(id)).status, await balance(browser)]).toEqual(["PAID", "500.00"]);
+  });
+
+  it("gets the money as soon as they look again, and an SMS about it", async () => {
+    const { browser, id } = await startOne();
+    const { user } = await prisma.recharge.findUniqueOrThrow({ where: { id }, include: { user: true } });
+    const look = async () => (await browser.read(`/wallet/recharges/${id}`)).body.data.status as string;
+    askCompany.mockResolvedValue({ state: "PENDING" });
+    expect((await browser.write(`/wallet/recharges/${id}/cancel`)).status).toBe(200);
+    expect(await look()).toBe("CANCELLED");
+    askCompany.mockResolvedValue(paid(`trx-${id}`));
+    expect([await look(), await balance(browser)]).toEqual(["PAID", "500.00"]);
+    await backgroundDone();
+    expect(lastSms(user?.phone ?? "")).toBe(smsText.recharged("bn", "500.00"));
+  });
+
+  it("is not asked about for ever", async () => {
+    const { browser, id } = await startOne();
+    await RechargeService.settle(await findRecharge(id), { state: "CANCELLED" });
+    await makeOlder(id, 73);
+    askCompany.mockClear();
+    await browser.read(`/wallet/recharges/${id}`);
+    expect(askCompany).not.toHaveBeenCalled();
   });
 });
 
