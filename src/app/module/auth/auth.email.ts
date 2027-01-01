@@ -35,7 +35,8 @@ export async function sendConfirmMail(user: { id: string; pendingEmail: string; 
     },
   });
   const url = new URL(user.language === "en" ? "/en/confirm-email" : "/confirm-email", env.WEB_URL);
-  url.searchParams.set("token", token);
+  // Behind the #, which a browser sends to no server, so the token is in no log
+  url.hash = `token=${token}`;
   await mail.send({ to: user.pendingEmail, ...confirmMail(user.language, url.toString()) });
 }
 

@@ -93,7 +93,8 @@ export const auth = betterAuth({
       if (!user.emailVerified) return;
       const { language } = user as unknown as { language: Language };
       const url = new URL(language === "en" ? "/en/reset-password" : "/reset-password", env.WEB_URL);
-      url.searchParams.set("token", token);
+      // Behind the #, which a browser sends to no server, so the token is in no log
+      url.hash = `token=${token}`;
       // Not awaited: waiting would answer slower for emails that have an account
       inBackground("Mail with a reset link", () => mail.send({ to: user.email, ...resetMail(language, url.toString()) }));
     },

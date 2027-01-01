@@ -31,8 +31,8 @@ export const wrongCode = (right: string) => (right === "000000" ? "000001" : "00
 
 /** The link in the last mail to this address, or null when it never got one of this kind. */
 export function lastToken(email: string, page: "confirm-email" | "reset-password") {
-  const texts = mailSent.mock.calls.filter(([message]) => message.to === email && message.text.includes(`/${page}?`)).map(([message]) => message.text);
-  return new URL(/http\S+/.exec(texts.at(-1) ?? "")?.[0] ?? "http://none").searchParams.get("token");
+  const texts = mailSent.mock.calls.filter(([message]) => message.to === email && message.text.includes(`/${page}#`)).map(([message]) => message.text);
+  return new URLSearchParams(new URL(/http\S+/.exec(texts.at(-1) ?? "")?.[0] ?? "http://none").hash.slice(1)).get("token");
 }
 
 const digits = (count: number) => Array.from({ length: count }, () => randomInt(10)).join("");
