@@ -1,5 +1,6 @@
 import type { AccountLevel, BusinessKind, PaidService, UserRole, WalletEntryKind } from "../../../generated/prisma/client.js";
 import type { Action } from "../../lib/activity.js";
+import type { Work } from "../../lib/messages.js";
 import type { PayoutView } from "../wallet/wallet.interface.js";
 
 /** Taka as text with both paisa digits */
@@ -25,7 +26,7 @@ export interface TodayView {
   costUnknown: boolean;
   /** Who spent the most today */
   top: { id: string; name: string; kind: BusinessKind; spent: Taka }[];
-  waiting: { kyc: number; oldestKyc: Date | null; campaigns: number; recharges: number; voices: number; watched: number; areas: number; payouts: number };
+  waiting: Record<Work, number> & { oldestKyc: Date | null };
   /** True while nobody can open an account, because strangers asked for too many codes */
   signupsFull: boolean;
 }

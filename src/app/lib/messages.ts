@@ -142,6 +142,7 @@ const WORK: Record<Language, Record<Work, string>> = {
     areas: "এলাকার অর্ডার",
     recharges: "মেলানো বাকি রিচার্জ",
     payouts: "ফেরত পাঠানো বাকি টাকা",
+    owed: "টাকা রয়ে গেছে এমন বন্ধ অ্যাকাউন্ট",
   },
   en: {
     watched: "Accounts to look at",
@@ -151,9 +152,10 @@ const WORK: Record<Language, Record<Work, string>> = {
     areas: "Orders by area",
     recharges: "Recharges to compare",
     payouts: "Money to send back",
+    owed: "Closed accounts that hold money",
   },
 };
-export type Work = "watched" | "kyc" | "campaigns" | "voices" | "areas" | "recharges" | "payouts";
+export type Work = "watched" | "kyc" | "campaigns" | "voices" | "areas" | "recharges" | "payouts" | "owed";
 export const WORK_KINDS = Object.keys(WORK.en) as Work[];
 
 /** To a Super Admin. Only how much, never whose: a mailbox is not as well guarded as the panel. */

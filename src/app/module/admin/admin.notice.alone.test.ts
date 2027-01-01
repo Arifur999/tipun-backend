@@ -46,6 +46,16 @@ describe("a mail about waiting work", () => {
     expect(text).not.toContain("Nusrat");
   });
 
+  it("comes for a new one also when another was decided at the same time", async () => {
+    const [{ email }, first] = [await newAdmin(), await newPapers()];
+    await tellAdmins(new Date(Date.now() - 2 * HOUR));
+    await prisma.kycCheck.updateMany({ where: { businessId: first }, data: { status: "APPROVED" } });
+    await newPapers();
+    await tellAdmins();
+    await backgroundDone();
+    expect(mailSent.mock.calls.filter(([{ to }]) => to === email)).toHaveLength(2);
+  });
+
   it("is sent by one copy of the API when two look at the same moment", async () => {
     const { email } = await newAdmin();
     await newPapers();

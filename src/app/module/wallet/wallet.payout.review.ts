@@ -20,7 +20,10 @@ const tabs = {
 } satisfies Record<string, { where: Prisma.PayoutWhereInput; orderBy: Prisma.PayoutOrderByWithRelationInput[] }>;
 export const PAYOUT_TABS = Object.keys(tabs) as [keyof typeof tabs];
 
-export const countWaiting = () => prisma.payout.count({ where: tabs.waiting.where });
+export async function whatWaits() {
+  const { _count, _max } = await prisma.payout.aggregate({ where: tabs.waiting.where, _count: true, _max: { createdAt: true } });
+  return { count: _count, newest: _max.createdAt };
+}
 
 /** More payments than this are not worth a look for one payout. */
 const MAX_PAYMENTS = 20;

@@ -3,18 +3,20 @@ import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { callsAreOn } from "../../lib/call.js";
 import { startOfDhakaDay } from "../../lib/daytime.js";
+import { WORK_KINDS, type Work } from "../../lib/messages.js";
 import { changePlatform, readPlatform } from "../../lib/platform.js";
 import { usualRate } from "../../lib/prices.js";
 import { prisma } from "../../lib/prisma.js";
 import { soldPerDay, soldSince } from "../../lib/sales.js";
 import { requirePassword } from "../account/account.password.js";
-import { countWaiting as countAreas } from "../area/area.review.js";
+import { whatWaits as areas } from "../area/area.review.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { signupsAreFull } from "../auth/auth.signup.js";
-import { countWaiting as countPayouts } from "../wallet/wallet.payout.review.js";
+import { whatWaits as payouts } from "../wallet/wallet.payout.review.js";
+import { closedWithMoney } from "../wallet/wallet.payout.js";
 import { RechargeReview } from "../wallet/wallet.review.js";
-import { countWaiting as countVoices } from "../voice/voice.review.js";
-import { countWatched } from "../watch/watch.review.js";
+import { whatWaits as voices } from "../voice/voice.review.js";
+import { whatWaits as watched } from "../watch/watch.review.js";
 import type { DayView, TodayView } from "./admin.interface.js";
 
 /** What customers spent and what it cost us, for each of the last seven days in Bangladesh. */
@@ -33,18 +35,39 @@ const spentMostToday = async (): Promise<TodayView["top"]> => {
   return rows.map(({ spent, ...business }) => ({ ...business, spent: new Prisma.Decimal(spent).toFixed(2) }));
 };
 
+async function campaigns() {
+  const { _count, _max } = await prisma.campaign.aggregate({ where: { status: "REVIEW" }, _count: true, _max: { updatedAt: true } });
+  return { count: _count, newest: _max.updatedAt };
+}
+
+async function kyc() {
+  const { _count, _max } = await prisma.kycCheck.aggregate({ where: { status: "WAITING" }, _count: true, _max: { submittedAt: true } });
+  return { count: _count, newest: _max.submittedAt };
+}
+
+interface Waiting {
+  count: number;
+  /** When the last one of them came */
+  newest: Date | null;
+}
+
+const WAITING: Record<Work, () => Promise<Waiting>> = {
+  ...{ kyc, campaigns, voices, watched, areas, payouts, recharges: RechargeReview.whatWaits },
+  // When their money came is not written down in one place
+  owed: async () => ({ count: (await closedWithMoney()).length, newest: null }),
+};
+
 /** Everything only one of us can decide */
-export async function whatWaits(): Promise<TodayView["waiting"]> {
-  const [kyc, campaigns, recharges, voices, watched, areas, payouts] = await Promise.all([
-    prisma.kycCheck.aggregate({ where: { status: "WAITING" }, _count: true, _min: { submittedAt: true } }),
-    prisma.campaign.count({ where: { status: "REVIEW" } }),
-    RechargeReview.countWaiting(),
-    countVoices(),
-    countWatched(),
-    countAreas(),
-    countPayouts(),
-  ]);
-  return { kyc: kyc._count, oldestKyc: kyc._min.submittedAt, campaigns, recharges, voices, watched, areas, payouts };
+export async function whatWaits() {
+  const waiting = await Promise.all(WORK_KINDS.map(async (kind) => [kind, await WAITING[kind]()] as const));
+  return Object.fromEntries(waiting) as Record<Work, Waiting>;
+}
+
+/** The same for the first page of the panel: only how many */
+async function whatToLookAt(): Promise<TodayView["waiting"]> {
+  const [waiting, oldest] = await Promise.all([whatWaits(), prisma.kycCheck.aggregate({ where: { status: "WAITING" }, _min: { submittedAt: true } })]);
+  const counts = Object.fromEntries(WORK_KINDS.map((kind) => [kind, waiting[kind].count])) as Record<Work, number>;
+  return { ...counts, oldestKyc: oldest._min.submittedAt };
 }
 
 async function get(): Promise<TodayView> {
@@ -52,7 +75,7 @@ async function get(): Promise<TodayView> {
     readPlatform(),
     lastDays(),
     spentMostToday(),
-    whatWaits(),
+    whatToLookAt(),
     signupsAreFull(),
     usualRate("SMS"),
     usualRate("BRAND_SMS"),

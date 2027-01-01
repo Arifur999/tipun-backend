@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { everyPage } from "../../../test/admin.js";
 import { handIn } from "../../../test/kyc.js";
 import { newSoftware } from "../../../test/software.js";
 import { newVoice } from "../../../test/voice.js";
@@ -125,8 +126,16 @@ describe("deleting what a closed account held", () => {
     await prisma.stoppedNumber.create({ data: { businessId, phone: "+8801812345678" } });
     await close(browser);
     await closedBefore(businessId, REOPEN_DAYS + 1);
+    const { browser: admin } = await newAdmin();
+    const owed = async () => (await everyPage<{ id: string }>(admin, "/admin/customers?tab=owed")).some(({ id }) => id === businessId);
+    expect(await owed()).toBe(false);
     await paidIn(businessId, 500);
     await eraseClosed();
     expect(await prisma.stoppedNumber.count({ where: { businessId } })).toBe(1);
+    // A Super Admin sees it on the first page and sends it back
+    expect(await owed()).toBe(true);
+    expect((await admin.read("/admin/today")).body.data.waiting.owed).toBeGreaterThan(0);
+    expect((await admin.write(`/admin/customers/${businessId}/payout`, { amount: "500", password: PASSWORD })).status).toBe(200);
+    expect(await owed()).toBe(false);
   });
 });

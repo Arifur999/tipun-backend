@@ -20,8 +20,13 @@ export const WATCH_TABS = Object.keys(tabs) as [keyof typeof tabs];
 /** What can hold back their sending comes first. */
 const worstFirst = (a: Flag, b: Flag) => Number(b.rule === "HARM") - Number(a.rule === "HARM");
 
-/** How many customers wait for a decision */
-export const countWatched = () => prisma.business.count({ where: { flags: { some: tabs.open } } });
+/** How many customers wait for a decision. One of them who goes on trying is nothing new. */
+export async function whatWaits() {
+  const [waiting] = await prisma.$queryRaw<[{ count: number; newest: Date | null }]>`
+    SELECT COUNT(*)::int AS count, MAX(first) AS newest
+    FROM (SELECT MIN("createdAt") AS first FROM flags WHERE "closedAt" IS NULL GROUP BY "businessId") AS customers`;
+  return waiting;
+}
 
 type FlagRow = Flag & { user: { name: string } | null; apiKey: { name: string } | null };
 const flagView = ({ id, kind, rule, text, times, user, apiKey, createdAt, lastAt, ending, reason }: FlagRow): FlagView => ({

@@ -11,7 +11,10 @@ import type { VoiceToHear } from "./voice.interface.js";
 
 const business = { select: { id: true, name: true, kind: true, createdAt: true } } as const;
 
-export const countWaiting = () => prisma.voice.count({ where: { status: "WAITING" } });
+export async function whatWaits() {
+  const { _count, _max } = await prisma.voice.aggregate({ where: { status: "WAITING" }, _count: true, _max: { createdAt: true } });
+  return { count: _count, newest: _max.createdAt };
+}
 
 /** The one that waits longest comes first, and the one we approved last. */
 const tabs = {

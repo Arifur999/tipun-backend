@@ -18,10 +18,11 @@ const numbers = (count: (kind: Work) => number) => Object.fromEntries(WORK_KINDS
  */
 export async function tellAdmins(now = new Date()) {
   const [waits, { told, toldAt }] = await Promise.all([whatWaits(), readPlatform()]);
-  const waiting = numbers((kind) => waits[kind]);
+  const waiting = numbers((kind) => waits[kind].count);
   const before = numbers((kind) => told?.[kind] ?? 0);
   const passed = toldAt ? now.getTime() - toldAt.getTime() : Infinity;
-  const isNew = WORK_KINDS.some((kind) => waiting[kind] > before[kind]);
+  // One may be decided and another one come between two looks, and then the number is the same
+  const isNew = WORK_KINDS.some((kind) => waiting[kind] > before[kind] || (toldAt && (waits[kind].newest ?? 0) > toldAt));
   const isLeft = WORK_KINDS.some((kind) => waiting[kind] > 0);
 
   if (!(isNew && passed >= HOUR) && !(isLeft && passed >= DAY)) {

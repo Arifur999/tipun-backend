@@ -55,7 +55,10 @@ async function list(tab: keyof typeof tabs, find: string, { take, skip }: Paging
   return { recharges: rows.map((row): RechargeReviewView => ({ ...viewOf(row), business: row.business, supplierRef: row.supplierRef })), total };
 }
 
-const countWaiting = () => prisma.recharge.count({ where: tabs.waiting.where });
+async function whatWaits() {
+  const { _count, _max } = await prisma.recharge.aggregate({ where: tabs.waiting.where, _count: true, _max: { updatedAt: true } });
+  return { count: _count, newest: _max.updatedAt };
+}
 
 interface Acceptance {
   /** What the bank statement says. Null for a payment company, which says it itself. */
@@ -118,4 +121,4 @@ async function close(id: string, reason: string, admin: Me, visitor: Visitor) {
   });
 }
 
-export const RechargeReview = { list, countWaiting, accept, close };
+export const RechargeReview = { list, whatWaits, accept, close };

@@ -32,7 +32,10 @@ const tabs = {
 export const AREA_TABS = Object.keys(tabs) as [keyof typeof tabs];
 
 /** Orders that need something from us */
-export const countWaiting = () => prisma.areaOrder.count({ where: { status: { in: ["ASKED", "ACCEPTED"] } } });
+export async function whatWaits() {
+  const { _count, _max } = await prisma.areaOrder.aggregate({ where: { status: { in: ["ASKED", "ACCEPTED"] } }, _count: true, _max: { updatedAt: true } });
+  return { count: _count, newest: _max.updatedAt };
+}
 
 const business = { select: { id: true, name: true, kind: true, level: true, createdAt: true, suspendedAt: true, stoppedAt: true, heldAt: true } } as const;
 
