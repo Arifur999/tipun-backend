@@ -3,9 +3,11 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import { createServer as createLine, type AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newSoftware } from "../../../test/software.js";
+import { balance } from "../../../test/wallet.js";
 import { Browser, delivered, fillUp, newCustomer, PASSWORD } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
+import { giveUpOnStuck } from "../sms/sms.send.js";
 import { deliverDue } from "./webhook.events.js";
 import { WEBHOOK_LIMITS } from "./webhook.service.js";
 
@@ -211,6 +213,22 @@ describe("telling a customer's server", () => {
     await new Browser().write(`/replies/${linkCode}`, { answer: "CONFIRMED" });
     await round();
     expect(JSON.parse(got[0]?.body ?? "")).toMatchObject({ event: "sms.reply", to: "01712345678", answer: "confirmed" });
+  });
+
+  it("still writes down that an SMS went out when the webhook is removed in the same moment", async () => {
+    const { software, browser, businessId } = await newSoftware();
+    await save(browser);
+    const removing = prisma.$transaction(async (tx) => {
+      await tx.webhook.delete({ where: { businessId } });
+      await new Promise((done) => setTimeout(done, 400));
+    });
+    const { id } = (await software.send("/sms", parcel)).body;
+    await Promise.all([removing, backgroundDone()]);
+    await prisma.sms.updateMany({ where: { businessId }, data: { claimedAt: new Date(Date.now() - 11 * 60_000) } });
+    await giveUpOnStuck();
+    expect((await software.read(`/sms/${id}`)).body.status).toBe("sent");
+    expect(await balance(browser)).toBe("99.60");
+    expect(got).toHaveLength(0);
   });
 
   it("keeps nothing for a customer without a webhook", async () => {

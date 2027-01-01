@@ -20,7 +20,8 @@ const writeBody = (event: EventName, details: object) => JSON.stringify({ event,
 
 /** Puts a message for the customer's server in line, when they want to hear from us. Pass the transaction of whatever the message is about. */
 export async function tell(tx: Tx, businessId: string, event: EventName, details: object) {
-  const webhook = await tx.webhook.findUnique({ where: { businessId }, select: { businessId: true } });
+  // Held until the end, or a customer who removes the webhook at this moment would undo whatever the message is about
+  const [webhook] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM webhooks WHERE "businessId" = ${businessId}::uuid FOR KEY SHARE`;
   if (webhook) await tx.webhookEvent.create({ data: { businessId, body: writeBody(event, details) } });
 }
 
