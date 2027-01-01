@@ -5,7 +5,7 @@ import { callsAreOn } from "../../lib/call.js";
 import { sendingDay } from "../../lib/daytime.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
-import type { Customer, Visitor } from "../auth/auth.interface.js";
+import type { Customer, Me, Visitor } from "../auth/auth.interface.js";
 import { requireVerified } from "../kyc/kyc.level.js";
 import { payForCalls } from "../call/call.send.js";
 import { payFor, totalOf } from "../sms/sms.send.js";
@@ -90,19 +90,29 @@ async function move(id: string, to: "PAUSED" | "ACTIVE", me: Customer) {
   await prisma.campaign.updateMany({ where: { id, status: from, settledAt: null }, data: { status: to } });
 }
 
+const canStop = { status: { in: ["REVIEW", "ACTIVE", "PAUSED"] }, settledAt: null } satisfies Prisma.CampaignWhereInput;
+
+async function stopForGood(id: string, businessId: string, by: Me, visitor: Visitor) {
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.campaign.updateMany({ where: { id, ...canStop }, data: { status: "CANCELLED" } });
+    if (count === 0) return;
+    await dropWaiting(tx, id);
+    await logActivity({ action: "campaign.cancelled", userId: by.id, businessId, visitor }, tx);
+  });
+  await settle(id);
+}
+
 /** Stops a campaign for good. The money for everything that did not go out comes back. */
 async function cancel(id: string, me: Customer, visitor: Visitor) {
   await findMine(id, me);
-  await prisma.$transaction(async (tx) => {
-    const { count } = await tx.campaign.updateMany({
-      where: { id, status: { in: ["REVIEW", "ACTIVE", "PAUSED"] }, settledAt: null },
-      data: { status: "CANCELLED" },
-    });
-    if (count === 0) return;
-    await dropWaiting(tx, id);
-    await logActivity({ action: "campaign.cancelled", userId: me.id, businessId: me.business.id, visitor }, tx);
-  });
-  await settle(id);
+  await stopForGood(id, me.business.id, me, visitor);
+}
+
+/** The same for everything a customer has going. For a Super Admin: someone who is banned cannot do it, and their money waits in it. */
+async function cancelAll(businessId: string, admin: Me, visitor: Visitor) {
+  const campaigns = await prisma.campaign.findMany({ where: { businessId, ...canStop }, select: { id: true } });
+  if (campaigns.length === 0) throw new AppError("ALREADY_DONE");
+  for (const { id } of campaigns) await stopForGood(id, businessId, admin, visitor);
 }
 
 const unsettled = {
@@ -139,4 +149,4 @@ async function settleAll() {
   for (const { id } of done) await settle(id);
 }
 
-export const RunService = { start, move, cancel, settle, settleAll };
+export const RunService = { start, move, cancel, cancelAll, settle, settleAll };
