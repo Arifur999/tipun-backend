@@ -1,6 +1,7 @@
 import { env } from "../../../config/env.js";
 import type { Language, Recharge } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
+import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
 import { isTestPayment, payment, setTestResult, type PaymentResult } from "../../lib/payment.js";
 import { prisma } from "../../lib/prisma.js";
@@ -51,6 +52,17 @@ async function start({ amount, method, language }: RechargeInput, me: Customer, 
  * the customer coming back, the payment company's message and our own check may all arrive at once.
  */
 async function settle(recharge: Recharge, result: PaymentResult) {
+  try {
+    await writeDown(recharge, result);
+  } catch (error) {
+    if (!isTaken(error)) throw error;
+    // No `paidAmount`, or one of us could add the same money a second time
+    logger.error(`The payment for recharge ${recharge.id} was already counted for another one. Nothing was added.`);
+    await prisma.recharge.updateMany({ where: { id: recharge.id, status: "PENDING" }, data: { status: "FAILED", settledAt: new Date() } });
+  }
+}
+
+async function writeDown(recharge: Recharge, result: PaymentResult) {
   if (result.state === "PENDING") return;
   if (result.state === "PAID" && !result.amount.equals(recharge.amount)) {
     const { count } = await prisma.recharge.updateMany({

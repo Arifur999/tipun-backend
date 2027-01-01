@@ -55,9 +55,12 @@ describe("recharge", () => {
     const { browser, id } = await startOne();
     const { id: second } = (await start(browser)).body.data as { id: string };
     await RechargeService.settle(await findRecharge(id), paid(`trx-${id}`));
-    await expect(RechargeService.settle(await findRecharge(second), paid(`trx-${id}`))).rejects.toMatchObject({ code: "P2002" });
+    await RechargeService.settle(await findRecharge(second), paid(`trx-${id}`));
     expect(await balance(browser)).toBe("500.00");
-    expect((await findRecharge(second)).status).toBe("PENDING");
+    // Without an amount, so nobody can add it by hand either
+    expect(await findRecharge(second)).toMatchObject({ status: "FAILED", paidAmount: null });
+    await RechargeService.settle(await findRecharge(second), paid(`trx-${id}`, 400));
+    expect(await findRecharge(second)).toMatchObject({ status: "FAILED", paidAmount: null });
   });
 
   it("adds nothing when another amount was paid", async () => {
