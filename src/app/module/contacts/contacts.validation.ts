@@ -1,19 +1,27 @@
 import { z } from "zod";
 import { normalizePhone } from "../../utils/phone.js";
+import { visible } from "../../utils/visible.js";
 
 export const MAX_PEOPLE = 10_000;
 /** In all lists of one customer together */
 export const MAX_STORED = 200_000;
 
 /** Names end up inside an SMS, so nothing invisible and nothing that looks like code. */
-const words = (max: number) =>
+const words = (min: number, max: number) =>
   z
     .string()
-    .trim()
-    .max(max)
-    .regex(/^[^\p{Cc}<>]*$/u);
+    .max(1000)
+    .transform(visible)
+    .pipe(
+      z
+        .string()
+        .trim()
+        .min(min)
+        .max(max)
+        .regex(/^[^\p{Cc}<>]*$/u),
+    );
 
-const personName = words(60)
+const personName = words(0, 60)
   .nullish()
   .transform((name) => name || null);
 
@@ -28,7 +36,7 @@ const phone = z
   });
 
 const list = z.object({
-  name: words(80).min(1),
+  name: words(1, 80),
   /** One wrong number does not refuse the whole list. The service leaves it out and says how many there were. */
   people: z
     .array(z.object({ name: personName, phone: z.string().max(30) }))

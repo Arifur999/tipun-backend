@@ -54,6 +54,18 @@ describe("saving a list", () => {
     expect((await save(other)).status).toBe(201);
   });
 
+  it("keeps a name without signs nobody sees, but with the ones Bangla needs", async () => {
+    const { browser } = await newCustomer();
+    const names = [
+      { name: "Ra\u200Bhim", phone: "01711000001" },
+      { name: "র\u200D্যাব", phone: "01711000002" },
+    ];
+    const { id } = (await save(browser, { people: names })).body.data;
+    const inside = (await browser.read(`/contacts/lists/${id}/people`)).body.data as { name: string }[];
+    expect(inside.map(({ name }) => name).sort()).toEqual(["Rahim", "র\u200D্যাব"]);
+    expect((await save(browser, { name: "\u200B\u2800" })).status).toBe(400);
+  });
+
   it("stops someone who uploads list after list", async () => {
     const { browser, businessId } = await newCustomer();
     await fillUp(CONTACT_LIMITS.saveList, businessId);
