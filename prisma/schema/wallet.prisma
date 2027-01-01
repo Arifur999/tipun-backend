@@ -9,6 +9,8 @@ enum WalletEntryKind {
   REFUND
   /// Changed by a Super Admin
   ADJUSTMENT
+  /// Money that went back to the customer themself, or came back because we could not send it
+  PAYOUT
 }
 
 enum PaymentMethod {
@@ -23,6 +25,14 @@ enum RechargeStatus {
   PAID
   FAILED
   CANCELLED
+}
+
+enum PayoutStatus {
+  /// Off the balance, and a Super Admin has to send it
+  WAITING
+  SENT
+  /// Not sent. The money is on the balance again.
+  REFUSED
 }
 
 /// One line for every change of a balance. The database refuses to change or delete a line.
@@ -68,4 +78,32 @@ model Recharge {
   @@index([businessId, createdAt])
   @@index([status, createdAt])
   @@map("recharges")
+}
+
+/// Money a customer wants back. It leaves the balance at once, and a Super Admin sends it by hand, the way it came in.
+model Payout {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  /// Short code to talk about it on the phone
+  code       String       @unique
+  businessId String       @db.Uuid
+  /// Who asked for it. Empty when a Super Admin wrote it down for a customer.
+  userId     String?      @db.Uuid
+  amount     Decimal      @db.Decimal(12, 2)
+  status     PayoutStatus @default(WAITING)
+  /// What the payment company took for sending it back. The customer got the rest.
+  fee        Decimal?     @db.Decimal(12, 2)
+  /// The number of our payment to the customer
+  reference  String?
+  /// Why it was not sent, exactly as the customer reads it
+  reason     String?
+  settledAt  DateTime?    @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([status, createdAt])
+  @@map("payouts")
 }

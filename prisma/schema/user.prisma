@@ -26,6 +26,8 @@ model User {
   image            String?
   /// +8801XXXXXXXXX, always proven with a code before the account exists
   phone            String     @unique
+  /// What `phone` was before the account was erased, for our records of its money. The number itself is free for a new account.
+  oldPhone         String?
   role             UserRole   @default(CUSTOMER)
   status           UserStatus @default(ACTIVE)
   language         Language   @default(bn)
@@ -39,6 +41,7 @@ model User {
   memberships BusinessMember[]
   activity    ActivityLog[]
   recharges   Recharge[]
+  payouts     Payout[]
   campaigns   Campaign[]
   apiKeys     ApiKey[]
   kycDecided  KycCheck[]

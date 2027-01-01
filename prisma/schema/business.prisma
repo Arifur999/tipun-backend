@@ -32,6 +32,10 @@ model Business {
   senderName  String?
   /// A Super Admin shut this customer out at this moment: nobody can log in and nothing goes out
   suspendedAt DateTime?    @db.Timestamptz(3)
+  /// The account was closed at this moment, by the customer or for them. `suspendedAt` is set as well, so it holds in the same places.
+  closedAt    DateTime?    @db.Timestamptz(3)
+  /// What a closed account held was deleted at this moment. It cannot be opened again.
+  erasedAt    DateTime?    @db.Timestamptz(3)
   /// They tried several texts we do not allow, so nothing goes out until a Super Admin has looked at them
   heldAt      DateTime?    @db.Timestamptz(3)
   /// Websites in their campaigns that a Super Admin has looked at, such as "nusrat.example"
@@ -43,6 +47,7 @@ model Business {
   activity   ActivityLog[]
   wallet     WalletEntry[]
   recharges  Recharge[]
+  payouts    Payout[]
   lists      ContactList[]
   stopped    StoppedNumber[]
   campaigns  Campaign[]
@@ -56,6 +61,7 @@ model Business {
   flags      Flag[]
   areaOrders AreaOrder[]
 
+  @@index([closedAt])
   @@map("businesses")
 }
 
