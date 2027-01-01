@@ -58,9 +58,11 @@ async function send(input: SmsInput, onceKey: string | null, caller: Caller): Pr
   }
 }
 
-/** A test key sees only what test keys sent. */
+/** A test key sees only what test keys sent. SMS of a campaign belong to its report, and a code has an id of its own. */
 async function get(ref: string, { business, isTest }: Caller) {
-  const sms = await prisma.sms.findFirst({ where: { id: readRef("sms", ref), businessId: business.id, isTest } });
+  const sms = await prisma.sms.findFirst({
+    where: { id: readRef("sms", ref), businessId: business.id, isTest, campaignId: null, isCode: false, apiKeyId: { not: null } },
+  });
   if (!sms) throw new AppError("NOT_FOUND");
   return view(sms);
 }

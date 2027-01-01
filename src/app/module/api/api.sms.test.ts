@@ -4,7 +4,7 @@ import { balance } from "../../../test/wallet.js";
 import { delivered, fillUp } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
-import { readRef } from "../sms/sms.ref.js";
+import { readRef, refOf } from "../sms/sms.ref.js";
 import { giveUpOnStuck, sendWaiting } from "../sms/sms.send.js";
 import { API_LIMITS, countedAs, phoneOf } from "./api.limits.js";
 
@@ -122,6 +122,17 @@ describe("sending an SMS", () => {
     await isFull(false);
     expect((await send(software)).status).toBe(429);
   });
+});
+
+it("finds only what software sent, not a campaign or a code", async () => {
+  const { software, businessId, keyId } = await newSoftware();
+  const row = { businessId, phone: "+8801712345678", text: "Hi", parts: 1, price: 0, cost: 0 };
+  const campaign = await prisma.campaign.create({ data: { businessId, name: "Eid", text: "Hi" } });
+  const others = await Promise.all([
+    prisma.sms.create({ data: { ...row, campaignId: campaign.id } }),
+    prisma.sms.create({ data: { ...row, apiKeyId: keyId, isCode: true } }),
+  ]);
+  for (const other of others) expect((await software.read(`/sms/${refOf("sms", other)}`)).status).toBe(404);
 });
 
 describe("an SMS that does not go out", () => {
