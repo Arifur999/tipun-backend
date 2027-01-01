@@ -225,6 +225,11 @@ const changePhone = catchAsync(async (req, res) => {
   answer(res, "Number changed");
 });
 
+const changeEmail = catchAsync(async (req, res) => {
+  await IdentityService.changeEmail(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "A link is on its way to the new address");
+});
+
 const changeName = catchAsync(async (req, res) => {
   await IdentityService.changeName(readId(req), req.body, adminOf(res), visitorOf(res));
   answer(res, "Name changed");
@@ -305,6 +310,7 @@ export const AdminController = {
   cancelCampaigns,
   closeCustomer,
   changePhone,
+  changeEmail,
   changeName,
   setOwnPrices,
   setSender,

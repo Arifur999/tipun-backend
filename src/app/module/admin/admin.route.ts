@@ -57,6 +57,7 @@ router.post("/customers/:id/payout", validateRequest(AdminValidation.payout), Ad
 router.post("/customers/:id/campaigns/cancel", AdminController.cancelCampaigns);
 router.post("/customers/:id/close", validateRequest(AdminValidation.closeAccount), AdminController.closeCustomer);
 router.put("/customers/:id/phone", validateRequest(AdminValidation.phone), AdminController.changePhone);
+router.put("/customers/:id/email", validateRequest(AdminValidation.email), AdminController.changeEmail);
 router.put("/customers/:id/name", validateRequest(AdminValidation.name), AdminController.changeName);
 router.put("/customers/:id/prices", validateRequest(AdminValidation.ownPrices), AdminController.setOwnPrices);
 router.put("/customers/:id/sender", validateRequest(AdminValidation.sender), AdminController.setSender);

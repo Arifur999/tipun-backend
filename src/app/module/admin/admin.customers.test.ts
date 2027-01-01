@@ -194,6 +194,22 @@ describe("correcting who a customer is", () => {
     expect(await find(admin, `find=${form.phone}`)).toHaveLength(1);
   });
 
+  it("sends a link to a corrected email, which then works for a new password", async () => {
+    const [{ browser: admin }, { form }] = [await newAdmin(), await signUp()];
+    const [found] = await find(admin, `find=${form.phone}`);
+    const email = newForm().email;
+    const change = (password: string) => admin.change(`/admin/customers/${found?.id}/email`, { email, reason: "Wrote from their own number", password });
+    expect((await change(WRONG)).body.code).toBe("WRONG_PASSWORD");
+    expect((await change(PASSWORD)).status).toBe(200);
+    await backgroundDone();
+    const visitor = new Browser();
+    expect((await visitor.post("/email/confirm", { token: lastToken(form.email, "confirm-email") })).body.code).toBe("LINK_EXPIRED");
+    expect((await visitor.post("/email/confirm", { token: lastToken(email, "confirm-email") })).status).toBe(200);
+    await visitor.post("/password/forgot", { email });
+    expect(lastToken(email, "reset-password")).toBeTruthy();
+    expect((await change(PASSWORD)).body.code).toBe("ALREADY_DONE");
+  });
+
   it("gives the business another name, but never ours", async () => {
     const [{ browser: admin }, { browser, businessId }] = [await newAdmin(), await newCustomer()];
     const change = (name: string) => admin.change(`/admin/customers/${businessId}/name`, { name, password: PASSWORD });

@@ -9,11 +9,11 @@ import { sms } from "../../lib/sms.js";
 import { countTry } from "../../lib/throttle.js";
 import { logOutEverywhere } from "../../lib/trust.js";
 import { requirePassword } from "../account/account.password.js";
-import { standInEmail } from "../auth/auth.email.js";
+import { sendConfirmMail, standInEmail } from "../auth/auth.email.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { findCustomer } from "./admin.customers.js";
 import { ADMIN_LIMITS } from "./admin.limits.js";
-import type { NameInput, PhoneInput } from "./admin.validation.js";
+import type { EmailInput, NameInput, PhoneInput } from "./admin.validation.js";
 
 /** Nobody can log in to a closed or suspended account, so there is nothing to correct before it is open again. */
 const OPEN = { suspendedAt: null };
@@ -53,6 +53,26 @@ async function changePhone(id: string, { phone, reason, password }: PhoneInput, 
   if (owner.emailVerified) inBackground("Mail about a new number", () => mail.send({ to: owner.email, ...phoneMail(language) }));
 }
 
+/**
+ * For someone who typed a wrong address at sign up and then forgot the password: only a confirmed one gets a link for a new password.
+ * It works once the link in that mailbox was opened, and until then the one they had stays.
+ */
+async function changeEmail(id: string, { email, reason, password }: EmailInput, admin: Me, visitor: Visitor) {
+  const { owner } = await findCustomer(id);
+  await countTry(ADMIN_LIMITS.change, admin.id);
+  await requirePassword(password, admin, visitor);
+  if (owner.emailVerified && owner.email === email) throw new AppError("ALREADY_DONE");
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.user.updateMany({
+      where: { id: owner.id, memberships: { some: { businessId: id, business: OPEN } } },
+      data: { pendingEmail: email },
+    });
+    if (count === 0) throw new AppError("ALREADY_DONE");
+    await logActivity({ action: "email.changed", userId: admin.id, businessId: id, note: reason, visitor }, tx);
+  });
+  inBackground("A confirm mail", () => sendConfirmMail({ id: owner.id, pendingEmail: email, language: owner.language }));
+}
+
 /** People who get an SMS with a link see this name, and codes carry it, so only one of us can change it. */
 async function changeName(id: string, { name, password }: NameInput, admin: Me, visitor: Visitor) {
   const { business, owner } = await findCustomer(id);
@@ -66,4 +86,4 @@ async function changeName(id: string, { name, password }: NameInput, admin: Me, 
   });
 }
 
-export const IdentityService = { changePhone, changeName };
+export const IdentityService = { changePhone, changeEmail, changeName };
