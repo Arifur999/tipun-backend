@@ -4,6 +4,7 @@ import { newVoice } from "../../../test/voice.js";
 import { balance, giveMoney } from "../../../test/wallet.js";
 import { delivered, lastSms, newAdmin, newCustomer, type Browser } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
+import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
 import type { CampaignDetail, ReviewView } from "../campaign/campaign.interface.js";
 
@@ -77,6 +78,29 @@ describe("a campaign that looks like spam", () => {
     // Only for this customer
     const other = await shop();
     expect(await stateOf(other.browser, await send(other, "See nusrat-fashion.com"))).toBe("REVIEW");
+  });
+
+  it("stays paused when its day is over before we let it go, and the customer hears that", async () => {
+    const [{ browser: admin }, mine] = [await newAdmin(), await shop()];
+    const id = await send(mine, "Only today: www.nusrat-fashion.com");
+    await prisma.campaign.update({ where: { id }, data: { startAt: new Date(Date.now() - 25 * 3_600_000) } });
+    expect((await admin.write(`/admin/campaigns/${id}/release`)).status).toBe(200);
+    expect(await stateOf(mine.browser, id)).toBe("PAUSED");
+    await backgroundDone();
+    expect(lastSms(mine.phone)).toBe(smsText.campaignLate("bn"));
+    expect(delivered).not.toHaveBeenCalled();
+  });
+
+  it("asks again about a link that a Super Admin took back", async () => {
+    const [{ browser: admin }, mine] = [await newAdmin(), await shop()];
+    await admin.write(`/admin/campaigns/${await send(mine, "See www.nusrat-fashion.com")}/release`);
+    const knownLinks = async () => (await admin.read(`/admin/customers/${mine.businessId}`)).body.data.knownLinks;
+    expect(await knownLinks()).toEqual(["nusrat-fashion.com"]);
+    const forget = async () => (await admin.write(`/admin/customers/${mine.businessId}/links/forget`, { link: "nusrat-fashion.com" })).body.code;
+    expect(await forget()).toBeUndefined();
+    expect(await forget()).toBe("ALREADY_DONE");
+    expect(await knownLinks()).toEqual([]);
+    expect(await stateOf(mine.browser, await send(mine, "See www.nusrat-fashion.com"))).toBe("REVIEW");
   });
 
   it("gives the money back when we refuse it, and the customer reads why", async () => {

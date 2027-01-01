@@ -41,17 +41,26 @@ async function waiting({ take, skip }: Paging) {
 
 const decide = (id: string, data: Partial<Campaign>) => ({ where: { id, status: "REVIEW" as const }, data });
 
-/** Lets it go out. The websites in it are known for this customer from now on. For someone who is suspended it stays paused. */
+/** "Only today" must not go out days later, just because we were slow. */
+const TOO_LATE = 86_400_000;
+
+/**
+ * Lets it go out. The websites in it are known for this customer from now on. For someone who is suspended it stays paused,
+ * and also when its time is long over: then the customer decides whether it still makes sense.
+ */
 async function release(id: string, admin: Me, visitor: Visitor) {
-  await prisma.$transaction(async (tx) => {
+  const late = await prisma.$transaction(async (tx) => {
     const [campaign] = await tx.campaign.updateManyAndReturn(decide(id, { status: "ACTIVE" }));
     if (!campaign) throw new AppError("ALREADY_DONE");
-    const { businessId, name, text } = campaign;
+    const { businessId, name, text, startAt } = campaign;
     const { knownLinks, suspendedAt } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { knownLinks: true, suspendedAt: true } });
-    if (suspendedAt) await tx.campaign.update({ where: { id }, data: { status: "PAUSED" } });
+    const isLate = startAt !== null && startAt.getTime() < Date.now() - TOO_LATE;
+    if (suspendedAt || isLate) await tx.campaign.update({ where: { id }, data: { status: "PAUSED" } });
     await tx.business.update({ where: { id: businessId }, data: { knownLinks: [...new Set([...knownLinks, ...rememberable(text)])] } });
     await logActivity({ action: "campaign.released", userId: admin.id, businessId, note: name, visitor }, tx);
+    return isLate && !suspendedAt ? businessId : null;
   });
+  if (late) await tellOwner(late, "SMS about a late campaign", (language) => smsText.campaignLate(language));
 }
 
 /** Does not let it go out. The money comes back and the customer reads why. */

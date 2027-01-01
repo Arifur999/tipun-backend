@@ -40,6 +40,11 @@ export const smsText = {
     if (language === "bn") return reason ? `Tipun: কাগজে একটু সমস্যা আছে। ${reason}` : "Tipun: আপনার কাগজ ঠিক আছে। প্যানেলে গিয়ে কাজ শুরু করুন।";
     return reason ? `Tipun: there is a problem with your papers. ${reason}` : "Tipun: your papers are approved. You can go on in your panel.";
   },
+  /** Its time was over before it could go out. It says nothing about why. */
+  campaignLate: (language: Language) =>
+    language === "bn"
+      ? "Tipun: একটা ক্যাম্পেইন সময়মতো যায়নি। এখনো চাইলে প্যানেলে চালু করুন।"
+      : "Tipun: a campaign did not go out in time and is paused. If you still want to send it, start it in your panel.",
   campaignRefused: (language: Language, reason: string) =>
     language === "bn" ? `Tipun: আপনার ক্যাম্পেইন পাঠানো হয়নি, টাকা ফেরত গেছে। ${reason}` : `Tipun: your campaign was not sent and the money is back. ${reason}`,
   /** With a reason we did not take the recording */

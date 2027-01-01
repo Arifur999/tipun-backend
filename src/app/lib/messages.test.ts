@@ -5,7 +5,7 @@ import { smsText } from "./messages.js";
 describe("smsText", () => {
   it("fits every message in one SMS", () => {
     const { code, alreadyHasAccount, passwordChanged, newLogin, appOn, appOff, recharged, voice, allowedAgain, notAllowed, sendingHeld, areaPriced } = smsText;
-    const { phoneLeft, phoneNew, areaDone, payoutAsked, payoutSent, accountClosed, lowBalance } = smsText;
+    const { phoneLeft, phoneNew, areaDone, payoutAsked, payoutSent, accountClosed, lowBalance, campaignLate } = smsText;
     const filled = [(language: Language) => code(language, "123456"), (language: Language) => recharged(language, "100,000.00")];
     filled.push(
       (language: Language) => voice(language, null),
@@ -26,6 +26,7 @@ describe("smsText", () => {
       notAllowed,
       sendingHeld,
       areaPriced,
+      campaignLate,
       phoneLeft,
       phoneNew,
     ];
