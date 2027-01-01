@@ -26,6 +26,14 @@ export async function refundable(businessId: string, db: Tx = prisma) {
   return Prisma.Decimal.max(0, Prisma.Decimal.min(balance, _sum.amount ?? 0));
 }
 
+/** Closed accounts with money that can go back, because a payment came after they closed. Nobody would ever look there. */
+export async function closedWithMoney() {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT businesses.id FROM businesses JOIN wallet_entries ON wallet_entries."businessId" = businesses.id AND wallet_entries.kind IN ('RECHARGE', 'PAYOUT')
+    WHERE businesses."closedAt" IS NOT NULL AND businesses.balance > 0 GROUP BY businesses.id HAVING SUM(wallet_entries.amount) > 0`;
+  return rows.map(({ id }) => id);
+}
+
 export const payoutView = ({ id, code, amount, status, fee, reference, reason, createdAt, settledAt }: Payout): PayoutView => ({
   ...{ id, code, status, reference, reason, createdAt, settledAt },
   amount: amount.toFixed(2),

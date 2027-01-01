@@ -20,7 +20,7 @@ import type { Me, Visitor } from "../auth/auth.interface.js";
 import { RunService } from "../campaign/campaign.run.js";
 import { openDetails } from "../kyc/kyc.details.js";
 import { moveMoney } from "../wallet/wallet.money.js";
-import { payoutView, refundable, takeOut } from "../wallet/wallet.payout.js";
+import { closedWithMoney, payoutView, refundable, takeOut } from "../wallet/wallet.payout.js";
 import type { PayoutInput } from "../wallet/wallet.validation.js";
 import { closeFlags } from "../watch/watch.flag.js";
 import type { CustomerDetail, CustomerView } from "./admin.interface.js";
@@ -34,7 +34,8 @@ const tabs = {
   ownprice: { OR: SERVICES.map((service) => ({ [OWN_PRICE[service]]: { not: null } })) },
   suspended: { suspendedAt: { not: null }, closedAt: null },
   closed: { closedAt: { not: null } },
-} satisfies Record<string, Prisma.BusinessWhereInput>;
+  owed: async () => ({ id: { in: await closedWithMoney() } }),
+} satisfies Record<string, Prisma.BusinessWhereInput | (() => Promise<Prisma.BusinessWhereInput>)>;
 export const CUSTOMER_TABS = Object.keys(tabs) as [keyof typeof tabs];
 
 /** By name, or by any part of the owner's number */
@@ -68,7 +69,8 @@ async function viewsOf(businesses: Business[]): Promise<CustomerView[]> {
 }
 
 async function list(tab: keyof typeof tabs, find: string, { take, skip }: Paging) {
-  const where = { AND: [tabs[tab], matching(find)] };
+  const inTab = tabs[tab];
+  const where = { AND: [typeof inTab === "function" ? await inTab() : inTab, matching(find)] };
   const [rows, total] = await Promise.all([
     prisma.business.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take, skip }),
     prisma.business.count({ where }),
