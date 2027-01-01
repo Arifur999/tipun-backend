@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Webhook, WebhookEvent } from "../../../generated/prisma/client.js";
 import { inBackground } from "../../lib/background.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
+import { logger } from "../../shared/logger.js";
 import { unseal } from "../../utils/seal.js";
 import { bring, isFine } from "./webhook.request.js";
 
@@ -47,7 +48,10 @@ const claim = (businessId: string) => prisma.$queryRaw<WebhookEvent[]>`
   ) RETURNING *`;
 
 async function deliver(webhook: Webhook, event: WebhookEvent) {
-  const status = await bringTo(webhook, event);
+  const status = await bringTo(webhook, event).catch((error: unknown) => {
+    logger.error(`Webhook message ${event.id} could not be sent`, error);
+    return null;
+  });
   const wait = WAITS[event.attempts - 1];
   const after = isFine(status)
     ? { status: "DELIVERED" as const }
