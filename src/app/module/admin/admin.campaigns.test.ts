@@ -100,6 +100,12 @@ describe("a campaign that looks like spam", () => {
     expect(await forget()).toBeUndefined();
     expect(await forget()).toBe("ALREADY_DONE");
     expect(await knownLinks()).toEqual([]);
+
+    const sites = ["one.example.com", "two.example.com", "three.example.com"];
+    const ids: string[] = [];
+    for (const site of sites) ids.push(await send(mine, `See ${site}`));
+    await Promise.all(ids.map((id) => admin.write(`/admin/campaigns/${id}/release`)));
+    expect((await knownLinks()).sort()).toEqual([...sites].sort());
     expect(await stateOf(mine.browser, await send(mine, "See www.nusrat-fashion.com"))).toBe("REVIEW");
   });
 

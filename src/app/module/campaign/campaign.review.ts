@@ -1,6 +1,7 @@
 import type { Campaign } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
+import { lockBusiness } from "../../lib/lockBusiness.js";
 import { smsText } from "../../lib/messages.js";
 import { changePlatform, readPlatform } from "../../lib/platform.js";
 import { prisma } from "../../lib/prisma.js";
@@ -53,6 +54,8 @@ async function release(id: string, admin: Me, visitor: Visitor) {
     const [campaign] = await tx.campaign.updateManyAndReturn(decide(id, { status: "ACTIVE" }));
     if (!campaign) throw new AppError("ALREADY_DONE");
     const { businessId, name, text, startAt } = campaign;
+    // Two campaigns released at the same moment would each write down only their own links
+    await lockBusiness(tx, businessId);
     const { knownLinks, suspendedAt } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { knownLinks: true, suspendedAt: true } });
     const isLate = startAt !== null && startAt.getTime() < Date.now() - TOO_LATE;
     if (suspendedAt || isLate) await tx.campaign.update({ where: { id }, data: { status: "PAUSED" } });
