@@ -8,7 +8,6 @@ import { mail } from "../../lib/mail.js";
 import { confirmMail, emailChangedMail } from "../../lib/messages.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
-import { logger } from "../../shared/logger.js";
 import { keyedHash } from "../../utils/secrets.js";
 import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "./auth.interface.js";
@@ -41,8 +40,7 @@ export async function sendConfirmMail(user: { id: string; pendingEmail: string; 
 }
 
 /** After sign up. The account works without it, so a mail that fails must not stop anyone: the panel can send it again. */
-export const sendFirstConfirmMail = (user: Parameters<typeof sendConfirmMail>[0]) =>
-  void sendConfirmMail(user).catch((error) => logger.error("Confirm mail was not sent", error));
+export const sendFirstConfirmMail = (user: Parameters<typeof sendConfirmMail>[0]) => inBackground("The first confirm mail", () => sendConfirmMail(user));
 
 async function resend(me: Me) {
   const pendingEmail = me.emailVerified ? me.newEmail : me.email;

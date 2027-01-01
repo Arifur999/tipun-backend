@@ -11,6 +11,7 @@ import type { Language } from "../../generated/prisma/client.js";
 import { logger } from "../shared/logger.js";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../utils/password.js";
 import { keyedHash } from "../utils/secrets.js";
+import { inBackground } from "./background.js";
 import { mail } from "./mail.js";
 import { resetMail, smsText } from "./messages.js";
 import { prisma } from "./prisma.js";
@@ -88,17 +89,19 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 15 * 60,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, token }) => {
+      // Without a confirmed email there is only a stand-in made from the number, and no mailbox belongs to it
+      if (!user.emailVerified) return;
       const { language } = user as unknown as { language: Language };
       const url = new URL(language === "en" ? "/en/reset-password" : "/reset-password", env.WEB_URL);
       url.searchParams.set("token", token);
       // Not awaited: waiting would answer slower for emails that have an account
-      void mail.send({ to: user.email, ...resetMail(language, url.toString()) }).catch((error) => logger.error("Reset mail was not sent", error));
+      inBackground("Mail with a reset link", () => mail.send({ to: user.email, ...resetMail(language, url.toString()) }));
     },
     onPasswordReset: async ({ user }) => {
       await endOldTrust(user.id);
       await prisma.session.deleteMany({ where: { userId: user.id } });
       const { phone, language } = user as unknown as { phone: string; language: Language };
-      void sms.send(phone, smsText.passwordChanged(language)).catch((error) => logger.error("Password notice was not sent", error));
+      inBackground("SMS about a new password", () => sms.send(phone, smsText.passwordChanged(language)));
     },
   },
   // A reset link is as good as a password, so the database holds only its hash

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Browser, fillUp, idOf, lastCode, lastToken, logIn, mailSent, PASSWORD, saved, signUpConfirmed } from "../../../test/website.js";
+import { Browser, fillUp, idOf, lastCode, lastToken, logIn, mailSent, PASSWORD, saved, signUp, signUpConfirmed } from "../../../test/website.js";
+import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
 import { LIMITS } from "./auth.limits.js";
 
@@ -56,6 +57,15 @@ describe("password reset", () => {
     await visitor.post("/password/reset", { token, password: NEW_PASSWORD });
     expect((await login(visitor, form.phone, NEW_PASSWORD)).body.data.step).toBe("code");
     expect((await visitor.post("/login/verify", { code: lastCode(saved(form.phone)), rememberDevice: false })).status).toBe(200);
+  });
+
+  it("sends nothing to the stand-in of an account without a confirmed email", async () => {
+    const { form } = await signUp();
+    const { email } = await prisma.user.findUniqueOrThrow({ where: { phone: saved(form.phone) } });
+    const { token } = await askLink(email);
+    await backgroundDone();
+    expect(email).toMatch(/\.invalid$/);
+    expect(token).toBeNull();
   });
 
   it("keeps no usable link in the database", async () => {
