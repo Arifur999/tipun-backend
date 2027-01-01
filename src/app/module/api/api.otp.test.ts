@@ -122,7 +122,13 @@ describe("checking a code", () => {
     const { id } = (await start(software)).body;
     const code = lastCode();
     const answers = await Promise.all(Array.from({ length: 8 }, () => verify(software, id, wrongCode(code))));
-    expect(answers.filter(({ reason }) => reason === "wrong_code")).toHaveLength(5);
+    expect(
+      answers
+        .filter(({ reason }) => reason === "wrong_code")
+        .map((one) => one.tries_left)
+        .sort(),
+    ).toEqual([1, 2, 3, 4]);
+    expect(answers.filter(({ reason }) => reason === "too_many_tries")).toHaveLength(4);
     expect(await verify(software, id, code)).toEqual({ valid: false, reason: "too_many_tries", tries_left: 0 });
   });
 

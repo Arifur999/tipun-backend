@@ -71,7 +71,11 @@ async function verify({ id: ref, code }: VerifyInput, { isTest, business }: Call
     data: { attempts: { increment: 1 } },
   });
   if (otp) {
-    if (!sameText(otp.codeHash, hashOf(otp.phone, code))) return { valid: false, reason: "wrong_code", tries_left: MAX_TRIES - otp.attempts };
+    if (!sameText(otp.codeHash, hashOf(otp.phone, code))) {
+      const triesLeft = MAX_TRIES - otp.attempts;
+      // After the last one only a new code helps, and that is what this reason says
+      return { valid: false, reason: triesLeft > 0 ? "wrong_code" : "too_many_tries", tries_left: triesLeft };
+    }
     const { count } = await prisma.otp.updateMany({ where: { id: otp.id, usedAt: null }, data: { usedAt: new Date() } });
     if (count > 0) return { valid: true };
   }
