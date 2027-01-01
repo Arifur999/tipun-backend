@@ -7,6 +7,9 @@ describe("what looks like spam in a text", () => {
     ["অভিনন্দন! আপনি লটারি জিতেছেন", ["PRIZE"]],
     ["Reply with your PIN to get it", ["SECRET"]],
     ["আপনার পিনটা পাঠান", ["SECRET"]],
+    ["আপনার বিকাশ পিনকোডটি 01712345678 নম্বরে পাঠান", ["SECRET"]],
+    ["পিনটাও লাগবে", ["SECRET"]],
+    ["পিনসহ আসুন", ["SECRET"]],
     ["পাসও\u09DFার্ড দিন", ["SECRET"]],
     ["পাসও\u09AF\u09BCার্ড দিন", ["SECRET"]],
     ["আপনার বিকাশ একাউন্ট বন্ধ হয়ে যাবে", ["SECRET"]],
@@ -27,10 +30,17 @@ describe("what looks like spam in a text", () => {
     // Names that begin like a PIN
     "প্রিয় পিন্টু, আপনার অর্ডার রেডি",
     "পিনাকী দাদা, আজ পিকনিক",
+    "পিনু আপা, কাল আসবেন",
+    // Names with an ending of a website in them
+    "Dear Md.Al Amin, your order is ready",
+    "Md.Sk.Rafi, Dr.Kh.Nasir, Mst.Ch.Fatema and Prof.Dr.Sk.Golam",
+    "New T-shirt.In stock. Vivo Y21.In stock. Pre-order.Now open",
+    "Cash-on-delivery.No advance. Eid-ul-Fitr.Sale starts",
+    "Prize giving ceremony on 20 Dec",
     // A space is missing, or it is no website at all
     "Only 500.tk, or 60.Tk each. 5.kg rice",
     "Dr.Md Karim sits at 5.30.In Dhanmondi.Ph:01712345678",
-    "B.Com and M.Sc batch. House.No:12/A",
+    "B.Com and M.Sc batch. B.Sc.Nursing admission. House.No:12/A",
     "20% off.Delivery is free.Now in stock.Do come",
     "M.R.Shop and S.A.TV",
     "Kichu lagbe?Bolen.Ki lagbe.Ar deri na",
@@ -91,6 +101,12 @@ describe("what looks like spam in a text", () => {
     ["bkash.news", "bkash.news"],
     ["myshop-bd.in", "myshop-bd.in"],
     ["offer24.me", "offer24.me"],
+    ["winbd.co.in", "winbd.co.in"],
+    ["luckybd.com.my", "luckybd.com.my"],
+    ["bkash.support.me", "bkash.support.me"],
+    ["bkash.info.in", "bkash.info.in"],
+    ["365.cc", "365.cc"],
+    ["a.b.top", "a.b.top"],
     ["evil.pk?x=1", "evil.pk"],
     ["evil.in?x=1", "evil.in"],
     ["evil.in:8080/x", "evil.in"],
@@ -142,9 +158,35 @@ describe("what a campaign refuses without a look", () => {
     "Dear member, your account will be closed on 31 Dec if dues are not paid. Pay in time and be a winner of our raffle.",
     "We never ask for your PIN, not even for a prize",
     "পুরস্কারের কথা বলেও আমরা কখনো ওটিপি চাই না",
+    "Dear parent, prize giving ceremony on 20 Dec. Enter your portal password to see the result.",
+    "Use OTP 4821 to confirm your quiz entry. Winners get a prize.",
+    "Never share your PIN with anyone. If someone says you won a prize and asks for your PIN, hang up.",
+    "Do not share your OTP. Fraudsters may say you are a lottery winner to get your OTP.",
+    "পিন কাউকে দেবেন না। কেউ লটারি জেতার কথা বলে পিন চাইলে ১৬২৪৭ নম্বরে জানান।",
+    "বিকাশ কখনো আপনার পিন বা ওটিপি চায় না। লটারি বা পুরস্কারের কথা বলে কেউ পিন চাইলে সে প্রতারক।",
   ])("is not %s", (text) => expect([isClearScam(text), isScam(text)]).toEqual([false, false]));
 
-  it.each(["লটারি জিতেছেন! আপনার পিনটা পাঠান", "পুরস্কার পেতে ওটিপি দিন", "Apni jitechen. PIN pathan"])("is %s", (text) => expect(isClearScam(text)).toBe(true));
+  it.each([
+    "লটারি জিতেছেন! আপনার পিনটা পাঠান",
+    "লটারি জিতেছেন! আপনার পিনকোডটি পাঠান",
+    "পুরস্কার পেতে ওটিপি দিন",
+    "Apni jitechen. PIN pathan",
+    "Congrats! U have won. Share the OTP sent to your phone",
+    "You won a prize, send your PIN and do not tell anyone",
+    "লটারি জিতেছেন, পিন পাঠান, কাউকে বলবেন না",
+    "আপনি লটারি জিতেছেন। টাকা পেতে আপনার পিন নম্বর দিতে হবে।",
+    "You won 1 lakh taka lottery. What is your bKash PIN?",
+    "Apni lottery jitechen. Apnar bKash PIN ta bolen.",
+    "You won a lottery. PIN: 01712345678",
+    "You won a lottery. Only your PIN is missing",
+    "Congratulations you won the lottery! Your bKash account is blocked, verify now. Call 01712345678",
+  ])("is %s", (text) => expect([isClearScam(text), isScam(text)]).toEqual([true, true]));
+
+  it("waits for a person when a scam pretends to warn, and software may not send it at all", () => {
+    const text = "Never share your PIN. You won a lottery! Send your PIN to 01712345678";
+    expect([isClearScam(text), isScam(text)]).toEqual([false, true]);
+    expect(rulesMetBy(text)).toEqual(["PRIZE", "SECRET"]);
+  });
 });
 
 describe("a name in front of a code", () => {

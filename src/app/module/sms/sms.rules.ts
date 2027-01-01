@@ -6,19 +6,17 @@ import { plain } from "../../utils/visible.js";
 export const TEXT_RULES = ["PRIZE", "SECRET", "LINK"] as const;
 export type TextRule = (typeof TEXT_RULES)[number];
 
-/** The word is over here. Bangla puts endings behind it, so most words of ours go without. */
-const END = "(?![\\p{L}\\p{M}])";
-
 /** A word of its own, in any script. "opinion" has no "pin" in it, but "পিনটা" has. */
 export const wordsOf = (latin: string, bangla: string) =>
   new RegExp(`(?<![a-z0-9])(?:${latin})(?![a-z])|(?<![\\p{L}\\p{M}])(?:${bangla.normalize("NFKC")})`, "iu");
 
-const PRIZE = wordsOf(
-  "lottery|lotto|jackpot|prizes?|winners?|you(?:'ve| have)? won|puroskar|jitechen|jitesen|lotari",
-  "লটারি|লটারী|পুরস্কার|পুরষ্কার|জিতেছেন|জিতছেন|বিজয়ী|জ্যাকপট",
-);
-/** Pintu and Pinaki are names, so "পিন" has to end there */
-const PIN = `পিন(?:টা|টি|টার|টির|ের|ে|কে|ও|ই|গুলো|গুলি|কোড|নম্বর|নাম্বার)?${END}`;
+/** Tells people that they won something, which only a scam does in front of a secret or a blocked account */
+const WON = { latin: "lottery|lotto|jackpot|(?:you|u)(?:'ve| have)? won|jitechen|jitesen|lotari", bangla: "লটারি|লটারী|জিতেছেন|জিতছেন|জ্যাকপট" };
+/** The day a school gives out prizes is none of these. */
+const PRIZE = wordsOf(`${WON.latin}|prizes?(?![ -](?:giving|distribution))|winners?|puroskar(?! bitoron)`, `${WON.bangla}|(?:পুরস্কার|পুরষ্কার)(?! বিতরণ)|বিজয়ী`);
+const TOLD_TO_HAVE_WON = wordsOf(WON.latin, WON.bangla);
+/** Pintu, Pinaki and Pinu are names */
+const PIN = "পিন(?![\\u09CD\\u09BE\\u09C1])";
 const SECRET = wordsOf("pin|pins|otp|passwords?|passcode|cvv|pin ?code", `${PIN}|ওটিপি|পাসওয়ার্ড|পাসকোড|গোপন (?:কোড|নম্বর|নাম্বার)`);
 /** "Your bKash account is blocked, verify now" */
 const SCARE =
@@ -42,11 +40,12 @@ const SURE =
   "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech|sbs|cfd|cam|cyou|support|help|email|zip|mov|agency|digital|services|center|finance|loan|loans|world|zone|space|host|blog|asia|mobi|tel|network|systems|solutions|cloud|codes|software|rocks|guru|expert|bet|casino|bid|trade|stream|racing|monster|quest|bond|lat|ooo|wiki|news|download|pub|ink|social|games|" +
   "ae|af|ag|ao|aq|au|aw|ax|az|bb|bd|bf|bg|bh|bi|bj|bn|bo|br|bs|bw|bz|ca|cc|cd|cf|cg|ci|ck|cl|cn|co|cr|cu|cw|cx|cy|cz|dj|dk|dz|ec|ee|es|et|eu|fi|fj|fk|fm|fo|fr|ga|gd|gf|gg|gh|gi|gl|gn|gq|gr|gs|gt|gu|gw|gy|hk|hn|hr|ht|hu|ie|il|io|iq|ir|jm|jp|kn|kp|kr|kw|ky|kz|lb|lc|li|lk|lr|ls|lt|lu|lv|ly|mc|mh|mk|ml|mn|mp|mq|mt|mu|mv|mw|mx|mz|nc|nf|ng|nl|np|nr|nu|nz|om|pe|pf|pg|pk|pn|pt|pw|py|qa|ro|ru|rw|sb|sc|sd|sg|si|sn|ss|su|sv|sx|sy|sz|td|tf|tg|th|tj|tk|tl|tm|tn|tr|tt|tv|tw|tz|ua|ug|uk|us|uy|uz|va|vc|ve|vg|vi|vn|vu|wf|ws|ye|yt|za|zm|zw";
 /**
- * Endings that are also words: "Come today.It is open", "call.me", "Dr.Md Karim", "off.Delivery is free". They only count when the
- * name in front of them is none a sentence has, as in "bkash-update.in" and "offer24.me", or with something behind them.
+ * Endings that are also words or names: "Come today.It is open", "call.me", "Md.Al Amin", "Dr.Md Karim", "off.Delivery is free". They only
+ * count when the name in front of them is none a sentence has, as in "bkash-update.in", "offer24.me" and "winbd.co.in", or with
+ * something behind them.
  */
 const WORDS =
-  "ac|ad|am|ar|as|at|ba|be|by|cm|cv|de|dm|do|er|gb|ge|gm|hm|id|in|is|it|je|ke|kg|ki|km|la|ma|md|me|mg|mm|mr|ms|my|na|ne|ni|no|pa|ph|pm|pr|ps|re|rs|se|sl|sm|so|st|tc|to|" +
+  "ac|ad|ai|al|am|ar|as|at|ba|be|bt|by|ch|cm|cv|de|dm|do|eg|er|gb|ge|gm|gp|hm|id|im|in|is|it|je|jo|ke|kg|kh|ki|km|la|ma|md|me|mg|mm|mo|mr|ms|my|na|ne|ni|no|pa|ph|pl|pm|pr|ps|re|rs|sa|se|sh|sk|sl|sm|so|sr|st|tc|to|" +
   "academy|bank|business|care|cash|chat|clothing|company|credit|date|deals|delivery|design|education|exchange|express|fashion|free|game|gift|gifts|gold|group|health|inc|international|llc|ltd|market|marketing|media|money|now|one|photos|plus|review|reviews|sale|school|science|shopping|studio|team|travel|work|works";
 /** Amounts, as in "500.tk", the degrees B.Com and M.Sc, and someone's initials in front of their business: "M.R.Shop" */
 const NO_SITE =
@@ -128,21 +127,49 @@ export function rulesMetBy(text: string, knownSites: string[] = []): TextRule[] 
   return TEXT_RULES.filter((rule) => met[rule]);
 }
 
-/** Asks for it. "Portal password: abc123" hands it out, and a school may write that. */
-const ASK = wordsOf("send|give|tell|reply|enter|share|submit|provide|type|din|den|pathan|bolun|janan|likhun", `দিন${END}|পাঠান|পাঠিয়ে|বলুন|জানান|লিখুন`);
-/** "Never tell anyone your PIN, even if they say you won" is what a bank writes. "Send your PIN. Tell nobody." is not. */
-const WARNING = wordsOf(
-  "(?:never|do not|does not|don['’]t|doesn['’]t) (?:ever )?(?:share|give|tell|send|disclose|ask)|(?:diben|deben|bolben|janaben|share korben) na",
-  "দেবেন না|দিবেন না|বলবেন না|জানাবেন না|শেয়ার করবেন না|(?:চাই|চায়|চাইবে|চাইব|চাইবো) না",
+/** Asks for it. Most scams also say to keep quiet about it, and that makes them no warning. */
+const ASK = wordsOf(
+  "send|give|tell|reply|enter|share|submit|provide|type|bring|need(?:ed)?|what is|what['’]s|(?:confirm|verify) (?:\\S+ ){0,3}(?:pin|otp|password|passcode|cvv)|" +
+    "din|den|dao|dite|pathan|pathao|bolun|bolen|bolben|janan|janaben|likhun|lagbe|dorkar|koto",
+  "(?:দিন|দেন|দাও|চাই)(?![\\p{L}\\p{M}])|দিতে|দিবেন|দেবেন|পাঠান|পাঠাও|পাঠাবেন|পাঠাতে|পাঠিয়ে|বলুন|বলেন|বলবেন|জানান|জানাবেন|লিখুন|লিখবেন|লাগবে|দরকার|প্রয়োজন|কত",
 );
+/** "Never tell anyone your PIN, even if they say you won" is what a bank writes, and "if someone asks for your PIN, hang up". */
+const WARNING = new RegExp(
+  wordsOf(
+    "(?:never|(?:do|does|will) not|(?:don|doesn|won)['’]t) (?:ever )?(?:share|give|tell|send|disclose|ask)s?|(?:diben|deben|bolben|janaben|share korben|chai|chay) na|" +
+      "if (?:someone|anyone|anybody).{0,80}?(?:pin|otp|passwords?)|fraudsters?|scammers?",
+    "দেবেন না|দিবেন না|বলবেন না|জানাবেন না|শেয়ার করবেন না|(?:চাই|চায়|চাইবে|চাইব|চাইবো) না|কেউ.{0,80}?চাইলে|প্রতারক",
+  ),
+  "giu",
+);
+/** "Portal password: abc123" hands it out. A phone number is where it should be sent to. */
+const HANDED_OUT =
+  /(?:pin|otp|password|passcode|code|পিন|ওটিপি|কোড|পাসও\p{L}\p{M}*র্ড)[\s:=-]{0,3}(?:(?:is|হলো|হল|হচ্ছে)[\s:=-]{1,3})?(?!\+?\p{Nd}{9})(?=\S{0,40}\p{Nd})\S/iu;
 
-/** A prize for a PIN or a code. No honest shop writes that, so a campaign with it does not even wait for a Super Admin. */
-export const isClearScam = (text: string) =>
-  readings(text).some(
-    (way) =>
-      PRIZE.test(way) &&
-      way.split(/[।\n]|[.!?]\s/u).some((sentence) => SECRET.test(sentence) && !WARNING.test(sentence) && (ASK.test(sentence) || PRIZE.test(sentence))),
-  );
+const sentencesOf = (text: string) => plain(text).split(/[।\n]|[.!?]\s/u);
+
+/** What a sentence does with a PIN, a code or a password. One that only names it counts as asking for it. */
+function aboutSecret(sentence: string): "ASKS" | "WARNS" | null {
+  const ways = readings(sentence).filter((way) => SECRET.test(way));
+  if (ways.length === 0) return null;
+  const rest = ways.map((way) => way.replace(WARNING, " "));
+  if (rest.some((way) => SECRET.test(way) && ASK.test(way))) return "ASKS";
+  if (rest.some((way, n) => way !== ways[n])) return "WARNS";
+  return HANDED_OUT.test(sentence) ? null : "ASKS";
+}
+
+/** A prize for a PIN or a code, or a prize and a blocked account. No honest shop writes that. */
+function isPrizeForSecret(text: string) {
+  const ways = readings(text);
+  if (!ways.some((way) => PRIZE.test(way))) return false;
+  return sentencesOf(text).some((sentence) => aboutSecret(sentence) === "ASKS") || ways.some((way) => TOLD_TO_HAVE_WON.test(way) && SCARE.test(way));
+}
+
+/**
+ * A campaign like that does not even wait for a Super Admin, unless a part of it warns people. Banks tell how the scam goes, and it
+ * takes a person to see the difference.
+ */
+export const isClearScam = (text: string) => isPrizeForSecret(text) && !sentencesOf(text).some((sentence) => aboutSecret(sentence) === "WARNS");
 
 /**
  * For SMS that a customer's software sends one by one. Nobody can read those first, so only what no honest shop writes is refused:
@@ -150,5 +177,5 @@ export const isClearScam = (text: string) =>
  */
 export function isScam(text: string) {
   const sites = sitesIn(text);
-  return sites.some(isShort) || isClearScam(text) || (sites.length > 0 && readings(text).some((way) => PRIZE.test(way)));
+  return sites.some(isShort) || isPrizeForSecret(text) || (sites.length > 0 && readings(text).some((way) => PRIZE.test(way)));
 }
