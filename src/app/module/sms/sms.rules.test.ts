@@ -32,6 +32,27 @@ describe("what looks like spam in a text", () => {
     expect(sitesIn("ｂｉｔ．ｌｙ/x")).toEqual(["bit.ly"]);
   });
 
+  it.each([
+    ["You have w0n a pr1ze", ["PRIZE"]],
+    // Russian letters in place of o and i
+    ["You have w\u043En a pr\u0456ze", ["PRIZE"]],
+    ["Claim your p r i z e today", ["PRIZE"]],
+    ["Claim your PRÍZE today", ["PRIZE"]],
+    ["Send your P.I.N", ["SECRET"]],
+    ["Send your P1N now", ["SECRET"]],
+    ["Your acc0unt will be bl0cked", ["SECRET"]],
+    ["Your \u0430ccount is suspended", ["SECRET"]],
+  ])("is not fooled by swapped letters in %s", (text, rules) => expect(rulesMetBy(text)).toEqual(rules));
+
+  it.each([
+    "Size S M L XL, 20% off",
+    "Call 0 1 7 1 2 3 4 5 6 7 8",
+    "Room 101, block B. Exam at 10:30",
+    "Model A1 B2 C3 in stock",
+    "Плати в срок",
+    "আজ ১০% ছাড়",
+  ])("still leaves %s alone", (text) => expect(rulesMetBy(text)).toEqual([]));
+
   it("knows our own link and websites that were looked at before", () => {
     expect(rulesMetBy("Answer here: http://localhost:3000/r/abc")).toEqual([]);
     expect(rulesMetBy("See www.nusrat.example and shop.nusrat.example/a", ["nusrat.example"])).toEqual([]);
@@ -53,6 +74,10 @@ describe("what looks like spam in a text", () => {
     ["https://bit%2Ely/abc", "bit.ly"],
     ["1.2.3.4/login", "1.2.3.4"],
     ["nusrat-offer.sbs", "nusrat-offer.sbs"],
+    ["bd-post.support", "bd-post.support"],
+    ["bd-post.in/pay", "bd-post.in"],
+    ["http://0xB90A4409/login", "0xb90a4409"],
+    ["http://3104457737/login", "3104457737"],
     ["বিস্তারিত...bit.ly/abc", "bit.ly"],
     ["অফার দেখুনbit.ly/abc", "bit.ly"],
   ])("reads %s like a phone does", (link, host) => {
@@ -69,6 +94,17 @@ describe("what looks like spam in a text", () => {
   it("never remembers a short link, because it can lead somewhere else tomorrow", () => {
     expect(rememberable("bit.ly/a and nusrat.com/b")).toEqual(["nusrat.com"]);
     expect(rulesMetBy("bit.ly/a", ["bit.ly"])).toEqual(["LINK"]);
+  });
+
+  it("remembers only the page itself where anyone can make one", () => {
+    const known = rememberable("See https://www.facebook.com/nusratfashion. Order at forms.gle/Abc123");
+    expect(known).toEqual(["facebook.com/nusratfashion", "forms.gle/Abc123"]);
+    expect(rulesMetBy("Again on facebook.com/nusratfashion!", known)).toEqual([]);
+    for (const other of ["facebook.com/evil", "facebook.com/nusratfashion/evil", "m.facebook.com/nusratfashion", "forms.gle/Zzz999", "facebook.com"])
+      expect(rulesMetBy(`See ${other}`, known)).toEqual(["LINK"]);
+    // Looked at before we knew the difference
+    expect(rulesMetBy("See docs.google.com/forms/evil", ["google.com", "docs.google.com"])).toEqual(["LINK"]);
+    expect(rulesMetBy("See facebook.com?u=evil", ["facebook.com"])).toEqual(["LINK"]);
   });
 });
 
@@ -92,7 +128,9 @@ describe("a name in front of a code", () => {
 });
 
 describe("what the SMS API refuses", () => {
-  it.each(["Pay here: bit.ly/x1", "You won a prize, send your PIN", "লটারি জিতেছেন, দেখুন win.xyz"])("refuses %s", (text) => expect(isScam(text)).toBe(true));
+  it.each(["Pay here: bit.ly/x1", "You won a prize, send your PIN", "You w0n a pr1ze, send your P.I.N", "লটারি জিতেছেন, দেখুন win.xyz"])("refuses %s", (text) =>
+    expect(isScam(text)).toBe(true),
+  );
   it.each(["Your PIN is 4821", "Track your parcel: https://courier.example/t/9", "Quiz winners: Rahim and Karim"])("allows %s", (text) =>
     expect(isScam(text)).toBe(false),
   );
