@@ -40,7 +40,7 @@ const SHARED =
 /** Endings that are surely a website */
 const SURE =
   "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech|sbs|cfd|cam|cyou|support|help|email|zip|mov|agency|digital|services|center|finance|loan|loans|world|zone|space|host|blog|asia|mobi|tel|network|systems|solutions|cloud|codes|software|rocks|guru|expert|bet|casino|bid|trade|stream|racing|monster|quest|bond|lat|ooo|wiki|news|download|pub|ink|social|games|" +
-  "ae|af|ag|ai|al|ao|aq|au|aw|ax|az|bb|bd|bf|bg|bh|bi|bj|bn|bo|br|bs|bt|bw|bz|ca|cc|cd|cf|cg|ch|ci|ck|cl|cn|co|cr|cu|cw|cx|cy|cz|dj|dk|dz|ec|ee|eg|es|et|eu|fi|fj|fk|fm|fo|fr|ga|gd|gf|gg|gh|gi|gl|gn|gp|gq|gr|gs|gt|gu|gw|gy|hk|hn|hr|ht|hu|ie|il|im|io|iq|ir|jm|jo|jp|kh|kn|kp|kr|kw|ky|kz|lb|lc|li|lk|lr|ls|lt|lu|lv|ly|mc|mh|mk|ml|mn|mo|mp|mq|mt|mu|mv|mw|mx|mz|nc|nf|ng|nl|np|nr|nu|nz|om|pe|pf|pg|pk|pl|pn|pt|pw|py|qa|ro|ru|rw|sa|sb|sc|sd|sg|sh|si|sk|sn|sr|ss|su|sv|sx|sy|sz|td|tf|tg|th|tj|tk|tl|tm|tn|tr|tt|tv|tw|tz|ua|ug|uk|us|uy|uz|va|vc|ve|vg|vi|vn|vu|wf|ws|ye|yt|za|zm|zw";
+  "ae|af|ag|ao|aq|au|aw|ax|az|bb|bd|bf|bg|bh|bi|bj|bn|bo|br|bs|bw|bz|ca|cc|cd|cf|cg|ci|ck|cl|cn|co|cr|cu|cw|cx|cy|cz|dj|dk|dz|ec|ee|es|et|eu|fi|fj|fk|fm|fo|fr|ga|gd|gf|gg|gh|gi|gl|gn|gq|gr|gs|gt|gu|gw|gy|hk|hn|hr|ht|hu|ie|il|io|iq|ir|jm|jp|kn|kp|kr|kw|ky|kz|lb|lc|li|lk|lr|ls|lt|lu|lv|ly|mc|mh|mk|ml|mn|mp|mq|mt|mu|mv|mw|mx|mz|nc|nf|ng|nl|np|nr|nu|nz|om|pe|pf|pg|pk|pn|pt|pw|py|qa|ro|ru|rw|sb|sc|sd|sg|si|sn|ss|su|sv|sx|sy|sz|td|tf|tg|th|tj|tk|tl|tm|tn|tr|tt|tv|tw|tz|ua|ug|uk|us|uy|uz|va|vc|ve|vg|vi|vn|vu|wf|ws|ye|yt|za|zm|zw";
 /**
  * Endings that are also words: "Come today.It is open", "call.me", "Dr.Md Karim", "off.Delivery is free". They only count when the
  * name in front of them is none a sentence has, as in "bkash-update.in" and "offer24.me", or with something behind them.
@@ -48,15 +48,19 @@ const SURE =
 const WORDS =
   "ac|ad|am|ar|as|at|ba|be|by|cm|cv|de|dm|do|er|gb|ge|gm|hm|id|in|is|it|je|ke|kg|ki|km|la|ma|md|me|mg|mm|mr|ms|my|na|ne|ni|no|pa|ph|pm|pr|ps|re|rs|se|sl|sm|so|st|tc|to|" +
   "academy|bank|business|care|cash|chat|clothing|company|credit|date|deals|delivery|design|education|exchange|express|fashion|free|game|gift|gifts|gold|group|health|inc|international|llc|ltd|market|marketing|media|money|now|one|photos|plus|review|reviews|sale|school|science|shopping|studio|team|travel|work|works";
-/** Amounts, as in "500.tk" and "5.kg", the degrees B.Com and M.Sc, and someone's initials: "M.R.Shop" */
-const NO_SITE = /^(?:[\d.]+\.[a-z]{2}|[bm]\.(?:com|sc)|(?:[a-z]\.){2,}[a-z]+)$/;
-const ENDS_IN_WORD = new RegExp(`\\.(?:${WORDS})$`);
+/** Amounts, as in "500.tk", the degrees B.Com and M.Sc, and someone's initials in front of their business: "M.R.Shop" */
+const NO_SITE =
+  /^(?:[\d.]+\.(?:tk|cr|lk|ml|hr|th)|[bm]\.(?:com|sc)(?:\.(?:hons?|honours|pass|nursing|eng|engg|engineering|agri))?|(?:[a-z]\.){2,}(?:[a-z]{2}|shop|store|agency|center|digital|services|software|systems|solutions|network))$/;
+const ENDS_IN_WORD = new RegExp(`(?<!\\.(?:${SURE}))\\.(?:${WORDS})$`);
 /** A name with "-" or a number behind letters */
 const ODD_NAME = /-|[a-z]\d/;
+/** But not a thing from a shop, when the space behind the sentence is missing: "New T-shirt.In stock", "Vivo Y21.In stock" */
+const THING = /^(?:t-shirts?|pre-orders?|eid-ul-[a-z]+|cash-on-delivery|[a-z0-9]+-piece|check-up|x-ray|[a-z]{1,2}\d{1,3})\.[a-z]+$/;
 const GOES_ON = /^(?:\/|[?#]\S|:(?:80|443|\d{4,5})(?!\d))/;
 
 /** Whether a name without "https" or "www" in front of it is a website. `rest` is what stands behind it. */
-const isSite = (name: string, rest: string) => GOES_ON.test(rest) || (!NO_SITE.test(name) && (!ENDS_IN_WORD.test(name) || ODD_NAME.test(name)));
+const isSite = (name: string, rest: string) =>
+  GOES_ON.test(rest) || (!NO_SITE.test(name) && (!ENDS_IN_WORD.test(name) || (ODD_NAME.test(name) && !THING.test(name))));
 
 const HOST = "(?:[a-z0-9-]+\\.)+";
 /** "https://shop.com@bit.ly/x" and "https://bit.ly\x" both open bit.ly, and "https://evil.com,.shop.com" opens evil.com */
