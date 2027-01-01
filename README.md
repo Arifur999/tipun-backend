@@ -227,6 +227,8 @@ An answer looks like `{ "success": true, "message": "...", "data": { } }`, an er
 - The database refuses a balance below zero, and refuses to change or delete such a line.
 - Money is added only when the payment company itself says so, for the exact amount, and only once per payment.
 - Payments nobody came back from are checked every five minutes, for a day.
+- Someone may pay in one window and cancel in another. The payment company is asked before a recharge is cancelled and again for three days, once an hour and whenever someone opens it. They get an SMS when the money was there after all.
+- Money that comes in after an account was closed shows up on the first page of the Super Admin, so it can go back.
 - A bank transfer is added by a Super Admin with the bank's own number, which works once. One nobody paid is cancelled after two weeks, and the money can still be added when it comes later. A payment of another amount counts with the amount the payment company says.
 - By hand a Super Admin can add or take at most 10,000 taka at a time, with a reason and the password.
 - The database refuses to change or delete a line of the activity log.
