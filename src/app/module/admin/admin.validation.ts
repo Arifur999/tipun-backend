@@ -18,8 +18,11 @@ const seenAt = z.iso.datetime().transform((value) => new Date(value));
 /** By hand only small amounts, so a stolen login or a zero too many does little harm. More comes in as a recharge. */
 export const MAX_BY_HAND = 10_000;
 
+/** A price of zero would let someone send for free */
+const price = taka(2).refine((sell) => Number(sell) > 0, "Must be more than zero");
+
 const rate = z
-  .object({ sell: taka(2).refine((sell) => Number(sell) > 0, "Must be more than zero"), buy: taka(4) })
+  .object({ sell: price, buy: taka(4) })
   .refine(({ sell, buy }) => Number(sell) >= Number(buy), { path: ["sell"], message: "Must not be lower than what we pay" });
 
 export const AdminValidation = {
@@ -73,7 +76,7 @@ export const AdminValidation = {
     password,
   }),
   /** Null goes back to the usual price */
-  ownPrices: z.object({ SMS: taka(2).nullable(), BRAND_SMS: taka(2).nullable(), CALL_MINUTE: taka(2).nullable(), password }),
+  ownPrices: z.object({ SMS: price.nullable(), BRAND_SMS: price.nullable(), CALL_MINUTE: price.nullable(), password }),
   prices: z.object({ SMS: rate, BRAND_SMS: rate, CALL_MINUTE: rate, password }),
   /** What an order by area would cost the customer, and what the supplier takes from us for it */
   areaOffer: z
