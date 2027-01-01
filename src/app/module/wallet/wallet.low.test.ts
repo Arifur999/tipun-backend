@@ -38,6 +38,23 @@ describe("a balance that runs low", () => {
     expect(count()).toBe(before + 2);
   });
 
+  it("is told later when the supplier did not take the SMS", async () => {
+    const { businessId, phone } = await newCustomer();
+    await giveMoney(businessId, "500");
+    await tell();
+    await setBalance(businessId, 20);
+    smsSent.mockImplementation(async (to) => {
+      if (to === phone) throw new Error("No answer");
+    });
+    await tell();
+    smsSent.mockResolvedValue();
+    const tries = () => smsSent.mock.calls.filter(([to, text]) => to === phone && text === smsText.lowBalance("bn", "20.00")).length;
+    expect(tries()).toBe(1);
+    await tell();
+    await tell();
+    expect(tries()).toBe(2);
+  });
+
   it("follows what the customer chose, or stays quiet", async () => {
     const { browser, businessId, phone } = await newCustomer();
     const said = () => lastSms(phone);
