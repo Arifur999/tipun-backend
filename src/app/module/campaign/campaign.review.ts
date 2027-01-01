@@ -1,11 +1,10 @@
 import type { Campaign } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
-import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
 import { changePlatform, readPlatform } from "../../lib/platform.js";
 import { prisma } from "../../lib/prisma.js";
-import { sms } from "../../lib/sms.js";
+import { tellOwner } from "../../lib/tellOwner.js";
 import type { Paging } from "../../shared/paging.js";
 import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
@@ -66,8 +65,7 @@ async function refuse(id: string, { reason, harmful }: Refusal, admin: Me, visit
   });
   await RunService.settle(id);
   if (harmful) await raiseFlag({ businessId, kind: "CAMPAIGN", rule: "MARKED", text, reason, userId });
-  const { user } = await prisma.businessMember.findFirstOrThrow({ where: { businessId, role: "OWNER" }, include: { user: true } });
-  inBackground("SMS about a refused campaign", () => sms.send(user.phone, (harmful ? smsText.warned : smsText.campaignRefused)(user.language, reason)));
+  await tellOwner(businessId, "SMS about a refused campaign", (language) => (harmful ? smsText.warned : smsText.campaignRefused)(language, reason));
 }
 
 const rules = async () => {

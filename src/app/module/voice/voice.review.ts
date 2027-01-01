@@ -1,10 +1,9 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
-import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
-import { sms } from "../../lib/sms.js";
+import { tellOwner } from "../../lib/tellOwner.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { raiseFlag, type Refusal } from "../watch/watch.flag.js";
@@ -53,9 +52,8 @@ async function decide(id: string, refusal: Refusal | null, admin: Me, visitor: V
     return voice;
   });
   if (refusal?.harmful) await raiseFlag({ businessId, kind: "VOICE", rule: "MARKED", text: name, reason: refusal.reason });
-  const { user } = await prisma.businessMember.findFirstOrThrow({ where: { businessId, role: "OWNER" }, include: { user: true } });
-  inBackground("SMS about a recording", () =>
-    sms.send(user.phone, refusal?.harmful ? smsText.warned(user.language, refusal.reason) : smsText.voice(user.language, reason)),
+  await tellOwner(businessId, "SMS about a recording", (language) =>
+    refusal?.harmful ? smsText.warned(language, refusal.reason) : smsText.voice(language, reason),
   );
 }
 

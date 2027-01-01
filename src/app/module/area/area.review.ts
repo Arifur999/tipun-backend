@@ -1,10 +1,9 @@
-import { Prisma, type AreaStatus } from "../../../generated/prisma/client.js";
+import { Prisma, type AreaStatus, type Language } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
-import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
-import { sms } from "../../lib/sms.js";
+import { tellOwner } from "../../lib/tellOwner.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Paging } from "../../shared/paging.js";
 import { requirePassword } from "../account/account.password.js";
@@ -53,10 +52,7 @@ async function change(tx: Tx, id: string, from: AreaStatus[], data: Prisma.AreaO
   return order;
 }
 
-async function tellOwner(businessId: string, write: (language: "bn" | "en") => string) {
-  const { user } = await prisma.businessMember.findFirstOrThrow({ where: { businessId, role: "OWNER" }, include: { user: true } });
-  inBackground("SMS about an order by area", () => sms.send(user.phone, write(user.language)));
-}
+const tell = (businessId: string, write: (language: Language) => string) => tellOwner(businessId, "SMS about an order by area", write);
 
 /** Tells the customer what it would cost. Nothing is charged before they say yes. A second offer takes the place of the first. */
 async function offer(id: string, { people, total, cost, note, password }: AreaOfferInput, admin: Me, visitor: Visitor) {
@@ -69,7 +65,7 @@ async function offer(id: string, { people, total, cost, note, password }: AreaOf
     await logActivity({ action: "area.priced", userId: admin.id, businessId: order.businessId, note: `৳${Number(total).toFixed(2)}`, visitor }, tx);
     return order;
   });
-  await tellOwner(businessId, (language) => smsText.areaPriced(language));
+  await tell(businessId, (language) => smsText.areaPriced(language));
 }
 
 /** The money that was set aside and not needed goes back. */
@@ -91,7 +87,7 @@ async function refuse(id: string, { reason, harmful }: Refusal, admin: Me, visit
     const voice = voiceId && (await prisma.voice.findUnique({ where: { id: voiceId }, select: { name: true } }));
     await raiseFlag({ businessId, kind: voice ? "VOICE" : "AREA", rule: "MARKED", text: text ?? (voice ? voice.name : "-"), reason, userId });
   }
-  await tellOwner(businessId, (language) => (harmful ? smsText.warned : smsText.areaRefused)(language, reason));
+  await tell(businessId, (language) => (harmful ? smsText.warned : smsText.areaRefused)(language, reason));
 }
 
 /** The supplier is done. The customer pays only for the people it really reached. */
@@ -108,7 +104,7 @@ async function finish(id: string, { reached, password }: AreaFinishInput, admin:
     await logActivity({ action: "area.done", userId: admin.id, businessId: accepted.businessId, note: `${reached}/${offerPeople}`, visitor }, tx);
     return accepted;
   });
-  await tellOwner(order.businessId, (language) => smsText.areaDone(language, reached));
+  await tell(order.businessId, (language) => smsText.areaDone(language, reached));
 }
 
 export const AreaReview = { list, offer, refuse, finish };

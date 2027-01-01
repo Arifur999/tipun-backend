@@ -1,10 +1,9 @@
 import type { Flag, Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
-import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
-import { sms } from "../../lib/sms.js";
+import { tellOwner } from "../../lib/tellOwner.js";
 import type { Paging } from "../../shared/paging.js";
 import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
@@ -82,8 +81,7 @@ interface Decision {
  * Shutting the customer out is CustomerService.suspend(), which closes everything.
  */
 async function decide(businessId: string, { seenAt, reason, password }: Decision, admin: Me, visitor: Visitor) {
-  const owner = await prisma.businessMember.findFirst({ where: { businessId, role: "OWNER" }, include: { user: true } });
-  if (!owner) throw new AppError("NOT_FOUND");
+  if (!(await prisma.business.count({ where: { id: businessId } }))) throw new AppError("NOT_FOUND");
   await requirePassword(password, admin, visitor);
   await prisma.$transaction(async (tx) => {
     const count = await closeFlags(tx, businessId, { ending: reason === null ? "FINE" : "WARNED", reason, until: seenAt });
@@ -91,7 +89,7 @@ async function decide(businessId: string, { seenAt, reason, password }: Decision
     const action = reason === null ? "watch.fine" : "customer.warned";
     await logActivity({ action, userId: admin.id, businessId, note: reason ?? undefined, visitor }, tx);
   });
-  if (reason !== null) inBackground("A warning by SMS", () => sms.send(owner.user.phone, smsText.warned(owner.user.language, reason)));
+  if (reason !== null) await tellOwner(businessId, "A warning by SMS", (language) => smsText.warned(language, reason));
 }
 
 const HOUR = 3_600_000;

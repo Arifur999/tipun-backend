@@ -1,11 +1,10 @@
 import type { FlagEnding, FlagKind } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
-import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
 import { lockBusiness } from "../../lib/lockBusiness.js";
 import { inPieces } from "../../lib/pieces.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
-import { sms } from "../../lib/sms.js";
+import { tellOwner } from "../../lib/tellOwner.js";
 import { isClearScam } from "../sms/sms.rules.js";
 import { isHarmful } from "./watch.words.js";
 
@@ -56,9 +55,7 @@ async function write(tx: Tx, { text, ...about }: Try) {
 export async function raiseFlag(tried: Try) {
   const { isFirst, isNowHeld } = await prisma.$transaction((tx) => write(tx, { ...tried, text: tried.text.slice(0, MAX_TEXT) }));
   if (tried.rule === "MARKED" || !(isFirst || isNowHeld)) return;
-  const { user } = await prisma.businessMember.findFirstOrThrow({ where: { businessId: tried.businessId, role: "OWNER" }, include: { user: true } });
-  const words = isNowHeld ? smsText.sendingHeld : smsText.notAllowed;
-  inBackground("A warning by SMS", () => sms.send(user.phone, words(user.language)));
+  await tellOwner(tried.businessId, "A warning by SMS", isNowHeld ? smsText.sendingHeld : smsText.notAllowed);
 }
 
 type Who = Pick<Try, "businessId" | "kind" | "userId" | "apiKeyId"> & {

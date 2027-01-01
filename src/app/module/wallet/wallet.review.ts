@@ -1,10 +1,9 @@
 import { Prisma, type Recharge } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
-import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
-import { sms } from "../../lib/sms.js";
+import { tellOwner } from "../../lib/tellOwner.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Paging } from "../../shared/paging.js";
 import { requirePassword } from "../account/account.password.js";
@@ -75,8 +74,7 @@ async function accept(id: string, { bank, password }: Acceptance, admin: Me, vis
     .catch((error: unknown) => {
       throw isTaken(error) ? new AppError("PAYMENT_USED") : error;
     });
-  const { user } = await prisma.businessMember.findFirstOrThrow({ where: { businessId, role: "OWNER" }, include: { user: true } });
-  inBackground("SMS about a recharge", () => sms.send(user.phone, smsText.recharged(user.language, amount.toFixed(2))));
+  await tellOwner(businessId, "SMS about a recharge", (language) => smsText.recharged(language, amount.toFixed(2)));
 }
 
 /** The money never came, or was sent back. */
