@@ -148,6 +148,16 @@ describe("someone who pays in one window and cancels in another", () => {
     expect(lastSms(user?.phone ?? "")).toBe(smsText.recharged("bn", "500.00"));
   });
 
+  it("hears about it also when they cancelled while we were asking", async () => {
+    const { browser, id } = await startOne();
+    const asBefore = await prisma.recharge.findUniqueOrThrow({ where: { id }, include: { user: true } });
+    askCompany.mockResolvedValue({ state: "PENDING" });
+    await browser.write(`/wallet/recharges/${id}/cancel`);
+    await RechargeService.settle(asBefore, paid(`trx-${id}`));
+    await backgroundDone();
+    expect([await balance(browser), lastSms(asBefore.user?.phone ?? "")]).toEqual(["500.00", smsText.recharged("bn", "500.00")]);
+  });
+
   it("is not asked about for ever", async () => {
     const { browser, id } = await startOne();
     await RechargeService.settle(await findRecharge(id), { state: "CANCELLED" });

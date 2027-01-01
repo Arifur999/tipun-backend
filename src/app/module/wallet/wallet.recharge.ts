@@ -1,5 +1,5 @@
 import { env } from "../../../config/env.js";
-import type { Language, Recharge } from "../../../generated/prisma/client.js";
+import type { Language, Prisma, Recharge } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
@@ -78,19 +78,25 @@ async function writeDown(recharge: Recharge, result: PaymentResult) {
       logger.error(`Recharge ${recharge.id} is for ${recharge.amount.toFixed(2)} but ${result.amount.toFixed(2)} was paid. Someone has to look at it.`);
     return;
   }
-  const isAdded = await prisma.$transaction(async (tx) => {
-    const { count } = await tx.recharge.updateMany({
-      // A payment can still arrive after we gave up on it, so "paid" also wins over failed and cancelled
-      where: { id: recharge.id, status: result.state === "PAID" ? { not: "PAID" } : "PENDING" },
-      data: { status: result.state, settledAt: new Date(), supplierRef: result.state === "PAID" ? result.supplierRef : undefined },
-    });
-    if (count === 0 || result.state !== "PAID") return false;
-    await moveMoney(tx, { businessId: recharge.businessId, kind: "RECHARGE", amount: recharge.amount, reference: `recharge:${recharge.id}` });
-    return true;
+  const isLate = await prisma.$transaction(async (tx) => {
+    const changeFrom = async (status: Prisma.RechargeWhereInput["status"]) => {
+      const supplierRef = result.state === "PAID" ? result.supplierRef : undefined;
+      const { count } = await tx.recharge.updateMany({
+        where: { id: recharge.id, status },
+        data: { status: result.state, settledAt: new Date(), supplierRef },
+      });
+      return count > 0;
+    };
+    const wasOpen = await changeFrom("PENDING");
+    if (result.state !== "PAID") return false;
+    // A payment can still arrive after we gave up on it, so "paid" also wins over failed and cancelled
+    const wasClosed = !wasOpen && (await changeFrom({ in: ["FAILED", "CANCELLED"] }));
+    if (wasOpen || wasClosed)
+      await moveMoney(tx, { businessId: recharge.businessId, kind: "RECHARGE", amount: recharge.amount, reference: `recharge:${recharge.id}` });
+    return wasClosed;
   });
   // They were told that nothing was added
-  if (isAdded && recharge.status !== "PENDING")
-    await tellOwner(recharge.businessId, "SMS about a late payment", (language) => smsText.recharged(language, recharge.amount.toFixed(2)));
+  if (isLate) await tellOwner(recharge.businessId, "SMS about a late payment", (language) => smsText.recharged(language, recharge.amount.toFixed(2)));
 }
 
 /** Asks the payment company. When it does not answer, the recharge stays as it is and is asked about again later. */
