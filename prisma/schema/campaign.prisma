@@ -75,6 +75,7 @@ model Campaign {
   @@index([listId, startAt])
   @@index([voiceId])
   @@index([status, startAt])
+  @@index([settledAt, status])
   @@map("campaigns")
 }
 

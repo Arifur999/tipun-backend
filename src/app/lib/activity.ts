@@ -60,6 +60,7 @@ export const ACTIONS = {
   "key.changed": "sending",
   "key.on": "sending",
   "key.off": "sending",
+  "key.removed": "sending",
   "webhook.changed": "sending",
   "webhook.secret": "sending",
   "webhook.removed": "sending",

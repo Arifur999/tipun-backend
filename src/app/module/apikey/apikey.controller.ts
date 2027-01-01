@@ -37,4 +37,9 @@ const turn = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Done" });
 });
 
-export const ApiKeyController = { keys, key, report, create, change, turn };
+const remove = catchAsync(async (req, res) => {
+  await ApiKeyService.remove(readId(req), customerOf(res), visitorOf(res));
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "Key removed" });
+});
+
+export const ApiKeyController = { keys, key, report, create, change, turn, remove };

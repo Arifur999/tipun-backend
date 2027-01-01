@@ -28,7 +28,7 @@ const view = ({ id, name, kind, ending, allowedIps, dailyLimit, spentToday: spen
 });
 
 async function find(id: string, me: Customer) {
-  const key = await prisma.apiKey.findFirst({ where: { id, businessId: me.business.id } });
+  const key = await prisma.apiKey.findFirst({ where: { id, businessId: me.business.id, removedAt: null } });
   if (!key) throw new AppError("NOT_FOUND");
   return key;
 }
@@ -41,7 +41,7 @@ async function requireForLive(kind: ApiKeyKind, password: string | undefined, me
 }
 
 const all = async (me: Customer) =>
-  (await prisma.apiKey.findMany({ where: { businessId: me.business.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })).map(view);
+  (await prisma.apiKey.findMany({ where: { businessId: me.business.id, removedAt: null }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })).map(view);
 
 const get = async (id: string, me: Customer) => view(await find(id, me));
 
@@ -51,7 +51,7 @@ async function create(input: NewKeyInput, me: Customer, visitor: Visitor): Promi
   await countTry(KEY_LIMITS.create, businessId);
   const { password, ...about } = { password: undefined, ...input };
   await requireForLive(input.kind, password, me, visitor);
-  if ((await prisma.apiKey.count({ where: { businessId } })) >= MAX_KEYS) throw new AppError("KEYS_FULL");
+  if ((await prisma.apiKey.count({ where: { businessId, removedAt: null } })) >= MAX_KEYS) throw new AppError("KEYS_FULL");
   const key = PREFIX[input.kind] + randomText(40);
   return prisma.$transaction(async (tx) => {
     const { id } = await tx.apiKey.create({ data: { ...about, businessId, userId: me.id, hash: plainHash(key), ending: key.slice(-4) } });
@@ -73,16 +73,28 @@ async function change(id: string, { name, allowedIps, dailyLimit, password }: Ch
   });
 }
 
-/** A key that is off is refused from the very next request on. */
+/** A key that is off is refused from the very next request on. Shutting one is never counted: that has to work at any moment. */
 async function turn(id: string, { on, password }: { on: boolean; password?: string }, me: Customer, visitor: Visitor) {
   const businessId = me.business.id;
-  await countTry(KEY_LIMITS.change, businessId);
-  if (on) await requireForLive((await find(id, me)).kind, password, me, visitor);
+  if (on) {
+    await countTry(KEY_LIMITS.change, businessId);
+    await requireForLive((await find(id, me)).kind, password, me, visitor);
+  }
   await prisma.$transaction(async (tx) => {
-    const { count } = await tx.apiKey.updateMany({ where: { id, businessId }, data: { enabled: on } });
+    const { count } = await tx.apiKey.updateMany({ where: { id, businessId, removedAt: null }, data: { enabled: on } });
     if (count === 0) throw new AppError("NOT_FOUND");
     await logActivity({ action: on ? "key.on" : "key.off", userId: me.id, businessId, visitor }, tx);
   });
 }
 
-export const ApiKeyService = { all, get, create, change, turn };
+/** Takes a key off the list for good and shuts it, if it still was on. What it sent stays in the records. */
+async function remove(id: string, me: Customer, visitor: Visitor) {
+  const businessId = me.business.id;
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.apiKey.updateMany({ where: { id, businessId, removedAt: null }, data: { enabled: false, removedAt: new Date() } });
+    if (count === 0) throw new AppError("NOT_FOUND");
+    await logActivity({ action: "key.removed", userId: me.id, businessId, visitor }, tx);
+  });
+}
+
+export const ApiKeyService = { all, get, create, change, turn, remove };

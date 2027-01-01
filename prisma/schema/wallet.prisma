@@ -50,6 +50,7 @@ model WalletEntry {
   business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
 
   @@index([businessId, createdAt])
+  @@index([businessId, kind])
   @@map("wallet_entries")
 }
 

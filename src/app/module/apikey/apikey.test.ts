@@ -71,6 +71,27 @@ describe("changing a key", () => {
     expect((await software.read("/balance")).status).toBe(200);
   });
 
+  it("can always be turned off, however often it was changed", async () => {
+    const { browser, businessId, keyId } = await newSoftware();
+    await fillUp(KEY_LIMITS.change, businessId);
+    expect((await browser.write(`/api-keys/${keyId}/turn`, { on: false })).status).toBe(200);
+    expect((await browser.write(`/api-keys/${keyId}/turn`, { on: true, password: PASSWORD })).body.code).toBe("TOO_MANY_TRIES");
+  });
+
+  it("can be removed for good, and what it sent stays", async () => {
+    const { browser, businessId, keyId, software } = await newSoftware();
+    await software.send("/sms", { to: "01712345678", text: "Hi" });
+    const { browser: stranger } = await newCustomer();
+    expect((await stranger.remove(`/api-keys/${keyId}`)).status).toBe(404);
+    expect((await browser.remove(`/api-keys/${keyId}`)).status).toBe(200);
+    expect((await browser.remove(`/api-keys/${keyId}`)).status).toBe(404);
+    expect((await software.read("/balance")).status).toBe(401);
+    expect(await keysOf(browser)).toEqual([]);
+    for (const path of ["", "/report"]) expect((await browser.read(`/api-keys/${keyId}${path}`)).status).toBe(404);
+    expect((await browser.write(`/api-keys/${keyId}/turn`, { on: true, password: PASSWORD })).status).toBe(404);
+    expect(await prisma.sms.count({ where: { businessId, apiKeyId: keyId } })).toBe(1);
+  });
+
   it("needs the password to open a live key up, but not to shut it", async () => {
     const { browser, keyId } = await newSoftware();
     const change = { name: "Shop", allowedIps: ["103.0.113.24"], dailyLimit: 100_000 };

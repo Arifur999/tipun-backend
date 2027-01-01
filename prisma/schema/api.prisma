@@ -23,6 +23,8 @@ model ApiKey {
   /// The day `spentToday` is about
   spentOn    DateTime?  @db.Date
   enabled    Boolean    @default(true)
+  /// The customer took it off their list. It stays here, because the SMS it sent point at it.
+  removedAt  DateTime?  @db.Timestamptz(3)
   lastUsedAt DateTime?  @db.Timestamptz(3)
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime   @updatedAt @db.Timestamptz(3)

@@ -14,6 +14,7 @@ router.post("/", validateRequest(ApiKeyValidation.create), ApiKeyController.crea
 router.get("/:id", ApiKeyController.key);
 router.get("/:id/report", ApiKeyController.report);
 router.put("/:id", validateRequest(ApiKeyValidation.change), ApiKeyController.change);
+router.delete("/:id", ApiKeyController.remove);
 router.post("/:id/turn", validateRequest(ApiKeyValidation.turn), ApiKeyController.turn);
 
 export const ApiKeyRoutes = router;
