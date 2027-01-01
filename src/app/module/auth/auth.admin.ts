@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
+import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
 import { auth } from "../../lib/auth.js";
 import { prisma } from "../../lib/prisma.js";
@@ -36,7 +36,7 @@ export async function makeAdmin({ name, phone, email, password }: AdminInput) {
       return user.id;
     });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new AppError("PHONE_TAKEN");
+    if (isTaken(error)) throw new AppError("PHONE_TAKEN");
     throw error;
   }
 }

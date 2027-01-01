@@ -1,5 +1,5 @@
-import { Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
+import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
 import { inBackground } from "../../lib/background.js";
 import { mail } from "../../lib/mail.js";
@@ -44,8 +44,7 @@ async function changePhone(id: string, { phone, reason, password }: PhoneInput, 
       await logActivity({ action: "phone.changed", userId: admin.id, businessId: id, note: `${owner.phone} > ${phone}: ${reason}`, visitor }, tx);
     })
     .catch((error) => {
-      const isTaken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-      throw isTaken ? new AppError("PHONE_TAKEN") : error;
+      throw isTaken(error) ? new AppError("PHONE_TAKEN") : error;
     });
   const { language } = owner;
   inBackground("SMS to the old number", () => sms.send(owner.phone, smsText.phoneLeft(language)));

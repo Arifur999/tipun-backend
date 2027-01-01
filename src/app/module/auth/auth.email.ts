@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { Prisma, type Language } from "../../../generated/prisma/client.js";
+import type { Language } from "../../../generated/prisma/client.js";
 import { env } from "../../../config/env.js";
 import AppError from "../../errorHelpers/AppError.js";
+import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
 import { inBackground } from "../../lib/background.js";
 import { mail } from "../../lib/mail.js";
@@ -95,7 +96,7 @@ async function confirm(token: string, visitor: Visitor) {
     });
   } catch (error) {
     // Only the owner of the mailbox gets this far, so telling them is fine
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new AppError("EMAIL_TAKEN");
+    if (isTaken(error)) throw new AppError("EMAIL_TAKEN");
     throw error;
   }
   if (before?.emailVerified) inBackground("Telling the old mailbox", () => mail.send({ to: before.email, ...emailChangedMail(before.language, email) }));

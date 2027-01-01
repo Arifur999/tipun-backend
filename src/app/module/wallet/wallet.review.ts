@@ -1,5 +1,6 @@
 import { Prisma, type Recharge } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
+import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
@@ -68,7 +69,13 @@ function paymentOf({ method, paidAmount, supplierRef }: Recharge, bank: Acceptan
   return bank && { amount: new Prisma.Decimal(bank.amount), supplierRef: `bank:${bankRef(bank.reference)}` };
 }
 
-const isTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+/** A bank transfer can arrive after the recharge was cancelled, by the customer, by us or because it took too long. */
+const CAN_COME = {
+  OR: [
+    { ...FOR_US, status: "PENDING" },
+    { method: "BANK", status: "CANCELLED" },
+  ],
+} satisfies Prisma.RechargeWhereInput;
 
 /** Adds what really arrived to the balance. Only the first one to press it does, and one bank payment counts for one recharge. */
 async function accept(id: string, { bank, password }: Acceptance, admin: Me, visitor: Visitor) {

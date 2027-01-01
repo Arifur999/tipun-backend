@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { Prisma, type Language } from "../../../generated/prisma/client.js";
+import type { Language } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
+import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
 import { auth } from "../../lib/auth.js";
 import { smsText } from "../../lib/messages.js";
@@ -137,8 +138,7 @@ async function finish(signupId: string, code: string, visitor: Visitor): Promise
       return user.id;
     })
     .catch((error) => {
-      const isTaken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-      throw isTaken ? new AppError("PHONE_TAKEN") : error;
+      throw isTaken(error) ? new AppError("PHONE_TAKEN") : error;
     });
 
   sendFirstConfirmMail({ id: userId, pendingEmail: email, language });
