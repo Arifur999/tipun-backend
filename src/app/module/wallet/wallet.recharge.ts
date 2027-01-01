@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { env } from "../../../config/env.js";
 import type { Language, Recharge } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
@@ -10,6 +9,7 @@ import { logger } from "../../shared/logger.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { requireVerified } from "../kyc/kyc.level.js";
+import { makeShortCode } from "./wallet.code.js";
 import type { RechargeDetail, RechargeView } from "./wallet.interface.js";
 import { WALLET_LIMITS } from "./wallet.limits.js";
 import { moveMoney } from "./wallet.money.js";
@@ -18,10 +18,6 @@ import type { RechargeInput } from "./wallet.validation.js";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-/** No 0, O, 1, I or L: people read this code out on the phone and copy it onto a bank slip. */
-const CODE_LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const makeRechargeCode = () => Array.from({ length: 8 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
 
 const pageOf = (id: string, language: Language) => `${env.WEB_URL}${language === "en" ? "/en" : ""}/dashboard/recharge/${id}`;
 
@@ -41,7 +37,7 @@ async function start({ amount, method, language }: RechargeInput, me: Customer, 
   requireVerified(me.business);
   if (method === "BANK" && !env.BANK_ACCOUNT) throw new AppError("VALIDATION_FAILED");
   await countTry(WALLET_LIMITS.startRecharge, me.business.id);
-  const recharge = await prisma.recharge.create({ data: { code: makeRechargeCode(), businessId: me.business.id, userId: me.id, amount, method } });
+  const recharge = await prisma.recharge.create({ data: { code: makeShortCode(), businessId: me.business.id, userId: me.id, amount, method } });
   await logActivity({ action: "recharge.started", userId: me.id, businessId: me.business.id, visitor });
   const returnUrl = pageOf(recharge.id, language);
   const { payUrl } = method === "BANK" ? { payUrl: returnUrl } : await payment.start(recharge, returnUrl);
