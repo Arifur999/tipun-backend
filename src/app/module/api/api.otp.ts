@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import AppError from "../../errorHelpers/AppError.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
-import { countTry } from "../../lib/throttle.js";
+import { countTry, uncountTry } from "../../lib/throttle.js";
 import type { Caller } from "../../middleware/checkKey.js";
 import { keyedHash, sameText } from "../../utils/secrets.js";
 import { readRef, refOf } from "../sms/sms.ref.js";
@@ -53,6 +53,9 @@ async function start({ to: phone, length, language, brand }: OtpInput, caller: C
       await sendOne({ businessId: business.id, phone, text: write(code) }, { keyId, kept: write("•".repeat(length)) });
     } catch (error) {
       await prisma.otp.deleteMany({ where: { id: otp.id } });
+      // Nothing left us, so it is no code this phone got. When the supplier had it, nobody knows, and it counts.
+      if (!(error instanceof AppError && error.code === "SMS_NOT_SENT"))
+        for (const limit of [API_LIMITS.codes, API_LIMITS.codesPerDay]) await uncountTry(limit, phoneOf(caller, phone));
       throw error;
     }
   }

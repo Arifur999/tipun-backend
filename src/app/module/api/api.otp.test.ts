@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newSoftware, Software } from "../../../test/software.js";
-import { balance } from "../../../test/wallet.js";
+import { balance, giveMoney } from "../../../test/wallet.js";
 import { delivered, PASSWORD, wrongCode } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
 import { giveUpOnStuck } from "../sms/sms.send.js";
@@ -81,6 +81,13 @@ describe("sending a code", () => {
     for (let sent = 0; sent < API_LIMITS.codes.max; sent++) expect((await start(software)).status).toBe(201);
     expect((await start(software)).status).toBe(429);
     expect((await start(software, { to: "01812345678" })).status).toBe(201);
+  });
+
+  it("does not count a code that never left, such as one without money for it", async () => {
+    const { software, businessId } = await newSoftware("LIVE", { money: "0" });
+    for (let tries = 0; tries <= API_LIMITS.codes.max; tries++) expect((await start(software)).status).toBe(402);
+    await giveMoney(businessId, "10");
+    expect((await start(software)).status).toBe(201);
   });
 
   it("counts codes of a test key apart, so they never block a real one", async () => {
