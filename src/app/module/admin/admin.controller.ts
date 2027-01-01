@@ -222,6 +222,11 @@ const cancelCampaigns = catchAsync(async (req, res) => {
   answer(res, "Campaigns cancelled");
 });
 
+const forgetLink = catchAsync(async (req, res) => {
+  await ReviewService.forgetLink(readId(req), req.body.link, adminOf(res), visitorOf(res));
+  answer(res, "Link forgotten");
+});
+
 const closeCustomer = catchAsync(async (req, res) => {
   await CustomerService.close(readId(req), req.body, adminOf(res), visitorOf(res));
   answer(res, "Account closed");
@@ -316,6 +321,7 @@ export const AdminController = {
   changeBalance,
   askPayout,
   cancelCampaigns,
+  forgetLink,
   closeCustomer,
   changePhone,
   changeEmail,

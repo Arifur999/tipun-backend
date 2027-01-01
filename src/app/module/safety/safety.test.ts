@@ -127,7 +127,10 @@ describe("what happened in an account", () => {
     await prisma.user.update({ where: { id: admin.userId }, data: { role: "SUPER_ADMIN" } });
     const about = { businessId, userId: admin.userId, ipAddress: "10.1.2.3", userAgent: "Office" };
     await prisma.activityLog.createMany({
-      data: ["kyc.opened", "kyc.nid_seen", "messages.read", "watch.fine", "campaign.released", "kyc.approved"].map((action) => ({ ...about, action })),
+      data: ["kyc.opened", "kyc.nid_seen", "messages.read", "watch.fine", "campaign.released", "link.forgotten", "kyc.approved"].map((action) => ({
+        ...about,
+        action,
+      })),
     });
     expect(await activity(browser)).toMatchObject([{ action: "kyc.approved", by: "TIPUN", ip: null, userAgent: null }]);
   });

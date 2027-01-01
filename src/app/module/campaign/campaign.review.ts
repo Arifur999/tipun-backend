@@ -77,6 +77,16 @@ async function refuse(id: string, { reason, harmful }: Refusal, admin: Me, visit
   await tellOwner(businessId, "SMS about a refused campaign", (language) => (harmful ? smsText.warned : smsText.campaignRefused)(language, reason));
 }
 
+/** From now on a campaign with this link waits for us again. */
+async function forgetLink(businessId: string, link: string, admin: Me, visitor: Visitor) {
+  await prisma.$transaction(async (tx) => {
+    const count = await tx.$executeRaw`
+      UPDATE businesses SET "knownLinks" = array_remove("knownLinks", ${link}) WHERE id = ${businessId}::uuid AND ${link} = ANY("knownLinks")`;
+    if (count === 0) throw new AppError("ALREADY_DONE");
+    await logActivity({ action: "link.forgotten", userId: admin.id, businessId, note: link, visitor }, tx);
+  });
+}
+
 const rules = async () => {
   const { rulesOff } = await readPlatform();
   return RULES.map((rule) => ({ rule, on: !rulesOff.includes(rule) }));
@@ -90,4 +100,4 @@ async function setRules({ off, password }: { off: Rule[]; password: string }, ad
   });
 }
 
-export const ReviewService = { waiting, release, refuse, rules, setRules };
+export const ReviewService = { waiting, release, refuse, forgetLink, rules, setRules };

@@ -60,6 +60,8 @@ export interface CustomerDetail extends CustomerView {
   payout: PayoutView | null;
   /** Campaigns that are not over, with money set aside for them */
   openCampaigns: number;
+  /** Links one of us has looked at. Campaigns with them go out without waiting. */
+  knownLinks: string[];
   /** What the account held was deleted. Only its lines about money and its log are left. */
   erasedAt: Date | null;
   /** False once it was closed too long ago */

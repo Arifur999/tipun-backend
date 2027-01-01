@@ -60,6 +60,7 @@ const OURS: string[] = [
   "number.searched",
   "watch.fine",
   "campaign.released",
+  "link.forgotten",
 ] satisfies Action[];
 const FROM_STRANGERS: string[] = ["login.blocked", "login.code_blocked"] satisfies Action[];
 

@@ -111,6 +111,7 @@ async function get(id: string): Promise<CustomerDetail> {
     refundable: canGoBack.toFixed(2),
     payout: payout && payoutView(payout),
     openCampaigns,
+    knownLinks: business.knownLinks,
     erasedAt: business.erasedAt,
     canReopen: !business.closedAt || business.closedAt > lastReopen(),
     reopenUntil: business.closedAt && reopenUntil(business.closedAt),

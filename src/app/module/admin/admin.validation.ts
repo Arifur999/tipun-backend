@@ -30,6 +30,7 @@ export const AdminValidation = {
   reason: z.object({ reason }),
   /** Harmful puts the customer in the list of accounts to watch, and the SMS about it is a warning */
   refuse: z.object({ reason, harmful: z.boolean().default(false) }),
+  forgetLink: z.object({ link: z.string().min(1).max(2000) }),
   /** What was on the screen, so a try that came in meanwhile stays open */
   fine: z.object({ seenAt, password }),
   warn: z.object({ seenAt, reason, password }),

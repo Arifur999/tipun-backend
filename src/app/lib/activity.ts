@@ -45,6 +45,7 @@ export const ACTIONS = {
   "campaign.cancelled": "sending",
   "campaign.released": "sending",
   "campaign.refused": "sending",
+  "link.forgotten": "sending",
   "area.asked": "sending",
   "area.priced": "money",
   "area.accepted": "money",
