@@ -105,7 +105,9 @@ async function get(checkId: string): Promise<CheckDetail> {
 
 /** Writes down who looks before they see anything. Counted, so a stolen login cannot carry all papers away. */
 async function noteLook(tx: Tx, checkId: string, action: "kyc.opened" | "kyc.nid_seen", note: string | undefined, admin: Me, visitor: Visitor) {
-  const check = await tx.kycCheck.findUnique({ where: { id: checkId, ...HANDED_IN } });
+  // Only the NID itself has a number
+  const step = action === "kyc.nid_seen" ? { step: "IDENTITY" as const } : {};
+  const check = await tx.kycCheck.findUnique({ where: { id: checkId, ...HANDED_IN, ...step } });
   if (!check) throw new AppError("NOT_FOUND");
   await logActivity({ action, userId: admin.id, businessId: check.businessId, note, visitor }, tx);
   return check;
@@ -122,7 +124,7 @@ async function open(checkId: string, kind: KycFileKind, admin: Me, visitor: Visi
 async function showNid(checkId: string, admin: Me, visitor: Visitor) {
   await countTry(KYC_LIMITS.look, admin.id);
   const check = await prisma.$transaction((tx) => noteLook(tx, checkId, "kyc.nid_seen", undefined, admin, visitor));
-  const person = check.step === "IDENTITY" ? openDetails<"IDENTITY">(check) : null;
+  const person = openDetails<"IDENTITY">(check);
   if (!person) throw new AppError("NOT_FOUND");
   return { nid: person.nid };
 }

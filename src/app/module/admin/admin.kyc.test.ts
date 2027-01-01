@@ -46,6 +46,13 @@ describe("checking papers", () => {
     ]);
   });
 
+  it("has no NID number to show for business papers, and then writes nothing down", async () => {
+    const [{ browser: admin, userId }, { businessId, id }] = [await newAdmin(), await waiting()];
+    await prisma.kycCheck.update({ where: { id }, data: { step: "PAPERS" } });
+    expect((await admin.write(`/admin/kyc/${id}/nid`)).body.code).toBe("NOT_FOUND");
+    expect(await prisma.activityLog.count({ where: { businessId, userId } })).toBe(0);
+  });
+
   it("does not show the customer that we looked", async () => {
     const [{ browser: admin }, { browser, id }] = [await newAdmin(), await waiting()];
     await admin.write(`/admin/kyc/${id}/nid`);
