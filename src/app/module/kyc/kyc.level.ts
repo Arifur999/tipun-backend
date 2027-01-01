@@ -26,8 +26,9 @@ export async function checkDailySms(tx: Tx, businessId: string, plannedFor = new
   const [row] = await tx.$queryRaw<{ parts: number }[]>`
     SELECT COALESCE(SUM(parts), 0)::int AS parts FROM sms LEFT JOIN campaigns ON campaigns.id = sms."campaignId"
     WHERE sms."businessId" = ${businessId}::uuid AND NOT "isTest" AND sms.status NOT IN ('REFUSED', 'STOPPED', 'CANCELLED')
-      AND COALESCE("claimedAt", "startAt" + ${NIGHT}::int * interval '1 hour', sms."createdAt") >= ${from}
-      AND COALESCE("claimedAt", "startAt" + ${NIGHT}::int * interval '1 hour', sms."createdAt") < ${until}`;
+      AND (("claimedAt" >= ${from} AND "claimedAt" < ${until}) OR ("claimedAt" IS NULL
+        AND COALESCE("startAt" + ${NIGHT}::int * interval '1 hour', sms."createdAt") >= ${from}
+        AND COALESCE("startAt" + ${NIGHT}::int * interval '1 hour', sms."createdAt") < ${until}))`;
   if ((row?.parts ?? 0) > DAILY_SMS) throw new AppError("SMS_LIMIT");
 }
 
