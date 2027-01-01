@@ -71,6 +71,10 @@ export const smsText = {
     language === "bn" ? `Tipun: এলাকার অর্ডার শেষ, ${people} জনের কাছে গেছে।` : `Tipun: your order by area is done. It reached ${people} people.`,
   recharged: (language: Language, taka: string) =>
     language === "bn" ? `Tipun: আপনার ব্যালেন্সে ৳${taka} যোগ হয়েছে।` : `Tipun: BDT ${taka} was added to your balance.`,
+  lowBalance: (language: Language, taka: string) =>
+    language === "bn"
+      ? `Tipun: ব্যালেন্সে আছে ৳${taka}। রিচার্জ করুন, নইলে পাঠানো থামবে।`
+      : `Tipun: BDT ${taka} is left in your balance. Recharge, or your SMS and calls will stop.`,
   /** So nobody takes money out of an account without its owner hearing about it */
   payoutAsked: (language: Language, taka: string) =>
     language === "bn"
@@ -122,6 +126,39 @@ export const resetMail = (language: Language, url: string) =>
         subject: "Set a new password",
         text: `Open this link to set a new password. It works for 15 minutes.\n\n${url}\n\nIf you did not ask for this, you can ignore it.`,
       };
+
+/** What can wait for a Super Admin, in the order it is listed */
+const WORK: Record<Language, Record<Work, string>> = {
+  bn: {
+    watched: "সন্দেহজনক অ্যাকাউন্ট",
+    kyc: "যাচাইয়ের কাগজ",
+    campaigns: "আটকে থাকা ক্যাম্পেইন",
+    voices: "কলের রেকর্ডিং",
+    areas: "এলাকার অর্ডার",
+    recharges: "মেলানো বাকি রিচার্জ",
+    payouts: "ফেরত পাঠানো বাকি টাকা",
+  },
+  en: {
+    watched: "Accounts to look at",
+    kyc: "Papers to check",
+    campaigns: "Campaigns on hold",
+    voices: "Recordings to hear",
+    areas: "Orders by area",
+    recharges: "Recharges to compare",
+    payouts: "Money to send back",
+  },
+};
+export type Work = "watched" | "kyc" | "campaigns" | "voices" | "areas" | "recharges" | "payouts";
+export const WORK_KINDS = Object.keys(WORK.en) as Work[];
+
+/** To a Super Admin. Only how much, never whose: a mailbox is not as well guarded as the panel. */
+export function workMail(language: Language, waiting: Record<Work, number>, url: string) {
+  const lines = WORK_KINDS.filter((kind) => waiting[kind] > 0).map(
+    (kind) => `${WORK[language][kind]}: ${waiting[kind].toLocaleString(language === "bn" ? "bn-BD" : "en-US")}`,
+  );
+  const text = `${lines.join("\n")}\n\n${url}`;
+  return { subject: language === "bn" ? "Tipun: কাজ অপেক্ষায় আছে" : "Tipun: work is waiting for you", text };
+}
 
 /** To the old address, so a thief cannot quietly take an account over */
 export const emailChangedMail = (language: Language, newEmail: string) =>

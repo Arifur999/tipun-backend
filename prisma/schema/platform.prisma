@@ -27,6 +27,9 @@ model Platform {
   stoppedAt DateTime? @db.Timestamptz(3)
   /// Rules in module/review that do not hold campaigns back any more
   rulesOff  String[]  @default([])
+  /// How much waited for a decision when the Super Admins last got a mail about it, and when that was
+  told      Json?
+  toldAt    DateTime? @db.Timestamptz(3)
 
   @@map("platform")
 }

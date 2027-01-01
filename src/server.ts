@@ -6,6 +6,7 @@ import { callWaiting } from "./app/module/call/call.send.js";
 import { callDue } from "./app/module/campaign/campaign.caller.js";
 import { sendDue } from "./app/module/campaign/campaign.sender.js";
 import { sendWaiting } from "./app/module/sms/sms.send.js";
+import { LowBalance } from "./app/module/wallet/wallet.low.js";
 import { RechargeService } from "./app/module/wallet/wallet.recharge.js";
 import { deliverDue } from "./app/module/webhook/webhook.events.js";
 import { logger } from "./app/shared/logger.js";
@@ -29,7 +30,12 @@ const every = (minutes: number, name: string, job: () => Promise<unknown>) =>
 
 /** Shortly after the start as well, or a server that is started again every half hour would never do it */
 setTimeout(() => void removeExpired().catch((error) => logger.error("Cleanup failed", error)), MINUTE).unref();
-const jobs = [every(60, "Cleanup", removeExpired), every(5, "Checking unfinished recharges", () => RechargeService.checkUnfinished())];
+const jobs = [
+  every(60, "Cleanup", removeExpired),
+  every(5, "Checking unfinished recharges", () => RechargeService.checkUnfinished()),
+  every(5, "Telling about low balances", () => LowBalance.tell()),
+  every(5, "Telling Super Admins what waits", () => tellAdmins()),
+];
 
 /** Runs a round of work again and again. The next one starts a second after the last one has ended, so rounds never pile up. */
 let stopping = false;

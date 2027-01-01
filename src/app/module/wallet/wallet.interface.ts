@@ -11,6 +11,8 @@ export interface ServicePrice {
 
 export interface WalletView {
   balance: Taka;
+  /** Below this the owner gets an SMS. Null is never. */
+  lowBalance: Taka | null;
   /** How much of it the customer can have back */
   refundable: Taka;
   /** What they asked back already and did not get yet */

@@ -30,6 +30,8 @@ const payout = z.object({ amount: taka(2).refine((amount) => Number(amount) > 0,
 export const WalletValidation = {
   recharge,
   payout,
+  /** Whole taka. Null is no SMS. */
+  lowBalance: z.object({ amount: z.int().min(1).max(MAX_RECHARGE).nullable() }),
   testResult: z.object({ state: z.enum(["PAID", "FAILED", "CANCELLED"]) }),
 };
 

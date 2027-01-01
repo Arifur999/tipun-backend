@@ -13,6 +13,7 @@ router.get("/", WalletController.wallet);
 router.get("/entries", WalletController.entries);
 router.get("/payouts", WalletController.payouts);
 router.post("/payouts", validateRequest(WalletValidation.payout), WalletController.askPayout);
+router.put("/low-balance", validateRequest(WalletValidation.lowBalance), WalletController.setLowBalance);
 router.get("/recharges", WalletController.recharges);
 router.post("/recharges", validateRequest(WalletValidation.recharge), WalletController.startRecharge);
 router.get("/recharges/:id", WalletController.recharge);

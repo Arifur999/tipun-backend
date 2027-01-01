@@ -16,9 +16,9 @@ async function priceOf(service: PaidService, own: Prisma.Decimal | null): Promis
 }
 
 async function get(me: Customer): Promise<WalletView> {
-  const { balance, ...own } = await prisma.business.findUniqueOrThrow({
+  const { balance, lowBalance, ...own } = await prisma.business.findUniqueOrThrow({
     where: { id: me.business.id },
-    select: { balance: true, smsPrice: true, brandPrice: true, callPrice: true },
+    select: { balance: true, lowBalance: true, smsPrice: true, brandPrice: true, callPrice: true },
   });
   const [canGoBack, payout, SMS, BRAND_SMS, CALL_MINUTE] = await Promise.all([
     refundable(me.business.id),
@@ -29,6 +29,7 @@ async function get(me: Customer): Promise<WalletView> {
   ]);
   return {
     balance: balance.toFixed(2),
+    lowBalance: lowBalance?.toFixed(2) ?? null,
     refundable: canGoBack.toFixed(2),
     onTheWayBack: payout?.amount.toFixed(2) ?? null,
     prices: { SMS, BRAND_SMS, CALL_MINUTE },
