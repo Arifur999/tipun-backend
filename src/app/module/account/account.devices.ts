@@ -36,10 +36,13 @@ const countRemembered = async (me: Me, visitor: Visitor) =>
  */
 async function logOut({ me, sessionId }: Login, visitor: Visitor, id?: string) {
   if (id === sessionId) throw new AppError("NOT_ALLOWED");
-  await prisma.verification.deleteMany({ where: await rememberedOthers(me, visitor) });
-  const { count } = await prisma.session.deleteMany({ where: { userId: me.id, id: id ?? { not: sessionId } } });
-  if (count === 0 && id) throw new AppError("NOT_FOUND");
-  if (count > 0) await logActivity({ action: "device.logged_out", userId: me.id, businessId: me.business?.id, visitor });
+  const remembered = await rememberedOthers(me, visitor);
+  await prisma.$transaction(async (tx) => {
+    const { count: sessions } = await tx.session.deleteMany({ where: { userId: me.id, id: id ?? { not: sessionId } } });
+    if (sessions === 0 && id) throw new AppError("NOT_FOUND");
+    const { count: browsers } = await tx.verification.deleteMany({ where: remembered });
+    if (sessions + browsers > 0) await logActivity({ action: "device.logged_out", userId: me.id, businessId: me.business?.id, visitor }, tx);
+  });
 }
 
 export const DeviceService = { all, countRemembered, logOut };

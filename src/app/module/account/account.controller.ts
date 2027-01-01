@@ -45,7 +45,7 @@ const startApp = catchAsync(async (req, res) => {
 });
 
 const confirmApp = catchAsync(async (req, res) => {
-  await AppService.confirm(req.body, loginOf(res).me, visitorOf(res));
+  await AppService.confirm(req.body, loginOf(res), visitorOf(res));
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Login asks for the app from now on" });
 });
 

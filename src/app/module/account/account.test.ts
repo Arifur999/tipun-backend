@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   Browser,
@@ -209,6 +209,13 @@ describe("devices", () => {
     const [own] = (await account(mine.browser)).devices;
     expect((await mine.browser.remove(`/account/devices/${own?.id}`)).body.code).toBe("NOT_ALLOWED");
   });
+
+  it("forgets no remembered browser when the device is not there", async () => {
+    const { form } = await signUpConfirmed();
+    const [{ browser }, { browser: remembered }] = [await logIn(form.phone, true), await logIn(form.phone, true)];
+    expect((await browser.remove(`/account/devices/${randomUUID()}`)).body.code).toBe("NOT_FOUND");
+    expect((await login(remembered, form.phone)).body.data.step).toBe("done");
+  });
 });
 
 describe("the authenticator app", () => {
@@ -237,6 +244,14 @@ describe("the authenticator app", () => {
     const { secret } = (await browser.write("/account/app", { password: PASSWORD })).body.data as AppSetup;
     expect((await browser.write("/account/app/confirm", { code: appCode(secret) })).status).toBe(200);
     expect((await login(browser, form.phone)).body.data.step).toBe("app");
+  });
+
+  it("logs every other device out when it is turned on", async () => {
+    const { form, browser: old } = await signUpConfirmed();
+    const { browser } = await logIn(form.phone);
+    const { secret } = (await browser.write("/account/app", { password: PASSWORD })).body.data as AppSetup;
+    await browser.write("/account/app/confirm", { code: appCode(secret) });
+    expect([await isIn(browser), await isIn(old)]).toEqual([true, false]);
   });
 
   it("changes nothing until the first code was right", async () => {

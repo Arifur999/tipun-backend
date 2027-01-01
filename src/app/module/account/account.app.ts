@@ -9,7 +9,7 @@ import { sms } from "../../lib/sms.js";
 import { clearTries, countTry } from "../../lib/throttle.js";
 import { endLoginSteps } from "../../lib/trust.js";
 import { authHeaders, callAuth } from "../auth/auth.better.js";
-import type { Me, Visitor } from "../auth/auth.interface.js";
+import type { Login, Me, Visitor } from "../auth/auth.interface.js";
 import { useAppCode, useOnce } from "../auth/auth.app.js";
 import type { AppSetup } from "./account.interface.js";
 import { ACCOUNT_LIMITS } from "./account.limits.js";
@@ -34,7 +34,7 @@ async function start({ password }: { password: string }, me: Me, visitor: Visito
 }
 
 /** The first code from the app is right, so from now on login asks for the app and no longer sends an SMS. */
-async function confirm({ code }: { code: string }, me: Me, visitor: Visitor) {
+async function confirm({ code }: { code: string }, { me, sessionId }: Login, visitor: Visitor) {
   const row = await prisma.twoFactor.findUniqueOrThrow({ where: { userId: me.id } });
   if (row.verified) throw new AppError("APP_ALREADY_ON");
   // Without this, someone who never saw a secret could start guessing one
@@ -42,8 +42,9 @@ async function confirm({ code }: { code: string }, me: Me, visitor: Visitor) {
   await countTry(ACCOUNT_LIMITS.code, me.id);
   await useOnce(me.id, code);
   await callAuth(() => auth.api.verifyTOTP({ body: { code }, headers: authHeaders(visitor), returnHeaders: true }));
-  // Devices that were remembered after a code by SMS have never seen the app
+  // Devices that were remembered or logged in after a code by SMS have never seen the app
   await endLoginSteps(me.id);
+  await prisma.session.deleteMany({ where: { userId: me.id, id: { not: sessionId } } });
   await clearTries(ACCOUNT_LIMITS.code, me.id);
   await logActivity({ action: "app.on", userId: me.id, businessId: me.business?.id, visitor });
   inBackground("Telling about the app", () => sms.send(me.phone, smsText.appOn(me.language)));
