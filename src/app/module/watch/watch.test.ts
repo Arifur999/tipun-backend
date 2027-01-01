@@ -34,7 +34,7 @@ async function shop() {
 }
 
 /** What the newest try looks like for the website of an admin */
-const seen = (watched: WatchedView | undefined, password = PASSWORD) => ({ seenAt: watched?.flags[0]?.lastAt, password });
+const seen = (watched: WatchedView | undefined, password = PASSWORD) => ({ seenAt: watched?.seenAt, password });
 
 describe("a text that threatens someone", () => {
   it("does not go out in a campaign, costs nothing, and the owner gets a warning that says nothing about us looking", async () => {
@@ -76,8 +76,8 @@ describe("a text that threatens someone", () => {
     ]);
     const watched = await find(admin, mine.businessId);
     expect(watched?.flags.map(({ rule, times, who }) => [rule, times, who])).toEqual([
-      ["SCAM", 1, "Shop website"],
       ["HARM", 2, "Shop website"],
+      ["SCAM", 1, "Shop website"],
     ]);
   });
 
@@ -154,6 +154,21 @@ describe("what a Super Admin can do about it", () => {
     expect(await warningOf(mine.browser)).toEqual({ held: false, warning: null });
     const { body } = await mine.browser.read("/safety/activity");
     expect(JSON.stringify(body)).not.toContain("watch.fine");
+  });
+
+  it("sees everything a decision counts for, with the threats first", async () => {
+    const [{ browser: admin }, mine] = [await newAdmin(), await shop()];
+    await mine.start(THREAT);
+    const lastAt = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+    await prisma.flag.createMany({
+      data: Array.from({ length: 7 }, (_, i) => ({
+        ...{ businessId: mine.businessId, kind: "API" as const, rule: "SCAM" as const, text: `${i}`, lastAt: lastAt(i) },
+      })),
+    });
+    const watched = await find(admin, mine.businessId);
+    expect(watched?.flags.map(({ text }) => text)).toEqual([THREAT, "6", "5", "4", "3", "2", "1", "0"]);
+    expect((await admin.write(`/admin/watch/${mine.businessId}/fine`, seen(watched))).status).toBe(200);
+    expect(await find(admin, mine.businessId)).toBeUndefined();
   });
 
   it("does not close a try that came in after the page was opened", async () => {

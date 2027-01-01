@@ -11,10 +11,14 @@ import { closeFlags } from "./watch.flag.js";
 import type { FlagView, SentTextView, WatchedView } from "./watch.interface.js";
 
 const DAY = 86_400_000;
+/** How many of the closed ones. Everything open is shown, because a decision counts for all of it. There are never more than MAX_OPEN for each rule. */
 const SHOWN = 5;
 
 const tabs = { open: { closedAt: null }, done: { closedAt: { not: null } } } satisfies Record<string, Prisma.FlagWhereInput>;
 export const WATCH_TABS = Object.keys(tabs) as [keyof typeof tabs];
+
+/** What can hold back their sending comes first. */
+const worstFirst = (a: Flag, b: Flag) => Number(b.rule === "HARM") - Number(a.rule === "HARM");
 
 /** How many customers wait for a decision */
 export const countWatched = () => prisma.business.count({ where: { flags: { some: tabs.open } } });
@@ -37,7 +41,7 @@ async function watched(tab: keyof typeof tabs, businessId: string, times: number
         flags: {
           where: tabs[tab],
           orderBy: [{ lastAt: "desc" }, { id: "desc" }],
-          take: SHOWN,
+          ...(tab === "done" && { take: SHOWN }),
           include: { user: { select: { name: true } }, apiKey: { select: { name: true } } },
         },
       },
@@ -49,7 +53,8 @@ async function watched(tab: keyof typeof tabs, businessId: string, times: number
     business: { id, name, kind, createdAt },
     owner: members[0]?.user ?? { name: "", phone: "" },
     ...{ heldAt, suspendedAt, times, before },
-    flags: flags.map(flagView),
+    seenAt: flags[0]?.lastAt ?? null,
+    flags: [...flags].sort(worstFirst).map(flagView),
   };
 }
 
