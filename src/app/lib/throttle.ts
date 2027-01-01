@@ -34,6 +34,10 @@ export async function countTry(limit: Limit, who: string) {
 export const uncountTry = (limit: Limit, who: string) =>
   prisma.throttle.updateMany({ where: { key: keyOf(limit, who), count: { gt: 0 } }, data: { count: { decrement: 1 } } });
 
+/** Whether the next try would be refused */
+export const isFull = async (limit: Limit, who: string) =>
+  (await prisma.throttle.count({ where: { key: keyOf(limit, who), count: { gte: limit.max }, resetAt: { gt: new Date() } } })) > 0;
+
 /** Refuses who is already over the limit, without counting this one. For what only becomes a try when it turns out wrong. */
 export async function refuseIfFull(limit: Limit, who: string) {
   const row = await prisma.throttle.findUnique({ where: { key: keyOf(limit, who) } });

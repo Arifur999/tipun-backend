@@ -6,7 +6,7 @@ import { auth } from "../../lib/auth.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
-import { countTry } from "../../lib/throttle.js";
+import { countTry, isFull } from "../../lib/throttle.js";
 import { logger } from "../../shared/logger.js";
 import { isGuessable } from "../../utils/password.js";
 import { keyedHash, makeCode, sameText } from "../../utils/secrets.js";
@@ -26,6 +26,7 @@ const hashCode = (phone: string, code: string) => keyedHash(`signup:${phone}:${c
 /** Nobody has proven anything yet, so these SMS are counted per network, per number, and for all strangers together. */
 async function countSms(phone: string, visitor: Visitor) {
   await countTry(LIMITS.signupSmsByIp, visitor.network);
+  await countTry(LIMITS.signupSmsByIpPerDay, visitor.network);
   await countTry(LIMITS.signupSmsHere, `${phone}|${visitor.network}`);
   await countTry(LIMITS.signupSmsPerDay, phone);
   try {
@@ -36,6 +37,9 @@ async function countSms(phone: string, visitor: Visitor) {
     throw error;
   }
 }
+
+/** Whether nobody can open an account right now, so a Super Admin hears about it */
+export const signupsAreFull = async () => (await isFull(LIMITS.strangerSmsPerHour, "all")) || (await isFull(LIMITS.strangerSmsPerDay, "all"));
 
 async function sendSms(phone: string, text: string) {
   try {

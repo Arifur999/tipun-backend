@@ -10,6 +10,7 @@ import { soldPerDay, soldSince } from "../../lib/sales.js";
 import { requirePassword } from "../account/account.password.js";
 import { countWaiting as countAreas } from "../area/area.review.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
+import { signupsAreFull } from "../auth/auth.signup.js";
 import { countWaiting as countPayouts } from "../wallet/wallet.payout.review.js";
 import { RechargeReview } from "../wallet/wallet.review.js";
 import { countWaiting as countVoices } from "../voice/voice.review.js";
@@ -46,18 +47,19 @@ async function whatWaits(): Promise<TodayView["waiting"]> {
 }
 
 async function get(): Promise<TodayView> {
-  const [platform, days, top, waiting, sms, brandSms, call, brands] = await Promise.all([
+  const [platform, days, top, waiting, signupsFull, sms, brandSms, call, brands] = await Promise.all([
     readPlatform(),
     lastDays(),
     spentMostToday(),
     whatWaits(),
+    signupsAreFull(),
     usualRate("SMS"),
     usualRate("BRAND_SMS"),
     usualRate("CALL_MINUTE"),
     prisma.business.count({ where: { senderName: { not: null } } }),
   ]);
   const costUnknown = sms.buy.isZero() || (brands > 0 && brandSms.buy.isZero()) || (callsAreOn && call.buy.isZero());
-  return { stoppedAt: platform.stoppedAt, days, costUnknown, top, waiting };
+  return { stoppedAt: platform.stoppedAt, days, costUnknown, top, waiting, signupsFull };
 }
 
 /** Nothing of any customer goes out from this moment on. Our own SMS, such as login codes, still do. No password: this has to work in a second. */

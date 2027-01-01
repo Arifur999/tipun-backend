@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { Browser, countSms, lastCode, lastSms, newForm, saved, signUp, signUpConfirmed, wrongCode } from "../../../test/website.js";
+import { Browser, countSms, fillUp, lastCode, lastSms, newForm, saved, signUp, signUpConfirmed, wrongCode } from "../../../test/website.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import { LIMITS } from "./auth.limits.js";
@@ -112,6 +112,13 @@ describe("sign up", () => {
     const stranger = new Browser();
     for (let i = 0; i < 4; i++) await start(form, stranger);
     expect((await start(form)).response.status).toBe(201);
+  });
+
+  it("sends one network only so many codes in a day", async () => {
+    const visitor = new Browser();
+    await fillUp(LIMITS.signupSmsByIpPerDay, visitor.ip);
+    expect((await start(newForm(), visitor)).response.status).toBe(429);
+    expect((await start()).response.status).toBe(201);
   });
 
   it("stops when all strangers together have had enough SMS", async () => {

@@ -6,6 +6,7 @@ import type { Limit } from "../../lib/throttle.js";
  */
 export const LIMITS = {
   signupSmsByIp: { name: "signup:ip", max: 10, minutes: 60 },
+  signupSmsByIpPerDay: { name: "signup:ip-day", max: 30, minutes: 24 * 60 },
   signupSmsHere: { name: "signup:here", max: 3, minutes: 15 },
   signupSmsPerDay: { name: "signup:sms-day", max: 10, minutes: 24 * 60 },
   // Anyone can make us send these, and every SMS costs money, so all strangers together have a ceiling too
