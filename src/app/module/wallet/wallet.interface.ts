@@ -40,6 +40,8 @@ export interface RechargeView {
 export interface RechargeDetail extends RechargeView {
   /** Where to send the money. Only for a bank transfer that has not arrived yet. */
   bankAccount: string | null;
+  /** When a bank transfer that did not arrive is cancelled by itself */
+  waitsUntil: Date | null;
   /** True when the page itself shows "pay" and "cancel", because no payment company is connected */
   testPayment: boolean;
 }

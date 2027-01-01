@@ -18,6 +18,8 @@ import type { RechargeInput } from "./wallet.validation.js";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** A bank transfer nobody made does not stand in our list for ever. One that comes later can still be added. */
+const BANK_DAYS = 14;
 
 const pageOf = (id: string, language: Language) => `${env.WEB_URL}${language === "en" ? "/en" : ""}/dashboard/recharge/${id}`;
 
@@ -108,6 +110,7 @@ async function get(id: string, me: Customer): Promise<RechargeDetail> {
   return {
     ...viewOf(recharge),
     bankAccount: waiting && recharge.method === "BANK" ? (env.BANK_ACCOUNT ?? null) : null,
+    waitsUntil: waiting && recharge.method === "BANK" ? new Date(recharge.createdAt.getTime() + BANK_DAYS * DAY) : null,
     testPayment: waiting && recharge.method !== "BANK" && isTestPayment,
   };
 }
@@ -136,6 +139,10 @@ async function pressTestButton(id: string, state: "PAID" | "FAILED" | "CANCELLED
  */
 async function checkUnfinished(now = Date.now()) {
   const before = (time: number) => ({ lt: new Date(now - time) });
+  await prisma.recharge.updateMany({
+    where: { method: "BANK", status: "PENDING", paidAmount: null, createdAt: before(BANK_DAYS * DAY) },
+    data: { status: "CANCELLED", settledAt: new Date(now) },
+  });
   const unfinished = await prisma.recharge.findMany({
     where: {
       method: { not: "BANK" },
