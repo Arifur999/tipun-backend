@@ -96,6 +96,7 @@ describe("SMS to people in one area", () => {
     await admin.write(`/admin/areas/${id}/offer`, OFFER);
     await browser.write("/safety/stop");
     expect((await accept(browser, id)).body.code).toBe("SENDING_STOPPED");
+    expect((await find(admin, id, "priced"))?.business).toMatchObject({ stoppedAt: expect.any(String), heldAt: null });
     expect(await balance(browser)).toBe("3000.00");
   });
 

@@ -34,7 +34,7 @@ export const AREA_TABS = Object.keys(tabs) as [keyof typeof tabs];
 /** Orders that need something from us */
 export const countWaiting = () => prisma.areaOrder.count({ where: { status: { in: ["ASKED", "ACCEPTED"] } } });
 
-const business = { select: { id: true, name: true, kind: true, level: true, createdAt: true, suspendedAt: true } } as const;
+const business = { select: { id: true, name: true, kind: true, level: true, createdAt: true, suspendedAt: true, stoppedAt: true, heldAt: true } } as const;
 
 async function list(tab: keyof typeof tabs, { take, skip }: Paging): Promise<{ orders: AreaToDo[]; total: number }> {
   const { where, orderBy } = tabs[tab];
