@@ -2,6 +2,7 @@ import app from "./app.js";
 import { backgroundDone } from "./app/lib/background.js";
 import { removeExpired } from "./app/lib/cleanup.js";
 import { prisma } from "./app/lib/prisma.js";
+import { tellAdmins } from "./app/module/admin/admin.notice.js";
 import { callWaiting } from "./app/module/call/call.send.js";
 import { callDue } from "./app/module/campaign/campaign.caller.js";
 import { sendDue } from "./app/module/campaign/campaign.sender.js";

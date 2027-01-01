@@ -33,7 +33,8 @@ const spentMostToday = async (): Promise<TodayView["top"]> => {
   return rows.map(({ spent, ...business }) => ({ ...business, spent: new Prisma.Decimal(spent).toFixed(2) }));
 };
 
-async function whatWaits(): Promise<TodayView["waiting"]> {
+/** Everything only one of us can decide */
+export async function whatWaits(): Promise<TodayView["waiting"]> {
   const [kyc, campaigns, recharges, voices, watched, areas, payouts] = await Promise.all([
     prisma.kycCheck.aggregate({ where: { status: "WAITING" }, _count: true, _min: { submittedAt: true } }),
     prisma.campaign.count({ where: { status: "REVIEW" } }),
