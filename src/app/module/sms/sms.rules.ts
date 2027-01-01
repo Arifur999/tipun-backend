@@ -10,11 +10,15 @@ export type TextRule = (typeof TEXT_RULES)[number];
 export const wordsOf = (latin: string, bangla: string) =>
   new RegExp(`(?<![a-z0-9])(?:${latin})(?![a-z])|(?<![\\p{L}\\p{M}])(?:${bangla.normalize("NFKC")})`, "iu");
 
-/** Tells people that they won something, which only a scam does in front of a secret or a blocked account */
-const WON = { latin: "lottery|lotto|jackpot|(?:you|u)(?:'ve| have)? won|jitechen|jitesen|lotari", bangla: "লটারি|লটারী|জিতেছেন|জিতছেন|জ্যাকপট" };
-/** The day a school gives out prizes is none of these. */
-const PRIZE = wordsOf(`${WON.latin}|prizes?(?![ -](?:giving|distribution))|winners?|puroskar(?! bitoron)`, `${WON.bangla}|(?:পুরস্কার|পুরষ্কার)(?! বিতরণ)|বিজয়ী`);
-const TOLD_TO_HAVE_WON = wordsOf(WON.latin, WON.bangla);
+const PRIZE = wordsOf(
+  "lottery|lotto|jackpot|prizes?(?![ -](?:giving|distribution) (?:ceremony|day|program))|winners?|(?:you|u)(?:'ve| have)? won|puroskar|jitechen|jitesen|lotari",
+  "লটারি|লটারী|(?:পুরস্কার|পুরষ্কার)(?! বিতরণ(?:ী| অনুষ্ঠান))|জিতেছেন|জিতছেন|বিজয়ী|জ্যাকপট",
+);
+/** Tells the reader that they won, which only a scam does next to a PIN or a blocked account. A school writes about winners too. */
+const YOU_WON = wordsOf(
+  "lottery|lotto|jackpot|lotari|(?:you|u)(?:'ve| have)? won|lucky winner|(?:you are|you're|apni) (?:the |a |our )?winner|prize money|jitechen|jitesen|puroskar peyechen",
+  "লটারি|লটারী|জ্যাকপট|জিতেছেন|জিতছেন|(?:পুরস্কার|পুরষ্কার) পেয়েছেন|বিজয়ী (?:হয়েছেন|নির্বাচিত)",
+);
 /** Pintu, Pinaki and Pinu are names */
 const PIN = "পিন(?![\\u09CD\\u09BE\\u09C1])";
 const SECRET = wordsOf("pin|pins|otp|passwords?|passcode|cvv|pin ?code", `${PIN}|ওটিপি|পাসওয়ার্ড|পাসকোড|গোপন (?:কোড|নম্বর|নাম্বার)`);
@@ -128,55 +132,53 @@ export function rulesMetBy(text: string, knownSites: string[] = []): TextRule[] 
   return TEXT_RULES.filter((rule) => met[rule]);
 }
 
-/** Asks for it. Most scams also say to keep quiet about it, and that makes them no warning. */
+/** Asks for it */
 const ASK = wordsOf(
   "send|give|tell|reply|enter|share|submit|provide|type|bring|need(?:ed)?|what is|what['’]s|(?:confirm|verify) (?:\\S+ ){0,3}(?:pin|otp|password|passcode|cvv)|" +
     "din|den|dao|dite|pathan|pathao|bolun|bolen|bolben|janan|janaben|likhun|lagbe|dorkar|koto",
   "(?:দিন|দেন|দাও|চাই)(?![\\p{L}\\p{M}])|দিতে|দিবেন|দেবেন|পাঠান|পাঠাও|পাঠাবেন|পাঠাতে|পাঠিয়ে|বলুন|বলেন|বলবেন|জানান|জানাবেন|লিখুন|লিখবেন|লাগবে|দরকার|প্রয়োজন|কত",
 );
 /** "Never tell anyone your PIN, even if they say you won" is what a bank writes, and "if someone asks for your PIN, hang up". */
-const WARNING = new RegExp(
-  wordsOf(
-    "(?:never|(?:do|does|will) not|(?:don|doesn|won)['’]t) (?:ever )?(?:share|give|tell|send|disclose|ask)s?|(?:diben|deben|bolben|janaben|share korben|chai|chay) na|" +
-      "if (?:someone|anyone|anybody).{0,80}?(?:pin|otp|passwords?)|fraudsters?|scammers?",
-    "দেবেন না|দিবেন না|বলবেন না|জানাবেন না|শেয়ার করবেন না|(?:চাই|চায়|চাইবে|চাইব|চাইবো) না|কেউ.{0,80}?চাইলে|প্রতারক",
-  ),
-  "giu",
+const WARNING = wordsOf(
+  "(?:never|(?:do|does|will) not|(?:don|doesn|won)['’]t) (?:ever )?(?:share|give|tell|send|disclose|ask)s?|(?:diben|deben|bolben|janaben|share korben|chai|chay) na|" +
+    "if (?:someone|anyone|anybody)|fraudsters?|scammers?",
+  "দেবেন না|দিবেন না|বলবেন না|জানাবেন না|শেয়ার করবেন না|(?:চাই|চায়|চাইবে|চাইব|চাইবো) না|কেউ.{0,80}?চাইলে|প্রতারক",
 );
-/** "Portal password: abc123" hands it out. A phone number is where it should be sent to. */
+/** "Portal password: abc123" hands it out. "PIN: 01712345678" and "PIN in 5 minutes" do not. */
 const HANDED_OUT =
-  /(?:pin|otp|password|passcode|code|পিন|ওটিপি|কোড|পাসও\p{L}\p{M}*র্ড)[\s:=-]{0,3}(?:(?:is|হলো|হল|হচ্ছে)[\s:=-]{1,3})?(?!\+?\p{Nd}{9})(?=\S{0,40}\p{Nd})\S/iu;
+  /(?:pin|otp|password|passcode|code|পিন|ওটিপি|কোড|পাসও\p{L}\p{M}*র্ড)[\s:=-]{0,3}(?:(?:is|হলো|হল|হচ্ছে)[\s:=-]{1,3})?(?!\+?(?:\p{Nd}[ -]?){9})(?=\S{0,40}\p{Nd})\S{4}/iu;
 
-const sentencesOf = (text: string) => plain(text).split(/[।\n]|[.!?]\s/u);
-
-/** What a sentence does with a PIN, a code or a password. One that only names it counts as asking for it. */
-function aboutSecret(sentence: string): "ASKS" | "WARNS" | null {
-  const ways = readings(sentence).filter((way) => SECRET.test(way));
-  if (ways.length === 0) return null;
-  const rest = ways.map((way) => way.replace(WARNING, " "));
-  if (rest.some((way) => SECRET.test(way) && ASK.test(way))) return "ASKS";
-  if (rest.some((way, n) => way !== ways[n])) return "WARNS";
-  return HANDED_OUT.test(sentence) ? null : "ASKS";
-}
-
-/** A prize for a PIN or a code, or a prize and a blocked account. No honest shop writes that. */
-function isPrizeForSecret(text: string) {
-  const ways = readings(text);
-  if (!ways.some((way) => PRIZE.test(way))) return false;
-  return sentencesOf(text).some((sentence) => aboutSecret(sentence) === "ASKS") || ways.some((way) => TOLD_TO_HAVE_WON.test(way) && SCARE.test(way));
+/** What a text has to do with a prize, and with a PIN, a code or a password. Each sentence is read on its own. */
+function prizeAndSecret(text: string) {
+  const has = (ways: string[], words: RegExp) => ways.some((way) => words.test(way));
+  const whole = readings(text);
+  if (!has(whole, PRIZE)) return null;
+  const secrets = plain(text)
+    .split(/[।\n]|[.!?]\s/u)
+    .map((sentence) => ({ sentence, ways: readings(sentence) }))
+    .filter(({ ways }) => has(ways, SECRET))
+    .map(({ sentence, ways }) => ({ asks: has(ways, ASK), warns: has(ways, WARNING), isGiven: HANDED_OUT.test(sentence) }))
+    .filter(({ asks, isGiven }) => asks || !isGiven);
+  const youWon = has(whole, YOU_WON);
+  return { secrets, youWon, isScare: youWon && has(whole, SCARE) };
 }
 
 /**
- * A campaign like that does not even wait for a Super Admin, unless a part of it warns people. Banks tell how the scam goes, and it
- * takes a person to see the difference.
+ * A prize for a PIN or a code, or a prize and a blocked account. No honest shop writes that, so such a campaign does not even wait for a
+ * Super Admin. One that warns people does, because a bank tells how the scam goes, and it takes a person to see the difference.
  */
-export const isClearScam = (text: string) => isPrizeForSecret(text) && !sentencesOf(text).some((sentence) => aboutSecret(sentence) === "WARNS");
+export function isClearScam(text: string) {
+  const found = prizeAndSecret(text);
+  if (!found || found.secrets.some(({ warns }) => warns)) return false;
+  return found.isScare || found.secrets.some(({ asks }) => asks || found.youWon);
+}
 
 /**
- * For SMS that a customer's software sends one by one. Nobody can read those first, so only what no honest shop writes is refused:
- * a link that hides where it leads, or a prize together with a link or a secret.
+ * For SMS that a customer's software sends one by one. Nobody can read those first, so what no honest shop writes is refused: a link that
+ * hides where it leads, or a prize together with a link or a secret. A warning is no excuse here, or every scam would begin with one.
  */
 export function isScam(text: string) {
   const sites = sitesIn(text);
-  return sites.some(isShort) || isPrizeForSecret(text) || (sites.length > 0 && readings(text).some((way) => PRIZE.test(way)));
+  const found = prizeAndSecret(text);
+  return sites.some(isShort) || (found !== null && (sites.length > 0 || found.isScare || found.secrets.length > 0));
 }

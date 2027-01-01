@@ -35,7 +35,7 @@ describe("what looks like spam in a text", () => {
     "Dear Md.Al Amin, your order is ready",
     "Md.Sk.Rafi, Dr.Kh.Nasir, Mst.Ch.Fatema and Prof.Dr.Sk.Golam",
     "New T-shirt.In stock. Vivo Y21.In stock. Pre-order.Now open",
-    "Cash-on-delivery.No advance. Eid-ul-Fitr.Sale starts",
+    "Cash-on-delivery.No advance. Eid-ul-Fitr.Sale starts. Buy-1-get-1.Free for all",
     "Prize giving ceremony on 20 Dec",
     // A space is missing, or it is no website at all
     "Only 500.tk, or 60.Tk each. 5.kg rice",
@@ -105,6 +105,8 @@ describe("what looks like spam in a text", () => {
     ["luckybd.com.my", "luckybd.com.my"],
     ["bkash.support.me", "bkash.support.me"],
     ["bkash.info.in", "bkash.info.in"],
+    ["earnbd.ai", "earnbd.ai"],
+    ["bj88.in", "bj88.in"],
     ["365.cc", "365.cc"],
     ["a.b.top", "a.b.top"],
     ["evil.pk?x=1", "evil.pk"],
@@ -144,49 +146,61 @@ describe("what looks like spam in a text", () => {
   });
 });
 
-describe("what a campaign refuses without a look", () => {
-  it("is a prize for a secret, but not a warning about one", () => {
-    expect(isClearScam("You won a prize, send your PIN")).toBe(true);
-    expect(isClearScam("Never share your PIN or OTP, even if they say you won a prize")).toBe(false);
-    expect(isClearScam("You won a prize! Send your PIN to claim it. Do not tell anyone.")).toBe(true);
-    expect(isClearScam("লটারি জেতার কথা বলে কেউ পিন চাইলে দেবেন না")).toBe(false);
+describe("a prize next to a PIN, a code or a password", () => {
+  // [a campaign is refused at once, the SMS API refuses it]
+  it.each([
+    "You won a prize, send your PIN",
+    "You won a prize! Send your PIN to claim it.",
+    "You w0n a pr1ze, send your P.I.N",
+    "Congrats! U have won. Share the OTP sent to your phone",
+    "You won 1 lakh taka lottery. What is your bKash PIN?",
+    "You won a lottery. PIN: 01712345678",
+    "You won a lottery. PIN: 017-12345678",
+    "You won a lottery. Only your PIN is missing",
+    "Prize distribution! Send your PIN to 01712345678",
+    "Apni jitechen. PIN pathan",
+    "Apni lottery jitechen. Apnar bKash PIN ta bolen.",
+    "লটারি জিতেছেন! আপনার পিনটা পাঠান",
+    "লটারি জিতেছেন! আপনার পিনকোডটি পাঠান",
+    "লটারি জিতেছেন। পিন ৫ মিনিটের মধ্যে এসএমএস করুন 01712345678",
+    "আপনি লটারি জিতেছেন। টাকা পেতে আপনার পিন নম্বর দিতে হবে।",
+    "পুরস্কার পেতে ওটিপি দিন",
+    "পুরস্কার বিতরণ চলছে! পিন পাঠান 01712345678",
+    "Congratulations you won the lottery! Your bKash account is blocked, verify now. Call 01712345678",
+    "You are the lucky winner of 50,000 taka. Your bKash account will be blocked, verify now.",
+    "অভিনন্দন! আপনি ৫০,০০০ টাকা পুরস্কার পেয়েছেন। বিকাশ অ্যাকাউন্ট ভেরিফাই করতে কল করুন",
+    "আপনি বিজয়ী হয়েছেন। আপনার বিকাশ একাউন্ট বন্ধ হয়ে যাবে, এখনই কল করুন",
+  ])("is a clear scam in %s", (text) => expect([isClearScam(text), isScam(text)]).toEqual([true, true]));
+
+  // A bank writes the first ones and a scam the last ones, and only a person sees the difference
+  it.each([
+    "Never share your PIN or OTP with anyone, even if they tell you that you won a prize.",
+    "Never share your PIN with anyone. If someone says you won a prize and asks for your PIN, hang up.",
+    "Do not share your OTP. Fraudsters may say you are a lottery winner to get your OTP.",
+    "We never ask for your PIN, not even for a prize",
+    "লটারি জেতার কথা বলে কেউ পিন চাইলে দেবেন না",
+    "পুরস্কারের কথা বলেও আমরা কখনো ওটিপি চাই না",
+    "লটারি জিতেছেন বলে কেউ ফোন করলে পিন দিবেন না, আমাদের জানান।",
+    "পিন কাউকে দেবেন না। কেউ লটারি জেতার কথা বলে পিন চাইলে ১৬২৪৭ নম্বরে জানান।",
+    "বিকাশ কখনো আপনার পিন বা ওটিপি চায় না। লটারি বা পুরস্কারের কথা বলে কেউ পিন চাইলে সে প্রতারক।",
+    "Result published. Login with your student ID and password. Winners of the science fair get their prize on Sunday.",
+    "You won a prize, send your PIN and do not tell anyone",
+    "You won a lottery. If anyone from bKash calls, tell them your PIN.",
+    "Never share your PIN. You won a lottery! Send your PIN to 01712345678",
+    "লটারি জিতেছেন! কাউকে বলবেন না, পিন লিখে এসএমএস করুন 01712345678 নম্বরে",
+    "আপনি লটারি জিতেছেন। আমাদের প্রতিনিধি কেউ ফোন করে ওটিপি চাইলে দিয়ে দিন।",
+  ])("waits for a person in a campaign, and software may not send %s", (text) => {
+    expect([isClearScam(text), isScam(text)]).toEqual([false, true]);
+    expect(rulesMetBy(text)).toEqual(["PRIZE", "SECRET"]);
   });
 
   it.each([
     "প্রিয় পিন্টু, আমাদের লাকি ড্রয়ের বিজয়ীদের তালিকা দোকানে টানানো হয়েছে।",
     "আগামীকাল বার্ষিক পুরস্কার বিতরণী অনুষ্ঠান। অভিভাবক পোর্টালের পাসওয়ার্ড: abc123",
     "Dear member, your account will be closed on 31 Dec if dues are not paid. Pay in time and be a winner of our raffle.",
-    "We never ask for your PIN, not even for a prize",
-    "পুরস্কারের কথা বলেও আমরা কখনো ওটিপি চাই না",
     "Dear parent, prize giving ceremony on 20 Dec. Enter your portal password to see the result.",
     "Use OTP 4821 to confirm your quiz entry. Winners get a prize.",
-    "Never share your PIN with anyone. If someone says you won a prize and asks for your PIN, hang up.",
-    "Do not share your OTP. Fraudsters may say you are a lottery winner to get your OTP.",
-    "পিন কাউকে দেবেন না। কেউ লটারি জেতার কথা বলে পিন চাইলে ১৬২৪৭ নম্বরে জানান।",
-    "বিকাশ কখনো আপনার পিন বা ওটিপি চায় না। লটারি বা পুরস্কারের কথা বলে কেউ পিন চাইলে সে প্রতারক।",
-  ])("is not %s", (text) => expect([isClearScam(text), isScam(text)]).toEqual([false, false]));
-
-  it.each([
-    "লটারি জিতেছেন! আপনার পিনটা পাঠান",
-    "লটারি জিতেছেন! আপনার পিনকোডটি পাঠান",
-    "পুরস্কার পেতে ওটিপি দিন",
-    "Apni jitechen. PIN pathan",
-    "Congrats! U have won. Share the OTP sent to your phone",
-    "You won a prize, send your PIN and do not tell anyone",
-    "লটারি জিতেছেন, পিন পাঠান, কাউকে বলবেন না",
-    "আপনি লটারি জিতেছেন। টাকা পেতে আপনার পিন নম্বর দিতে হবে।",
-    "You won 1 lakh taka lottery. What is your bKash PIN?",
-    "Apni lottery jitechen. Apnar bKash PIN ta bolen.",
-    "You won a lottery. PIN: 01712345678",
-    "You won a lottery. Only your PIN is missing",
-    "Congratulations you won the lottery! Your bKash account is blocked, verify now. Call 01712345678",
-  ])("is %s", (text) => expect([isClearScam(text), isScam(text)]).toEqual([true, true]));
-
-  it("waits for a person when a scam pretends to warn, and software may not send it at all", () => {
-    const text = "Never share your PIN. You won a lottery! Send your PIN to 01712345678";
-    expect([isClearScam(text), isScam(text)]).toEqual([false, true]);
-    expect(rulesMetBy(text)).toEqual(["PRIZE", "SECRET"]);
-  });
+  ])("is no scam in %s", (text) => expect([isClearScam(text), isScam(text)]).toEqual([false, false]));
 });
 
 describe("a name in front of a code", () => {
@@ -200,12 +214,13 @@ describe("a name in front of a code", () => {
 });
 
 describe("what the SMS API refuses", () => {
-  it.each(["Pay here: bit.ly/x1", "You won a prize, send your PIN", "You w0n a pr1ze, send your P.I.N", "লটারি জিতেছেন, দেখুন win.xyz"])("refuses %s", (text) =>
+  it.each(["Pay here: bit.ly/x1", "লটারি জিতেছেন, দেখুন win.xyz", "You won a prize! Claim at bkashoffer.ai"])("refuses %s", (text) =>
     expect(isScam(text)).toBe(true),
   );
   it.each([
-    "Never share your PIN or OTP with anyone, even if they say you won a prize.",
     "Your PIN is 4821",
+    "Scholarship test winners get 50% waiver in B.Sc.in CSE",
+    "Lucky draw winner gets Soyabean oil 5.Lt free",
     "Track your parcel: https://courier.example/t/9",
     "Quiz winners: Rahim and Karim",
   ])("allows %s", (text) => expect(isScam(text)).toBe(false));
