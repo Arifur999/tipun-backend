@@ -15,7 +15,7 @@ export const wordsOf = (latin: string, bangla: string) =>
 
 const PRIZE = wordsOf(
   "lottery|lotto|jackpot|prizes?|winners?|you(?:'ve| have)? won|puroskar|jitechen|jitesen|lotari",
-  "লটারি|লটারী|পুরস্কার|পুরষ্কার|জিতেছেন|জিতছেন|বিজয়ী|জ্যাকপট",
+  "লটারি|লটারী|পুরস্কার|পুরষ্কার|জিতেছেন|জিতছেন|বিজয়ী|জ্যাকপট",
 );
 /** Pintu and Pinaki are names, so "পিন" has to end there */
 const PIN = `পিন(?:টা|টি|টার|টির|ের|ে|কে|ও|ই|গুলো|গুলি|কোড|নম্বর|নাম্বার)?${END}`;
@@ -26,18 +26,18 @@ const SCARE =
 
 /** Hide where they lead, so a person cannot judge them either */
 const SHORTENERS = new Set(
-  "bit.ly tinyurl.com t.co goo.gl is.gd v.gd ow.ly buff.ly cutt.ly rebrand.ly rb.gy shorturl.at t.ly tiny.cc s.id bl.ink short.io soo.gd clck.ru qr.ae adf.ly lnkd.in tiny.one urlz.fr n9.cl u.to da.gd x.gd surl.li shorturl.asia dub.sh bitly.com j.mp cutt.us v.ht".split(
+  "bit.ly tinyurl.com t.co goo.gl is.gd v.gd ow.ly buff.ly cutt.ly rebrand.ly rb.gy shorturl.at t.ly tiny.cc s.id bl.ink short.io soo.gd clck.ru qr.ae adf.ly lnkd.in tiny.one urlz.fr n9.cl u.to da.gd x.gd surl.li shorturl.asia dub.sh bitly.com j.mp cutt.us v.ht wa.link lnk.to bit.do gg.gg ouo.io kutt.it t2m.io".split(
     " ",
   ),
 );
 
 /** Anyone can make a page or a form there, so one that was looked at says nothing about the next. Such a link is known only as a whole. */
 const SHARED =
-  "facebook.com fb.com fb.me m.me messenger.com instagram.com whatsapp.com wa.me t.me telegram.me youtube.com youtu.be tiktok.com x.com twitter.com linkedin.com pinterest.com google.com forms.gle g.page dropbox.com mediafire.com mega.nz wetransfer.com linktr.ee medium.com notion.so jotform.com typeform.com surveymonkey.com github.com".split(
+  "facebook.com fb.com fb.me m.me messenger.com instagram.com whatsapp.com wa.me t.me telegram.me youtube.com youtu.be tiktok.com x.com twitter.com linkedin.com pinterest.com google.com forms.gle g.page dropbox.com mediafire.com mega.nz wetransfer.com linktr.ee medium.com notion.so jotform.com typeform.com surveymonkey.com github.com office.com live.com 1drv.ms sharepoint.com tally.so airtable.com canva.com calendly.com zoom.us discord.gg discord.com telegra.ph bio.link lnk.bio beacons.ai taplink.cc solo.to carrd.co snapchat.com threads.net reddit.com quora.com vimeo.com imgur.com ibb.co scribd.com issuu.com daraz.com.bd bikroy.com".split(
     " ",
   );
 
-/** Endings that are surely a website. "in", "me" or "be" only count with something behind them, because "Call.me" is a missing space. */
+/** Endings that are surely a website */
 const SURE =
   "com|net|org|info|biz|xyz|shop|store|online|site|website|top|link|click|app|dev|win|vip|live|club|fun|pro|page|icu|buzz|life|today|tech|sbs|cfd|cam|cyou|support|help|email|zip|mov|agency|digital|services|center|finance|loan|loans|world|zone|space|host|blog|asia|mobi|tel|network|systems|solutions|cloud|codes|software|rocks|guru|expert|bet|casino|bid|trade|stream|racing|monster|quest|bond|lat|ooo|wiki|news|download|pub|ink|social|games|" +
   "ae|af|ag|ai|al|ao|aq|au|aw|ax|az|bb|bd|bf|bg|bh|bi|bj|bn|bo|br|bs|bt|bw|bz|ca|cc|cd|cf|cg|ch|ci|ck|cl|cn|co|cr|cu|cw|cx|cy|cz|dj|dk|dz|ec|ee|eg|es|et|eu|fi|fj|fk|fm|fo|fr|ga|gd|gf|gg|gh|gi|gl|gn|gp|gq|gr|gs|gt|gu|gw|gy|hk|hn|hr|ht|hu|ie|il|im|io|iq|ir|jm|jo|jp|kh|kn|kp|kr|kw|ky|kz|lb|lc|li|lk|lr|ls|lt|lu|lv|ly|mc|mh|mk|ml|mn|mo|mp|mq|mt|mu|mv|mw|mx|mz|nc|nf|ng|nl|np|nr|nu|nz|om|pe|pf|pg|pk|pl|pn|pt|pw|py|qa|ro|ru|rw|sa|sb|sc|sd|sg|sh|si|sk|sn|sr|ss|su|sv|sx|sy|sz|td|tf|tg|th|tj|tk|tl|tm|tn|tr|tt|tv|tw|tz|ua|ug|uk|us|uy|uz|va|vc|ve|vg|vi|vn|vu|wf|ws|ye|yt|za|zm|zw";
@@ -64,7 +64,10 @@ const WHOLE = "(?:https?://|www\\.)(?:[^\\s/?#\\\\]*@)?(?<full>\\[[^\\]\\s]+\\]|
 /** A longer name counts as a whole: "shop.com.evil.example" does not belong to shop.com */
 const SURE_END = `(?:${SURE})(?:\\.[a-z0-9-]+)*(?![\\p{L}\\p{N}-])`;
 const ADDRESS = "(?:\\d{1,3}\\.){3}\\d{1,3}(?=[/:]\\S)";
-const LINKS = new RegExp(`${WHOLE}|(?<![\\p{L}\\p{N}@-])(?<![^\\s.]\\.)(?<bare>${ADDRESS}|${HOST}(?:${SURE_END}|[a-z]{2,}(?=/)))`, "giu");
+const LINKS = new RegExp(
+  `${WHOLE}|(?<![\\p{L}\\p{N}@-])(?<![^\\s.]\\.)(?<bare>${ADDRESS}|${HOST}(?:${SURE_END}|(?:${WORDS})(?![\\p{L}\\p{N}-])|[a-z]{2,}(?=/)))`,
+  "giu",
+);
 
 const isUnder = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 /** "Hotel 71 (2009)" is a name, "0171-2345" is not, and neither is a number with a letter here and there */
@@ -90,7 +93,7 @@ const opens = (host: string) => /[.\]]|^(?:\d+|0x[0-9a-f]+)$/.test(host);
 
 const isShared = (host: string) => SHARED.some((site) => isUnder(host, site));
 /** What comes after the host: "/goodshop", without the full stop of the sentence */
-const pathIn = (rest: string) => (/^(?::\d+)?([/?#]\S*)/.exec(rest)?.[1] ?? "").replace(/[/.,!?)।]+$/u, "");
+const pathIn = (rest: string) => (/^(?::\d+)?([/?#\\]\S*)/.exec(rest)?.[1] ?? "").replaceAll("\\", "/").replace(/[/.,!?)।]+$/u, "");
 
 /** The websites in a text, without our own. One where anyone can make a page comes with the page: "facebook.com/goodshop". */
 export function sitesIn(text: string) {
@@ -98,8 +101,9 @@ export function sitesIn(text: string) {
   const found = waysToRead(text).flatMap((way) =>
     [...way.matchAll(LINKS)].flatMap(({ 0: link, index, groups }) => {
       const host = (groups?.full ?? groups?.bare ?? "").toLowerCase().replace(/^www\.|[.,!)।]+$/gu, "");
-      if (!opens(host) || host === ours) return [];
-      return isShared(host) ? host + pathIn(way.slice(index + link.length)) : host;
+      const rest = way.slice(index + link.length);
+      if (!opens(host) || host === ours || (groups?.bare && !isSite(host, rest))) return [];
+      return isShared(host) ? host + pathIn(rest) : host;
     }),
   );
   return [...new Set(found)];

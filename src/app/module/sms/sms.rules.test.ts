@@ -24,6 +24,16 @@ describe("what looks like spam in a text", () => {
     "Tell us your opinion, call 01712345678",
     "Please call.me later, or mail shop@nusrat.example",
     "Our shop is closed on Friday",
+    // Names that begin like a PIN
+    "প্রিয় পিন্টু, আপনার অর্ডার রেডি",
+    "পিনাকী দাদা, আজ পিকনিক",
+    // A space is missing, or it is no website at all
+    "Only 500.tk, or 60.Tk each. 5.kg rice",
+    "Dr.Md Karim sits at 5.30.In Dhanmondi.Ph:01712345678",
+    "B.Com and M.Sc batch. House.No:12/A",
+    "20% off.Delivery is free.Now in stock.Do come",
+    "M.R.Shop and S.A.TV",
+    "Kichu lagbe?Bolen.Ki lagbe.Ar deri na",
   ])("leaves %s alone", (text) => expect(rulesMetBy(text)).toEqual([]));
 
   it("is not fooled by odd letters and invisible ones", () => {
@@ -76,6 +86,14 @@ describe("what looks like spam in a text", () => {
     ["nusrat-offer.sbs", "nusrat-offer.sbs"],
     ["bd-post.support", "bd-post.support"],
     ["bd-post.in/pay", "bd-post.in"],
+    ["bkash-update.us", "bkash-update.us"],
+    ["bkash.us", "bkash.us"],
+    ["bkash.news", "bkash.news"],
+    ["myshop-bd.in", "myshop-bd.in"],
+    ["offer24.me", "offer24.me"],
+    ["evil.pk?x=1", "evil.pk"],
+    ["evil.in?x=1", "evil.in"],
+    ["evil.in:8080/x", "evil.in"],
     ["http://0xB90A4409/login", "0xb90a4409"],
     ["http://3104457737/login", "3104457737"],
     ["বিস্তারিত...bit.ly/abc", "bit.ly"],
@@ -105,6 +123,8 @@ describe("what looks like spam in a text", () => {
     // Looked at before we knew the difference
     expect(rulesMetBy("See docs.google.com/forms/evil", ["google.com", "docs.google.com"])).toEqual(["LINK"]);
     expect(rulesMetBy("See facebook.com?u=evil", ["facebook.com"])).toEqual(["LINK"]);
+    expect(rulesMetBy("See facebook.com\\evil", ["facebook.com"])).toEqual(["LINK"]);
+    expect(rememberable("forms.office.com/r/abc and tally.so/r/abc")).toEqual(["forms.office.com/r/abc", "tally.so/r/abc"]);
   });
 });
 
