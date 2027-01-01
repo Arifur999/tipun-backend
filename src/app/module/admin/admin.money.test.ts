@@ -101,6 +101,25 @@ describe("a payment of another amount", () => {
   });
 });
 
+describe("looking for a recharge", () => {
+  it("finds it by our number, by the number of the payment, by name and by mobile number, whoever decided it", async () => {
+    const [{ browser: admin }, { browser, phone, businessId }] = [await newAdmin(), await newCustomer()];
+    const { id } = (await start(browser)).body.data as { id: string };
+    const supplierRef = `bank:${randomUUID().slice(0, 8)}x9`;
+    const name = `Shop ${randomUUID().slice(0, 8)}`;
+    const { code } = await prisma.recharge.update({ where: { id }, data: { status: "PAID", supplierRef } });
+    await prisma.business.update({ where: { id: businessId }, data: { name } });
+    const find = async (text: string, tab = "all") =>
+      ((await admin.read(`/admin/recharges?tab=${tab}&find=${encodeURIComponent(text)}`)).body.data as { id: string }[]).map((row) => row.id);
+    const reference = supplierRef.slice(5).toUpperCase();
+    for (const text of [code, code.toLowerCase(), reference, `${reference.slice(0, 4)}-${reference.slice(4)}`, name, phone])
+      expect(await find(text)).toEqual([id]);
+    // Nobody had to decide this one
+    expect(await find(code, "done")).toEqual([]);
+    expect(await find("%")).toEqual([]);
+  });
+});
+
 describe("changing a balance by hand", () => {
   const form = () => ({ id: randomUUID(), way: "ADD", amount: "100", reason: "Our mistake last week", password: PASSWORD });
   const change = (admin: Browser, businessId: string, input: object) => admin.write(`/admin/customers/${businessId}/balance`, input);

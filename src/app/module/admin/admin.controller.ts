@@ -66,7 +66,7 @@ const decide = catchAsync(async (req, res) => {
 
 const recharges = catchAsync(async (req, res) => {
   const paging = readPaging(req);
-  const { recharges: data, total } = await RechargeReview.list(readTab(req, RECHARGE_TABS), paging);
+  const { recharges: data, total } = await RechargeReview.list(readTab(req, RECHARGE_TABS), readFind(req), paging);
   answerPage(res, "Recharges to look at", data, paging, total);
 });
 

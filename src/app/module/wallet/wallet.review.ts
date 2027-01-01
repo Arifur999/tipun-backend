@@ -5,7 +5,8 @@ import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
 import { tellOwner } from "../../lib/tellOwner.js";
 import { countTry } from "../../lib/throttle.js";
-import type { Paging } from "../../shared/paging.js";
+import { asTyped, type Paging } from "../../shared/paging.js";
+import { normalizePhone } from "../../utils/phone.js";
 import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import type { RechargeReviewView } from "./wallet.interface.js";
@@ -20,11 +21,32 @@ const FOR_US = { OR: [{ method: "BANK" }, { paidAmount: { not: null } }] } satis
 const tabs = {
   waiting: { where: { ...FOR_US, status: "PENDING" }, orderBy: { createdAt: "asc" } },
   done: { where: { ...FOR_US, status: { not: "PENDING" } }, orderBy: { settledAt: "desc" } },
+  /** Also what a payment company decided, for a customer who asks where their money is */
+  all: { where: {}, orderBy: { createdAt: "desc" } },
 } satisfies Record<string, { where: Prisma.RechargeWhereInput; orderBy: Prisma.RechargeOrderByWithRelationInput }>;
 export const RECHARGE_TABS = Object.keys(tabs) as [keyof typeof tabs];
 
-async function list(tab: keyof typeof tabs, { take, skip }: Paging) {
-  const { where, orderBy } = tabs[tab];
+/** By our number on the receipt, the number of the payment company or the bank, the name of the customer, or their mobile number */
+function matching(find: string): Prisma.RechargeWhereInput {
+  if (!find) return {};
+  const typed = { contains: asTyped(find), mode: "insensitive" as const };
+  const ref = bankRef(find);
+  const phone = normalizePhone(find);
+  return {
+    OR: [
+      { code: typed },
+      { supplierRef: typed },
+      // Written down without the spaces and dashes
+      ...(ref ? [{ supplierRef: { contains: `bank:${ref}` } }] : []),
+      { business: { name: typed } },
+      ...(phone ? [{ business: { members: { some: { user: { phone } } } } }] : []),
+    ],
+  };
+}
+
+async function list(tab: keyof typeof tabs, find: string, { take, skip }: Paging) {
+  const { orderBy } = tabs[tab];
+  const where = { AND: [tabs[tab].where, matching(find)] };
   const [rows, total] = await Promise.all([
     prisma.recharge.findMany({ where, orderBy, take, skip, include: { business: { select: { id: true, name: true } } } }),
     prisma.recharge.count({ where }),
