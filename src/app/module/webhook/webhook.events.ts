@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Webhook, WebhookEvent } from "../../../generated/prisma/client.js";
 import { inBackground } from "../../lib/background.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
+import { surely } from "../../lib/surely.js";
 import { logger } from "../../shared/logger.js";
 import { unseal } from "../../utils/seal.js";
 import { bring, isFine } from "./webhook.request.js";
@@ -34,7 +35,9 @@ function secretsOf({ businessId, secret, oldSecret, oldSecretUntil }: Webhook) {
 /** Sends one message right now and remembers how the server answered. */
 async function bringTo(webhook: Webhook, { id, body }: Pick<WebhookEvent, "id" | "body">) {
   const status = await bring({ url: webhook.url, secrets: secretsOf(webhook), id, body });
-  await prisma.webhook.updateMany({ where: { businessId: webhook.businessId }, data: { lastStatus: status, lastAt: new Date() } });
+  const lastly = { where: { businessId: webhook.businessId }, data: { lastStatus: status, lastAt: new Date() } };
+  // Their server has it already. An error here must not make anyone bring it a second time.
+  await prisma.webhook.updateMany(lastly).catch((error: unknown) => logger.error("The answer of a webhook could not be written down", error));
   return status;
 }
 
@@ -58,7 +61,7 @@ async function deliver(webhook: Webhook, event: WebhookEvent) {
     : wait === undefined
       ? { status: "FAILED" as const }
       : { nextAt: new Date(Date.now() + wait * 60_000) };
-  await prisma.webhookEvent.updateMany({ where: { id: event.id }, data: after });
+  await surely(`Webhook message ${event.id}`, () => prisma.webhookEvent.updateMany({ where: { id: event.id }, data: after }));
 }
 
 /** Customers whose server is being called right now. A slow one makes only its own messages wait. */

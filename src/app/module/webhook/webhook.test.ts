@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { createServer as createLine, type AddressInfo } from "node:net";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { newSoftware } from "../../../test/software.js";
 import { balance } from "../../../test/wallet.js";
 import { Browser, delivered, fillUp, newCustomer, PASSWORD } from "../../../test/website.js";
@@ -201,6 +201,17 @@ describe("telling a customer's server", () => {
     await Promise.all([deliverDue(), deliverDue(), deliverDue()]);
     await backgroundDone();
     expect(got).toHaveLength(5);
+  });
+
+  it("does not bring it again when only our own note about it failed", async () => {
+    const { browser, software, businessId } = await newSoftware();
+    await save(browser);
+    await software.send("/sms", { to: "01712345678", text: "Hi" });
+    const note = vi.spyOn(prisma.webhook, "updateMany").mockRejectedValueOnce(new Error("The database is away"));
+    await round();
+    expect(note).toHaveBeenCalledOnce();
+    note.mockRestore();
+    expect(await prisma.webhookEvent.findFirst({ where: { businessId } })).toMatchObject({ status: "DELIVERED", attempts: 1 });
   });
 
   it("passes on what someone pressed behind the link in an SMS", async () => {
