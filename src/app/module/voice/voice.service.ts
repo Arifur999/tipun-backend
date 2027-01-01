@@ -2,6 +2,7 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { callsAreOn } from "../../lib/call.js";
+import { lockBusiness } from "../../lib/lockBusiness.js";
 import { prisma } from "../../lib/prisma.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
@@ -27,7 +28,7 @@ async function add({ name, file }: { name: string; file: Buffer }, me: Customer,
   const { seconds, audio } = readSound(file);
   return prisma.$transaction(async (tx) => {
     // Two uploads at the same moment are counted one after the other
-    await tx.$executeRaw`SELECT 1 FROM businesses WHERE id = ${businessId}::uuid FOR UPDATE`;
+    await lockBusiness(tx, businessId);
     await tx.voice.deleteMany({ where: { businessId, name, status: "REFUSED" } });
     if ((await tx.voice.count({ where: { businessId } })) >= MAX_VOICES) throw new AppError("VOICES_FULL");
     await logActivity({ action: "voice.added", userId: me.id, businessId, note: name, visitor }, tx);

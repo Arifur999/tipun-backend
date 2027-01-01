@@ -2,6 +2,7 @@ import type { FlagEnding, FlagKind } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { inBackground } from "../../lib/background.js";
 import { smsText } from "../../lib/messages.js";
+import { lockBusiness } from "../../lib/lockBusiness.js";
 import { inPieces } from "../../lib/pieces.js";
 import { prisma, type Tx } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
@@ -33,12 +34,10 @@ export interface Refusal {
   harmful: boolean;
 }
 
-const lock = (tx: Tx, businessId: string) => tx.$queryRaw`SELECT 1 FROM businesses WHERE id = ${businessId}::uuid FOR UPDATE`;
-
 /** Writes the try down. The same text again only counts up. Says whether the customer has to hear about it. */
 async function write(tx: Tx, { text, ...about }: Try) {
   const { businessId, rule, kind } = about;
-  await lock(tx, businessId);
+  await lockBusiness(tx, businessId);
   // Each rule has its own room, so many scams do not hide a threat
   const open = { businessId, rule, closedAt: null };
   const recently = await tx.flag.count({ where: { businessId, rule: { not: "MARKED" }, lastAt: { gte: new Date(Date.now() - DAY) } } });
@@ -84,7 +83,7 @@ export const forbidScam = (texts: string[], who: Who, looksWrong = isClearScam) 
 
 /** Closes what a Super Admin has looked at. With no harmful text left, the customer may send again. */
 export async function closeFlags(tx: Tx, businessId: string, { ending, reason = null, until }: { ending: FlagEnding; reason?: string | null; until?: Date }) {
-  await lock(tx, businessId);
+  await lockBusiness(tx, businessId);
   const { count } = await tx.flag.updateMany({
     where: { businessId, closedAt: null, ...(until && { lastAt: { lte: until } }) },
     data: { closedAt: new Date(), ending, reason },
