@@ -1,5 +1,6 @@
 import type { AccountLevel, BusinessKind, PaidService, UserRole, WalletEntryKind } from "../../../generated/prisma/client.js";
 import type { Action } from "../../lib/activity.js";
+import type { PayoutView } from "../wallet/wallet.interface.js";
 
 /** Taka as text with both paisa digits */
 type Taka = string;
@@ -37,6 +38,8 @@ export interface CustomerView {
   /** What one SMS costs them */
   smsPrice: Taka;
   suspendedAt: Date | null;
+  /** Closed by the customer, or for them. Then `suspendedAt` is set as well. */
+  closedAt: Date | null;
 }
 
 export interface CustomerDetail extends CustomerView {
@@ -49,6 +52,18 @@ export interface CustomerDetail extends CustomerView {
   /** Nothing goes out, because they tried too often to send something that is not allowed */
   heldAt: Date | null;
   liveKeys: number;
+  /** How much of the balance can go back to them */
+  refundable: Taka;
+  /** Money that waits to be sent back */
+  payout: PayoutView | null;
+  /** Campaigns that are not over, with money set aside for them */
+  openCampaigns: number;
+  /** What the account held was deleted. Only its lines about money and its log are left. */
+  erasedAt: Date | null;
+  /** False once it was closed too long ago */
+  canReopen: boolean;
+  /** Until when a closed account can be opened again. What it held is deleted after that. */
+  reopenUntil: Date | null;
   owner: { name: string; phone: string; email: string; emailVerified: boolean; appOn: boolean };
   /** The last changes of the balance */
   entries: { id: string; kind: WalletEntryKind; amount: Taka; balanceAfter: Taka; createdAt: Date }[];

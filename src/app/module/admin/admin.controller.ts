@@ -204,6 +204,21 @@ const changeBalance = catchAsync(async (req, res) => {
   answer(res, "Balance changed");
 });
 
+const askPayout = catchAsync(async (req, res) => {
+  await CustomerService.askPayout(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Waits to be sent back");
+});
+
+const cancelCampaigns = catchAsync(async (req, res) => {
+  await CustomerService.cancelCampaigns(readId(req), adminOf(res), visitorOf(res));
+  answer(res, "Campaigns cancelled");
+});
+
+const closeCustomer = catchAsync(async (req, res) => {
+  await CustomerService.close(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Account closed");
+});
+
 const setOwnPrices = catchAsync(async (req, res) => {
   await CustomerService.setOwnPrices(readId(req), req.body, adminOf(res), visitorOf(res));
   answer(res, "Prices saved");
@@ -275,6 +290,9 @@ export const AdminController = {
   suspend,
   allow,
   changeBalance,
+  askPayout,
+  cancelCampaigns,
+  closeCustomer,
   setOwnPrices,
   setSender,
   turnOffApp,

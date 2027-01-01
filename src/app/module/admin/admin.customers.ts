@@ -1,33 +1,39 @@
-import { Prisma, type Business, type UserStatus } from "../../../generated/prisma/client.js";
+import { Prisma, type Business } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { inBackground } from "../../lib/background.js";
 import { startOfDhakaMonth } from "../../lib/daytime.js";
 import { smsText } from "../../lib/messages.js";
 import { lowestPrice, OWN_PRICE, SERVICES, usualRate } from "../../lib/prices.js";
-import { prisma, type Tx } from "../../lib/prisma.js";
+import { prisma } from "../../lib/prisma.js";
 import { soldSince } from "../../lib/sales.js";
 import { sms } from "../../lib/sms.js";
 import { countTry } from "../../lib/throttle.js";
-import { logOutEverywhere, shutOut } from "../../lib/trust.js";
+import { logOutEverywhere } from "../../lib/trust.js";
 import { asTyped, type Paging } from "../../shared/paging.js";
 import { toEnglishDigits } from "../../utils/phone.js";
 import { forgetApp } from "../account/account.app.js";
+import { closeAccount, lastReopen, reopenUntil } from "../account/account.closing.js";
 import { requirePassword } from "../account/account.password.js";
+import { setStatus } from "../account/account.status.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
+import { RunService } from "../campaign/campaign.run.js";
 import { openDetails } from "../kyc/kyc.details.js";
 import { moveMoney } from "../wallet/wallet.money.js";
+import { payoutView, refundable, takeOut } from "../wallet/wallet.payout.js";
+import type { PayoutInput } from "../wallet/wallet.validation.js";
 import { closeFlags } from "../watch/watch.flag.js";
 import type { CustomerDetail, CustomerView } from "./admin.interface.js";
 import { ADMIN_LIMITS } from "./admin.limits.js";
-import type { BalanceInput, OwnPricesInput, SenderInput } from "./admin.validation.js";
+import type { BalanceInput, CloseInput, OwnPricesInput, SenderInput } from "./admin.validation.js";
 
 const tabs = {
   all: {},
   shops: { kind: "OWN_BUSINESS" },
   companies: { kind: "SOFTWARE_COMPANY" },
   ownprice: { OR: SERVICES.map((service) => ({ [OWN_PRICE[service]]: { not: null } })) },
-  suspended: { suspendedAt: { not: null } },
+  suspended: { suspendedAt: { not: null }, closedAt: null },
+  closed: { closedAt: { not: null } },
 } satisfies Record<string, Prisma.BusinessWhereInput>;
 export const CUSTOMER_TABS = Object.keys(tabs) as [keyof typeof tabs];
 
@@ -53,8 +59,8 @@ async function viewsOf(businesses: Business[]): Promise<CustomerView[]> {
       startOfDhakaMonth(),
     ),
   ]);
-  return businesses.map(({ id, name, kind, level, balance, smsPrice, suspendedAt }) => ({
-    ...{ id, name, kind, level, suspendedAt },
+  return businesses.map(({ id, name, kind, level, balance, smsPrice, suspendedAt, closedAt }) => ({
+    ...{ id, name, kind, level, suspendedAt, closedAt },
     balance: balance.toFixed(2),
     spentThisMonth: (spent.get(id) ?? new Prisma.Decimal(0)).toFixed(2),
     smsPrice: (smsPrice ?? usual.sell).toFixed(2),
@@ -82,7 +88,7 @@ async function find(id: string) {
 
 async function get(id: string): Promise<CustomerDetail> {
   const { business, owner } = await find(id);
-  const [[view], prices, papers, liveKeys, entries] = await Promise.all([
+  const [[view], prices, papers, liveKeys, entries, canGoBack, payout, openCampaigns] = await Promise.all([
     viewsOf([business]),
     Promise.all(
       SERVICES.map(async (service) => ({ service, usual: (await usualRate(service)).sell.toFixed(2), own: business[OWN_PRICE[service]]?.toFixed(2) ?? null })),
@@ -90,6 +96,9 @@ async function get(id: string): Promise<CustomerDetail> {
     prisma.kycCheck.findUnique({ where: { businessId_step: { businessId: id, step: "PAPERS" }, status: { not: "OPEN" } } }),
     prisma.apiKey.count({ where: { businessId: id, kind: "LIVE", enabled: true } }),
     prisma.walletEntry.findMany({ where: { businessId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 10 }),
+    refundable(id),
+    prisma.payout.findFirst({ where: { businessId: id, status: "WAITING" } }),
+    prisma.campaign.count({ where: { businessId: id, status: { in: ["REVIEW", "ACTIVE", "PAUSED"] }, settledAt: null } }),
   ]);
   return {
     ...(view as CustomerView),
@@ -99,9 +108,15 @@ async function get(id: string): Promise<CustomerDetail> {
     stoppedAt: business.stoppedAt,
     heldAt: business.heldAt,
     liveKeys,
+    refundable: canGoBack.toFixed(2),
+    payout: payout && payoutView(payout),
+    openCampaigns,
+    erasedAt: business.erasedAt,
+    canReopen: !business.closedAt || business.closedAt > lastReopen(),
+    reopenUntil: business.closedAt && reopenUntil(business.closedAt),
     owner: {
       name: owner.name,
-      phone: owner.phone,
+      phone: owner.oldPhone ?? owner.phone,
       email: owner.emailVerified ? owner.email : (owner.pendingEmail ?? ""),
       emailVerified: owner.emailVerified,
       appOn: owner.twoFactor?.verified ?? false,
@@ -114,19 +129,14 @@ async function get(id: string): Promise<CustomerDetail> {
   };
 }
 
-/** Everyone of a business. Both ways nothing they had open before works any more. */
-async function setStatus(tx: Tx, businessId: string, status: UserStatus) {
-  const people = await tx.businessMember.findMany({ where: { businessId }, select: { userId: true } });
-  const userIds = people.map(({ userId }) => userId);
-  await tx.user.updateMany({ where: { id: { in: userIds } }, data: { status } });
-  await shutOut(userIds, tx);
-}
-
-/** Shuts a customer out: their logins end, their keys stop and their campaigns pause at once. They stay paused until the customer lets them go on. No password, because this can be urgent. */
+/** Shuts a customer out: their logins end, their keys stop and their campaigns pause at once. They stay paused until the customer lets them go on. No password, because this can be urgent. Someone who closed the account to get around it is suspended all the same. */
 async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) {
   const { owner } = await find(id);
   await prisma.$transaction(async (tx) => {
-    const { count } = await tx.business.updateMany({ where: { id, suspendedAt: null }, data: { suspendedAt: new Date() } });
+    const { count } = await tx.business.updateMany({
+      where: { id, erasedAt: null, OR: [{ suspendedAt: null }, { closedAt: { not: null } }] },
+      data: { suspendedAt: new Date(), closedAt: null },
+    });
     if (count === 0) throw new AppError("ALREADY_DONE");
     await setStatus(tx, id, "SUSPENDED");
     await tx.campaign.updateMany({ where: { businessId: id, status: "ACTIVE", settledAt: null }, data: { status: "PAUSED" } });
@@ -136,11 +146,15 @@ async function suspend(id: string, reason: string, admin: Me, visitor: Visitor) 
   inBackground("SMS about a suspension", () => sms.send(owner.phone, smsText.suspended(owner.language, reason)));
 }
 
+/** Lets someone in again who was suspended, or whose account was closed a short while ago. */
 async function allow(id: string, password: string, admin: Me, visitor: Visitor) {
   const { owner } = await find(id);
   await requirePassword(password, admin, visitor);
   await prisma.$transaction(async (tx) => {
-    const { count } = await tx.business.updateMany({ where: { id, suspendedAt: { not: null } }, data: { suspendedAt: null } });
+    const { count } = await tx.business.updateMany({
+      where: { id, suspendedAt: { not: null }, OR: [{ closedAt: null }, { closedAt: { gt: lastReopen() } }] },
+      data: { suspendedAt: null, closedAt: null },
+    });
     if (count === 0) throw new AppError("ALREADY_DONE");
     await setStatus(tx, id, "ACTIVE");
     await logActivity({ action: "customer.allowed", userId: admin.id, businessId: id, visitor }, tx);
@@ -159,6 +173,26 @@ async function changeBalance(businessId: string, { id, way, amount, reason, pass
     await moveMoney(tx, { businessId, kind: "ADJUSTMENT", amount: change, reference: `adjustment:${id}` });
     await logActivity({ action: "balance.changed", userId: admin.id, businessId, note: `${change.toFixed(2)}: ${reason}`, visitor }, tx);
   });
+}
+
+/** Writes down that a customer wants money back, for someone who wrote to us or cannot log in. It is sent from the list of payouts. */
+async function askPayout(businessId: string, { amount, password }: PayoutInput, admin: Me, visitor: Visitor) {
+  await find(businessId);
+  await countTry(ADMIN_LIMITS.money, admin.id);
+  await requirePassword(password, admin, visitor);
+  await takeOut({ businessId, amount, by: admin, visitor });
+}
+
+async function cancelCampaigns(businessId: string, admin: Me, visitor: Visitor) {
+  await find(businessId);
+  await RunService.cancelAll(businessId, admin, visitor);
+}
+
+/** For a customer who asked us to. Someone who is suspended stays suspended, or they could start again with the same number. */
+async function close(businessId: string, { reason, password }: CloseInput, admin: Me, visitor: Visitor) {
+  await find(businessId);
+  await requirePassword(password, admin, visitor);
+  await closeAccount({ businessId, by: admin, reason, visitor });
 }
 
 /** Prices we agreed on with this customer. Null goes back to the usual one. What is already in line keeps its old price. */
@@ -210,4 +244,4 @@ async function turnOffApp(id: string, password: string, admin: Me, visitor: Visi
   inBackground("Telling about the app", () => sms.send(owner.phone, smsText.appOff(owner.language)));
 }
 
-export const CustomerService = { list, get, suspend, allow, changeBalance, setOwnPrices, setSender, turnOffApp };
+export const CustomerService = { list, get, suspend, allow, askPayout, cancelCampaigns, close, changeBalance, setOwnPrices, setSender, turnOffApp };
