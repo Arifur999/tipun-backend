@@ -65,6 +65,21 @@ export const smsText = {
     language === "bn" ? `Tipun: এলাকার অর্ডার শেষ, ${people} জনের কাছে গেছে।` : `Tipun: your order by area is done. It reached ${people} people.`,
   recharged: (language: Language, taka: string) =>
     language === "bn" ? `Tipun: আপনার ব্যালেন্সে ৳${taka} যোগ হয়েছে।` : `Tipun: BDT ${taka} was added to your balance.`,
+  /** So nobody takes money out of an account without its owner hearing about it */
+  payoutAsked: (language: Language, taka: string) =>
+    language === "bn"
+      ? `Tipun: ৳${taka} ফেরত চাওয়া হয়েছে। আপনি না করলে এখনই জানান।`
+      : `Tipun: someone asked for BDT ${taka} of your balance back. If this was not you, contact us right away.`,
+  payoutSent: (language: Language, taka: string) =>
+    language === "bn" ? `Tipun: আপনার ৳${taka} ফেরত পাঠানো হয়েছে।` : `Tipun: we sent BDT ${taka} back to you.`,
+  payoutRefused: (language: Language, reason: string) =>
+    language === "bn"
+      ? `Tipun: টাকা ফেরত পাঠানো যায়নি, আবার ব্যালেন্সে আছে। ${reason}`
+      : `Tipun: we could not send your money back, it is in your balance again. ${reason}`,
+  accountClosed: (language: Language, days: number) =>
+    language === "bn"
+      ? `Tipun: আপনার অ্যাকাউন্ট বন্ধ হয়েছে। ভুল হলে ${days} দিনের মধ্যে জানান।`
+      : `Tipun: your account is closed. If this was a mistake, tell us within ${days} days.`,
   suspended: (language: Language, reason: string) =>
     language === "bn" ? `Tipun: আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে। ${reason}` : `Tipun: your account was suspended. ${reason}`,
   allowedAgain: (language: Language) => (language === "bn" ? "Tipun: আপনার অ্যাকাউন্ট আবার চালু হয়েছে।" : "Tipun: your account works again. Please log in."),
