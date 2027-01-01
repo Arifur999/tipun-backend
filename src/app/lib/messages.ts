@@ -29,6 +29,12 @@ export const smsText = {
     language === "bn"
       ? "Tipun লগইনে অ্যাপের কোড বন্ধ হয়েছে। আপনি না করলে এখনই জানান।"
       : "Your Tipun login no longer asks for your authenticator app. If this was not you, contact us right away.",
+  /** To the old number. Whoever reads it may be the real owner. */
+  phoneLeft: (language: Language) =>
+    language === "bn"
+      ? "Tipun লগইনের নম্বর বদলানো হয়েছে। আপনি না চাইলে এখনই জানান।"
+      : "Your Tipun login was moved to another number. If you did not ask for this, contact us right away.",
+  phoneNew: (language: Language) => (language === "bn" ? "Tipun: এখন থেকে এই নম্বর দিয়ে লগইন করবেন।" : "Tipun: from now on you log in with this number."),
   /** With a reason the papers came back */
   kyc: (language: Language, reason: string | null) => {
     if (language === "bn") return reason ? `Tipun: কাগজে একটু সমস্যা আছে। ${reason}` : "Tipun: আপনার কাগজ ঠিক আছে। প্যানেলে গিয়ে কাজ শুরু করুন।";
@@ -100,6 +106,14 @@ export function kycMail(language: Language, step: KycStep, reason: string | null
     ? { subject: `Please send your ${name} again`, text: `${reason}\n\nYou can change it on the “Identity check” page in your panel and hand it in again.` }
     : { subject: `Your ${name} passed the check`, text: "Everything is fine. The “Identity check” page in your panel shows what is open for you now." };
 }
+
+export const phoneMail = (language: Language) =>
+  language === "bn"
+    ? { subject: "লগইনের নম্বর বদলানো হয়েছে", text: "আপনার অ্যাকাউন্টে এখন নতুন মোবাইল নম্বর দিয়ে লগইন করতে হবে।\n\nআপনি না চাইলে এখনই আমাদের জানান।" }
+    : {
+        subject: "Your login number was changed",
+        text: "From now on you log in with your new mobile number.\n\nIf you did not ask for this, contact us right away.",
+      };
 
 export const resetMail = (language: Language, url: string) =>
   language === "bn"
