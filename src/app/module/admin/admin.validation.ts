@@ -1,18 +1,8 @@
 import { z } from "zod";
 import { password } from "../account/account.validation.js";
-import { toEnglishDigits } from "../../utils/phone.js";
 import { RULES } from "../campaign/campaign.rules.js";
 import { senderName } from "../kyc/kyc.validation.js";
-import { bankRef, MAX_RECHARGE } from "../wallet/wallet.validation.js";
-
-/** Taka as text, because 0.1 + 0.2 is not 0.3 in a JSON number */
-const taka = (digitsAfter: number) =>
-  z
-    .string()
-    .trim()
-    .max(20)
-    .transform(toEnglishDigits)
-    .pipe(z.string().regex(new RegExp(`^\\d{1,7}(\\.\\d{1,${digitsAfter}})?$`), "Must be an amount in taka"));
+import { bankRef, MAX_RECHARGE, taka, WalletValidation } from "../wallet/wallet.validation.js";
 
 /** Goes to the customer by SMS, or into our own list */
 const reason = z
