@@ -9,6 +9,8 @@ export type CampaignState = "DRAFT" | "REVIEW" | "NEXT" | "LIVE" | "PAUSED" | "F
 /** What a draft costs if it starts now */
 export interface PriceView {
   id: string;
+  /** Null is as soon as someone presses start */
+  startAt: Date | null;
   /** Who gets it: everyone in the list except the ones who asked to stop */
   people: number;
   stopped: number;

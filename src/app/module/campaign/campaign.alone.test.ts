@@ -198,6 +198,21 @@ describe("sending", () => {
     expect(delivered).toHaveBeenCalledTimes(3);
   });
 
+  it("does not start at once what was planned for a time that is gone", async () => {
+    const { browser, listId } = await customerWith("10");
+    const late = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const saved = await browser.write("/campaigns", { text: "Your order is ready", listId, startAt: late(6).toISOString() });
+    expect(saved.body.code).toBe("START_PASSED");
+    const price = await draft(browser, { listId, startAt: new Date(Date.now() + DAY).toISOString() });
+    await prisma.campaign.update({ where: { id: price.id }, data: { startAt: late(6) } });
+    expect((await start(browser, price)).body.code).toBe("START_PASSED");
+    expect((await report(browser, price.id)).state).toBe("DRAFT");
+    // A few minutes to look at the cost are fine
+    const close = await draft(browser, { listId, startAt: late(3).toISOString() });
+    expect(close.startAt).toBeTruthy();
+    expect((await start(browser, close)).status).toBe(200);
+  });
+
   it("does not reach someone who asked to stop after the start, and gives that money back", async () => {
     const { browser, businessId, listId } = await customerWith("10");
     const price = await draft(browser, { listId });

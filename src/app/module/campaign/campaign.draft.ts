@@ -25,6 +25,14 @@ function writeFor(person: { name: string | null; phone: string }, text: string, 
   return { phone: person.phone, name: person.name, text: filled, linkCode, parts, ...priceOf(parts, rate) };
 }
 
+const MINUTE = 60_000;
+const LATE = 5 * MINUTE;
+
+/** A plan for a time that is gone would go out at once. Someone who saw "tomorrow" on a page from last week does not want that. */
+export function requireAhead(startAt: Date | null) {
+  if (startAt && startAt.getTime() < Date.now() - LATE) throw new AppError("START_PASSED");
+}
+
 /** Every SMS a draft would send right now, without the people who asked to stop, and what a call to each of them would cost. */
 export async function writeAll({ listId, text, sender, businessId, callAfter }: Pick<Campaign, "listId" | "text" | "sender" | "businessId" | "callAfter">) {
   // A list that was deleted in the meantime has nobody in it
@@ -53,6 +61,7 @@ async function priceView(draft: Campaign, me: Customer): Promise<PriceView> {
   const { balance } = await prisma.business.findUniqueOrThrow({ where: { id: me.business.id }, select: { balance: true } });
   return {
     id: draft.id,
+    startAt: draft.startAt,
     people: messages.length,
     stopped,
     minParts: parts.reduce((least, count) => Math.min(least, count), parts[0] ?? 0),
@@ -92,6 +101,7 @@ export function checkSender({ sender }: Campaign, me: Customer) {
 
 /** What someone filled in, checked against what belongs to them */
 async function readInput({ listId, text, asBrand, startAt, call }: CampaignInput, me: Customer) {
+  requireAhead(startAt);
   const { name } = await findList(listId, me);
   return { listId, name, text, sender: readSender(asBrand, me), startAt, ...(await readCall(call, me)) };
 }
