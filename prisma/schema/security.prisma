@@ -45,5 +45,8 @@ model ActivityLog {
 
   @@index([businessId, createdAt])
   @@index([userId, createdAt])
+  /// For the log of a Super Admin: everything, or one kind, the newest first
+  @@index([createdAt, id])
+  @@index([action, createdAt])
   @@map("activity_logs")
 }
