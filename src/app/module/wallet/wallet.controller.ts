@@ -4,6 +4,7 @@ import catchAsync from "../../shared/catchAsync.js";
 import { metaOf, readId, readPaging } from "../../shared/paging.js";
 import sendResponse from "../../shared/sendResponse.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
+import { PayoutService } from "./wallet.payout.js";
 import { RechargeService } from "./wallet.recharge.js";
 import { WalletService } from "./wallet.service.js";
 
@@ -39,4 +40,15 @@ const testResult = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Done" });
 });
 
-export const WalletController = { wallet, entries, recharges, startRecharge, recharge, testResult };
+const payouts = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { payouts: data, total } = await PayoutService.list(customerOf(res), paging);
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "Money you asked back", data, meta: metaOf(paging, total) });
+});
+
+const askPayout = catchAsync(async (req, res) => {
+  await PayoutService.ask(req.body, customerOf(res), res.locals.visitor as Visitor);
+  sendResponse(res, { httpStatus: status.CREATED, success: true, message: "We will send it back" });
+});
+
+export const WalletController = { payouts, askPayout, wallet, entries, recharges, startRecharge, recharge, testResult };

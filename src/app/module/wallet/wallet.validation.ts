@@ -24,9 +24,14 @@ const recharge = z.object({
   language: z.enum(["bn", "en"]),
 });
 
+/** Money a customer wants back */
+const payout = z.object({ amount: taka(2).refine((amount) => Number(amount) > 0, "Must be more than zero"), password });
+
 export const WalletValidation = {
   recharge,
+  payout,
   testResult: z.object({ state: z.enum(["PAID", "FAILED", "CANCELLED"]) }),
 };
 
 export type RechargeInput = z.output<typeof recharge>;
+export type PayoutInput = z.output<typeof payout>;

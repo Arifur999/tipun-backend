@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../app/lib/prisma.js";
 import { moveMoney } from "../app/module/wallet/wallet.money.js";
@@ -18,4 +19,12 @@ export async function startOne(form: object = {}) {
 export async function giveMoney(businessId: string, taka: string) {
   const amount = new Prisma.Decimal(taka);
   if (amount.gt(0)) await prisma.$transaction((tx) => moveMoney(tx, { businessId, kind: "ADJUSTMENT", amount, reference: `test:${businessId}` }));
+}
+
+/** Money the customer really paid in */
+export async function paidIn(businessId: string, taka: number, method: "BKASH" | "NAGAD" = "BKASH") {
+  const id = randomUUID();
+  const amount = new Prisma.Decimal(taka);
+  await prisma.recharge.create({ data: { id, code: id, businessId, amount, method, status: "PAID", supplierRef: `test:${id}`, settledAt: new Date() } });
+  await prisma.$transaction((tx) => moveMoney(tx, { businessId, kind: "RECHARGE", amount, reference: `recharge:${id}` }));
 }

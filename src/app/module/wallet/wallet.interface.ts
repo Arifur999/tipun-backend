@@ -1,4 +1,4 @@
-import type { PaidService, PaymentMethod, RechargeStatus, WalletEntryKind } from "../../../generated/prisma/client.js";
+import type { PaidService, PaymentMethod, PayoutStatus, RechargeStatus, WalletEntryKind } from "../../../generated/prisma/client.js";
 
 /** Taka travels as text with both paisa digits, such as "1000.00", because numbers in JSON can lose a paisa. */
 type Taka = string;
@@ -11,6 +11,10 @@ export interface ServicePrice {
 
 export interface WalletView {
   balance: Taka;
+  /** How much of it the customer can have back */
+  refundable: Taka;
+  /** What they asked back already and did not get yet */
+  onTheWayBack: Taka | null;
   /** What one SMS part and one minute of calling cost this customer */
   prices: Record<PaidService, ServicePrice>;
   minRecharge: number;
@@ -44,6 +48,40 @@ export interface WalletEntryView {
   amount: Taka;
   balanceAfter: Taka;
   createdAt: Date;
+}
+
+export interface PayoutView {
+  id: string;
+  code: string;
+  amount: Taka;
+  status: PayoutStatus;
+  /** What the payment company took for it. Null until it is sent. */
+  fee: Taka | null;
+  /** The number of our payment to the customer */
+  reference: string | null;
+  /** Why it was not sent */
+  reason: string | null;
+  createdAt: Date;
+  settledAt: Date | null;
+}
+
+/** A payment the money came in with */
+export interface CameInView {
+  code: string;
+  method: PaymentMethod;
+  amount: Taka;
+  supplierRef: string | null;
+  settledAt: Date | null;
+}
+
+/** A payout a Super Admin has to send */
+export interface PayoutReviewView extends PayoutView {
+  business: { id: string; name: string };
+  /** The owner's number, to talk about a fee before it is sent */
+  phone: string;
+  askedByUs: boolean;
+  /** Only while it waits */
+  cameIn: CameInView[];
 }
 
 /** A recharge a Super Admin has to look at */

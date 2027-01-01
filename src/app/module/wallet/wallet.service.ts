@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma.js";
 import type { Paging } from "../../shared/paging.js";
 import type { Customer } from "../auth/auth.interface.js";
 import type { ServicePrice, WalletEntryView, WalletView } from "./wallet.interface.js";
+import { refundable } from "./wallet.payout.js";
 import { MAX_RECHARGE, MIN_RECHARGE } from "./wallet.validation.js";
 
 /** What a service costs this customer. Someone with a price of their own keeps it when the usual one changes. */
@@ -19,13 +20,17 @@ async function get(me: Customer): Promise<WalletView> {
     where: { id: me.business.id },
     select: { balance: true, smsPrice: true, brandPrice: true, callPrice: true },
   });
-  const [SMS, BRAND_SMS, CALL_MINUTE] = await Promise.all([
+  const [canGoBack, payout, SMS, BRAND_SMS, CALL_MINUTE] = await Promise.all([
+    refundable(me.business.id),
+    prisma.payout.findFirst({ where: { businessId: me.business.id, status: "WAITING" }, select: { amount: true } }),
     priceOf("SMS", own.smsPrice),
     priceOf("BRAND_SMS", own.brandPrice),
     priceOf("CALL_MINUTE", own.callPrice),
   ]);
   return {
     balance: balance.toFixed(2),
+    refundable: canGoBack.toFixed(2),
+    onTheWayBack: payout?.amount.toFixed(2) ?? null,
     prices: { SMS, BRAND_SMS, CALL_MINUTE },
     minRecharge: MIN_RECHARGE,
     maxRecharge: MAX_RECHARGE,
