@@ -51,6 +51,18 @@ describe("calling someone", () => {
     expect((await prisma.apiKey.findUniqueOrThrow({ where: { id: keyId } })).spentToday.toFixed(2)).toBe("0.60");
   });
 
+  it("says so when the recording is deleted in the same moment", async () => {
+    const { software, browser, businessId } = await shop();
+    const removing = prisma.$transaction(async (tx) => {
+      await tx.voice.deleteMany({ where: { businessId } });
+      await new Promise((done) => setTimeout(done, 400));
+    });
+    const { body } = await ring(software);
+    await removing;
+    expect(body.error).toBe("voice_not_ready");
+    expect(await balance(browser)).toBe("100.00");
+  });
+
   it("gives the money back when nobody picks up or the number cannot be called", async () => {
     const { software, browser, keyId } = await shop();
     called.mockResolvedValueOnce(end(null, false)).mockResolvedValueOnce({ state: "REFUSED", problem: "OFF" }).mockRejectedValueOnce(new Error("timeout"));

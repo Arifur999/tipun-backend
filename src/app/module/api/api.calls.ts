@@ -1,5 +1,6 @@
 import type { Call } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
+import { isGone } from "../../errorHelpers/databaseError.js";
 import { toAppError } from "../../errorHelpers/toAppError.js";
 import { callsAreOn } from "../../lib/call.js";
 import { isDaytime, secondsToMorning } from "../../lib/daytime.js";
@@ -50,7 +51,8 @@ async function make(input: CallInput, onceKey: string | null, caller: Caller): P
     // Two of the same requests at the same moment: the database let only one through
     const winner = onceKey && toAppError(error).code === "ALREADY_EXISTS" ? await findSame(input, keyId, onceKey) : null;
     if (winner) return viewOf(winner);
-    throw error;
+    // The recording was deleted in the same moment
+    throw isGone(error) ? new AppError("VOICE_NOT_READY") : error;
   }
 }
 
