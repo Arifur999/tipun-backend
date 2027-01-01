@@ -62,5 +62,6 @@ model Call {
   @@index([businessId, claimedAt])
   @@index([status, claimedAt])
   @@index([voiceId])
+  @@index([phone, claimedAt])
   @@map("calls")
 }

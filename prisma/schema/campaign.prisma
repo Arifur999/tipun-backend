@@ -123,5 +123,6 @@ model Sms {
   @@index([businessId, claimedAt])
   @@index([businessId, repliedAt])
   @@index([status, claimedAt])
+  @@index([phone, claimedAt])
   @@map("sms")
 }
