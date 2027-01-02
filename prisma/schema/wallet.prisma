@@ -11,6 +11,8 @@ enum WalletEntryKind {
   ADJUSTMENT
   /// Money that went back to the customer themself, or came back because we could not send it
   PAYOUT
+  /// The fee for a month, only for customers we agreed on one with
+  FEE
 }
 
 enum PaymentMethod {
@@ -51,6 +53,7 @@ model WalletEntry {
 
   @@index([businessId, createdAt])
   @@index([businessId, kind])
+  @@index([kind, createdAt])
   @@map("wallet_entries")
 }
 

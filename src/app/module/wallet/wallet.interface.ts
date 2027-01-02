@@ -19,6 +19,8 @@ export interface WalletView {
   onTheWayBack: Taka | null;
   /** What one SMS part and one minute of calling cost this customer */
   prices: Record<PaidService, ServicePrice>;
+  /** What we agreed on for every month in which they send something. Once it is taken for this month, the next one comes with the first SMS or call of the next. */
+  monthFee: { amount: Taka; taken: boolean } | null;
   minRecharge: number;
   maxRecharge: number;
   /** The ways to pay that work right now */

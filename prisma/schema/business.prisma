@@ -32,6 +32,10 @@ model Business {
   smsPrice    Decimal?     @db.Decimal(12, 2)
   brandPrice  Decimal?     @db.Decimal(12, 2)
   callPrice   Decimal?     @db.Decimal(12, 2)
+  /// What they pay for every month in which they send something. Empty means nothing, as for most customers.
+  monthFee    Decimal?     @db.Decimal(12, 2)
+  /// The last month they sent something in, such as 2027-01. Its fee is taken. Changed only by takeFee().
+  feeMonth    String?
   /// The name phones show in place of a number. A Super Admin writes it here once the supplier has registered it.
   senderName  String?
   /// A Super Admin shut this customer out at this moment: nobody can log in and nothing goes out
