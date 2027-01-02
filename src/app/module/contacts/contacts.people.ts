@@ -6,8 +6,8 @@ import { toEnglishDigits } from "../../utils/phone.js";
 import type { Customer } from "../auth/auth.interface.js";
 import type { PersonView } from "./contacts.interface.js";
 import { CONTACT_LIMITS } from "./contacts.limits.js";
-import { ListService, makeRoom } from "./contacts.lists.js";
-import { MAX_PEOPLE, type PersonInput } from "./contacts.validation.js";
+import { fitsIn, ListService, makeRoom } from "./contacts.lists.js";
+import type { PersonInput } from "./contacts.validation.js";
 
 /** Digits look for a number, anything else for a name. */
 function matching(find: string) {
@@ -39,7 +39,7 @@ async function add(listId: string, person: PersonInput, me: Customer) {
   await ListService.get(listId, me);
   await prisma.$transaction(async (tx) => {
     await makeRoom(tx, me.business.id, 1);
-    if ((await tx.contact.count({ where: { listId } })) >= MAX_PEOPLE) throw new AppError("LISTS_FULL");
+    await fitsIn(tx, listId, 1);
     // The same number twice breaks the unique rule of the table and comes back as ALREADY_EXISTS
     await tx.contact.create({ data: { listId, ...person } });
   });

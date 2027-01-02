@@ -110,6 +110,39 @@ describe("a customer's lists", () => {
     expect((await browser.remove(`/contacts/lists/${id}`)).body.code).toBe("NOT_FOUND");
   });
 
+  it("gives a list another name, but not one that is taken", async () => {
+    const { browser, userId } = await newCustomer();
+    const { id } = (await save(browser)).body.data;
+    await save(browser, { name: "Eid offer" });
+    expect((await browser.change(`/contacts/lists/${id}`, { name: " Old customers " })).status).toBe(200);
+    expect((await browser.read(`/contacts/lists/${id}`)).body.data.name).toBe("Old customers");
+    expect((await browser.change(`/contacts/lists/${id}`, { name: "Eid offer" })).body.code).toBe("ALREADY_EXISTS");
+    expect((await browser.change(`/contacts/lists/${id}`, { name: "<b>" })).body.code).toBe("VALIDATION_FAILED");
+    expect(await prisma.activityLog.count({ where: { userId, action: "list.changed" } })).toBe(1);
+  });
+
+  it("adds a file to a list, and leaves who is in it as they are", async () => {
+    const { browser } = await newCustomer();
+    const { id } = (await save(browser)).body.data;
+    const more = [{ name: "Rahima again", phone: "01711000001" }, { name: "Salma", phone: "01911000004" }, { phone: "01911000004" }, { phone: "12" }];
+    const added = await browser.write(`/contacts/lists/${id}/people/many`, { people: more });
+    expect(added.body.data).toEqual({ people: 1, already: 1, repeated: 1, wrong: 1 });
+    const { data } = (await browser.read(`/contacts/lists/${id}/people`)).body;
+    expect(data.map(({ name }: { name: string }) => name)).toEqual(["রহিমা বেগম", "Karim", null, "Salma"]);
+    // The same file once more
+    expect((await browser.write(`/contacts/lists/${id}/people/many`, { people: more })).body.data).toMatchObject({ people: 0, already: 2 });
+    expect((await browser.write(`/contacts/lists/${id}/people/many`, { people: [{ phone: "12" }] })).body.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("never puts more than 10,000 people in a list, also with two files at the same moment", async () => {
+    const { browser } = await newCustomer();
+    const { id } = (await save(browser, { people: numbers(9_998) })).body.data;
+    const file = (start: string) => browser.write(`/contacts/lists/${id}/people/many`, { people: [{ phone: `${start}1` }, { phone: `${start}2` }] });
+    const answers = await Promise.all([file("0171100000"), file("0191100000")]);
+    expect(answers.map(({ body }) => body.code).sort()).toEqual(["LIST_FULL", undefined]);
+    expect((await browser.write(`/contacts/lists/${id}/people`, { phone: "01611000009" })).body.code).toBe("LIST_FULL");
+  });
+
   it("keeps every door shut for another customer", async () => {
     const { browser } = await newCustomer();
     const { id } = (await save(browser)).body.data;
@@ -120,9 +153,11 @@ describe("a customer's lists", () => {
       await stranger.read(`/contacts/lists/${id}/people`),
       await stranger.write(`/contacts/lists/${id}/people`, { phone: "01711000009" }),
       await stranger.remove(`/contacts/lists/${id}/people/${person.id}`),
+      await stranger.write(`/contacts/lists/${id}/people/many`, { people: [{ phone: "01711000009" }] }),
+      await stranger.change(`/contacts/lists/${id}`, { name: "Mine now" }),
       await stranger.remove(`/contacts/lists/${id}`),
     ];
-    expect(answers.map((answer) => answer.body.code)).toEqual(Array(5).fill("NOT_FOUND"));
+    expect(answers.map((answer) => answer.body.code)).toEqual(Array(7).fill("NOT_FOUND"));
     expect((await browser.read(`/contacts/lists/${id}`)).body.data.people).toBe(3);
   });
 });

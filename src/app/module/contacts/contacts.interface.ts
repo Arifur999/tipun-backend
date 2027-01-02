@@ -16,6 +16,12 @@ export interface SavedList {
   wrong: number;
 }
 
+/** What came out of adding a file to a list */
+export interface AddedPeople extends Omit<SavedList, "id"> {
+  /** Left out because they were in the list before */
+  already: number;
+}
+
 export interface PersonView {
   id: string;
   name: string | null;

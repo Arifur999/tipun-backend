@@ -6,9 +6,9 @@ import { countTry } from "../../lib/throttle.js";
 import type { Paging } from "../../shared/paging.js";
 import { normalizePhone } from "../../utils/phone.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
-import type { ListView, SavedList } from "./contacts.interface.js";
+import type { AddedPeople, ListView, SavedList } from "./contacts.interface.js";
 import { CONTACT_LIMITS } from "./contacts.limits.js";
-import { MAX_STORED, type ListInput } from "./contacts.validation.js";
+import { MAX_PEOPLE, MAX_STORED, type ListInput, type PeopleInput } from "./contacts.validation.js";
 
 const shown = {
   id: true,
@@ -40,9 +40,12 @@ function sortOut(people: ListInput["people"]) {
   return { unique: [...names].map(([phone, name]) => ({ phone, name })), wrong, repeated };
 }
 
-/** Checks that this many more people fit. It holds the business until the end of the transaction, so uploads at the same moment wait for each other. */
+/** Uploads at the same moment wait for each other, until the transaction is over. Unlike `lockBusiness` it lets SMS go on meanwhile. */
+const holdLists = (tx: Tx, businessId: string) => tx.$queryRaw`SELECT id FROM businesses WHERE id = ${businessId}::uuid FOR NO KEY UPDATE`;
+
+/** Checks that this many more people fit, and holds the lists. */
 export async function makeRoom(tx: Tx, businessId: string, more: number) {
-  await tx.$queryRaw`SELECT id FROM businesses WHERE id = ${businessId}::uuid FOR NO KEY UPDATE`;
+  await holdLists(tx, businessId);
   if ((await tx.contact.count({ where: { list: { businessId } } })) + more > MAX_STORED) throw new AppError("LISTS_FULL");
 }
 
@@ -78,6 +81,45 @@ async function get(id: string, me: Customer): Promise<ListView> {
   return viewOf(list);
 }
 
+/** Checks that a list can take this many more people. Call it after `makeRoom`, which makes others wait. */
+export async function fitsIn(tx: Tx, listId: string, more: number) {
+  if ((await tx.contact.count({ where: { listId } })) + more > MAX_PEOPLE) throw new AppError("LIST_FULL");
+}
+
+/** Adds an uploaded file to a list. Who is in it already stays as they are. */
+async function addPeople(id: string, { people }: PeopleInput, me: Customer, visitor: Visitor): Promise<AddedPeople> {
+  const businessId = me.business.id;
+  await countTry(CONTACT_LIMITS.saveList, businessId);
+  await get(id, me);
+  const { unique, wrong, repeated } = sortOut(people);
+  if (unique.length === 0) throw new AppError("VALIDATION_FAILED");
+
+  return prisma.$transaction(async (tx) => {
+    await holdLists(tx, businessId);
+    const there = await tx.contact.findMany({ where: { listId: id, phone: { in: unique.map(({ phone }) => phone) } }, select: { phone: true } });
+    const known = new Set(there.map(({ phone }) => phone));
+    const added = unique.filter(({ phone }) => !known.has(phone));
+    if (added.length > 0) {
+      await makeRoom(tx, businessId, added.length);
+      await fitsIn(tx, id, added.length);
+      await tx.contact.createMany({ data: added.map((person) => ({ listId: id, ...person })) });
+      await logActivity({ action: "list.changed", userId: me.id, businessId, visitor }, tx);
+    }
+    return { people: added.length, already: known.size, repeated, wrong };
+  });
+}
+
+/** Another list of this customer with the same name breaks the unique rule of the table and comes back as ALREADY_EXISTS. */
+async function rename(id: string, name: string, me: Customer, visitor: Visitor) {
+  const businessId = me.business.id;
+  await countTry(CONTACT_LIMITS.change, businessId);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.contactList.updateMany({ where: { id, businessId }, data: { name } });
+    if (count === 0) throw new AppError("NOT_FOUND");
+    await logActivity({ action: "list.changed", userId: me.id, businessId, visitor }, tx);
+  });
+}
+
 /** The people in it are gone with it. */
 async function remove(id: string, me: Customer, visitor: Visitor) {
   const businessId = me.business.id;
@@ -88,4 +130,4 @@ async function remove(id: string, me: Customer, visitor: Visitor) {
   });
 }
 
-export const ListService = { save, all, get, remove };
+export const ListService = { save, all, get, addPeople, rename, remove };

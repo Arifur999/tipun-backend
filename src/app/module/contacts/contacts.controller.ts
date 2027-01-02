@@ -26,6 +26,16 @@ const list = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Your list", data: await ListService.get(readId(req), customerOf(res)) });
 });
 
+const renameList = catchAsync(async (req, res) => {
+  await ListService.rename(readId(req), req.body.name, customerOf(res), visitorOf(res));
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "List renamed" });
+});
+
+const addPeople = catchAsync(async (req, res) => {
+  const data = await ListService.addPeople(readId(req), req.body, customerOf(res), visitorOf(res));
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "People added", data });
+});
+
 const deleteList = catchAsync(async (req, res) => {
   await ListService.remove(readId(req), customerOf(res), visitorOf(res));
   sendResponse(res, { httpStatus: status.OK, success: true, message: "List deleted" });
@@ -63,4 +73,17 @@ const allowNumber = catchAsync(async (req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Number allowed again" });
 });
 
-export const ContactController = { lists, saveList, list, deleteList, people, addPerson, removePerson, stopped, stopNumber, allowNumber };
+export const ContactController = {
+  lists,
+  saveList,
+  list,
+  renameList,
+  addPeople,
+  deleteList,
+  people,
+  addPerson,
+  removePerson,
+  stopped,
+  stopNumber,
+  allowNumber,
+};

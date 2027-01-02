@@ -46,6 +46,7 @@ const REASONS = {
   TOO_MANY_REACHED: [status.BAD_REQUEST, "These are more people than the customer paid for"],
   NOBODY_LEFT: [status.CONFLICT, "Nobody in this list can get the SMS"],
   SENDER_NOT_ON: [status.FORBIDDEN, "This sender name is not turned on for your account"],
+  LIST_FULL: [status.CONFLICT, "One list holds 10,000 people"],
   LISTS_FULL: [status.CONFLICT, "There is no room for more people, delete an old list first"],
   KEYS_FULL: [status.CONFLICT, "There are too many API keys"],
   SECRET_JUST_CHANGED: [status.CONFLICT, "The old webhook secret still works, change it again tomorrow"],

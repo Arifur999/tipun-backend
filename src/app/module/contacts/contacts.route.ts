@@ -14,9 +14,11 @@ router.use(express.json({ limit: "3mb" }));
 router.get("/lists", ContactController.lists);
 router.post("/lists", validateRequest(ContactValidation.list), ContactController.saveList);
 router.get("/lists/:id", ContactController.list);
+router.put("/lists/:id", validateRequest(ContactValidation.listName), ContactController.renameList);
 router.delete("/lists/:id", ContactController.deleteList);
 router.get("/lists/:id/people", ContactController.people);
 router.post("/lists/:id/people", validateRequest(ContactValidation.person), ContactController.addPerson);
+router.post("/lists/:id/people/many", validateRequest(ContactValidation.people), ContactController.addPeople);
 router.delete("/lists/:id/people/:personId", ContactController.removePerson);
 
 router.get("/stopped", ContactController.stopped);

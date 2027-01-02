@@ -35,17 +35,19 @@ const phone = z
     return z.NEVER;
   });
 
-const list = z.object({
-  name: words(1, 80),
-  /** One wrong number does not refuse the whole list. The service leaves it out and says how many there were. */
+const listName = z.object({ name: words(1, 80) });
+/** One wrong number does not refuse the whole list. The service leaves it out and says how many there were. */
+const people = z.object({
   people: z
     .array(z.object({ name: personName, phone: z.string().max(30) }))
     .min(1)
     .max(MAX_PEOPLE),
 });
+const list = listName.extend(people.shape);
 const person = z.object({ name: personName, phone });
 
-export const ContactValidation = { list, person, stopped: z.object({ phone }) };
+export const ContactValidation = { list, listName, people, person, stopped: z.object({ phone }) };
 
 export type ListInput = z.output<typeof list>;
+export type PeopleInput = z.output<typeof people>;
 export type PersonInput = z.output<typeof person>;

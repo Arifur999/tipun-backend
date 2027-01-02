@@ -38,6 +38,7 @@ export const ACTIONS = {
   "price.agreed": "money",
   "limit.changed": "money",
   "list.saved": "sending",
+  "list.changed": "sending",
   "list.deleted": "sending",
   "number.stopped": "sending",
   "number.allowed": "sending",
