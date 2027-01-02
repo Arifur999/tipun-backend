@@ -58,89 +58,97 @@ We tell a customer's own server about `sms.sent`, `sms.failed`, `sms.reply` and 
 
 All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, which only the website knows.
 
-| Address                                       | What it does                                                                        |
-| --------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `GET /health`                                 | Says whether the API and its database work                                          |
-| `POST /auth/signup`                           | Keeps the form aside and sends a code to the phone                                  |
-| `POST /auth/signup/resend`                    | Sends a new code                                                                    |
-| `POST /auth/signup/verify`                    | Makes the account and the business, and logs in                                     |
-| `POST /auth/login`                            | Checks the password, then sends a code to the phone                                 |
-| `POST /auth/login/resend`                     | Sends a new code                                                                    |
-| `POST /auth/login/verify`                     | Checks the code and logs in, can remember the device                                |
-| `GET /auth/me`                                | The logged-in person and their business                                             |
-| `POST /auth/logout`                           | Ends the login on the server                                                        |
-| `POST /auth/email/confirm`                    | Confirms the email with the link from the mail                                      |
-| `POST /auth/email/resend`                     | Sends that mail again                                                               |
-| `POST /auth/password/forgot`                  | Mails a link that works for 15 minutes                                              |
-| `POST /auth/password/reset`                   | Sets a new password and logs every device out                                       |
-| `GET /wallet`                                 | The balance and the ways to pay                                                     |
-| `PUT /wallet/low-balance`                     | Below this balance the owner gets an SMS. Null is never                             |
-| `GET /wallet/entries`                         | Every change of the balance, in pages                                               |
-| `GET /wallet/recharges`                       | Past recharges, in pages                                                            |
-| `POST /wallet/recharges`                      | Starts a recharge and says where to pay                                             |
-| `GET /wallet/recharges/:id`                   | One recharge, checked with the payment company                                      |
-| `POST /wallet/recharges/:id/cancel`           | Cancels one that was not paid                                                       |
-| `GET /wallet/payouts`                         | Money asked back before, in pages                                                   |
-| `POST /wallet/payouts`                        | Asks money back that was paid in and not spent, with the password                   |
-| `GET /contacts/lists`                         | The number lists, in pages                                                          |
-| `POST /contacts/lists`                        | Saves an uploaded list of up to 10,000 people                                       |
-| `GET /contacts/lists/:id`                     | One list                                                                            |
-| `DELETE /contacts/lists/:id`                  | Deletes a list with everyone in it                                                  |
-| `GET /contacts/lists/:id/people`              | The people in it, in pages. `?find=` looks for a name or number                     |
-| `POST /contacts/lists/:id/people`             | Adds one person                                                                     |
-| `DELETE /contacts/lists/:id/people/:personId` | Removes one person                                                                  |
-| `GET /contacts/stopped`                       | Numbers that asked to stop                                                          |
-| `POST /contacts/stopped`                      | Stops a number for every list                                                       |
-| `DELETE /contacts/stopped/:id`                | Allows a number again                                                               |
-| `GET /voices`                                 | The recordings for calls                                                            |
-| `POST /voices?name=`                          | Saves a recording: the body is a WAV file of phone quality                          |
-| `GET /voices/:id/sound`                       | Plays one                                                                           |
-| `DELETE /voices/:id`                          | Deletes one that nothing needs any more                                             |
-| `GET /campaigns`                              | The campaigns, in pages. `?tab=` is `live`, `next`, `done` or `draft`               |
-| `POST /campaigns`                             | Saves a draft and says exactly what it costs                                        |
-| `PUT /campaigns/:id`                          | Changes a draft                                                                     |
-| `DELETE /campaigns/:id`                       | Deletes a draft                                                                     |
-| `POST /campaigns/:id/test`                    | Sends the draft to the customer's own phone                                         |
-| `POST /campaigns/:id/start`                   | Takes the money and starts sending                                                  |
-| `POST /campaigns/:id/move`                    | Pauses it or lets it go on                                                          |
-| `POST /campaigns/:id/cancel`                  | Stops it for good and gives back the rest                                           |
-| `GET /campaigns/:id`                          | One campaign with its results                                                       |
-| `GET /campaigns/:id/people`                   | What happened with each person, in pages                                            |
-| `GET /campaigns/:id/everyone`                 | The same for everyone at once, for the Excel file                                   |
-| `GET /areas`                                  | Orders for SMS or calls to people in one area, in pages                             |
-| `POST /areas`                                 | Asks what it would cost. Takes no money                                             |
-| `POST /areas/:id/accept`                      | Says yes to the price on the screen and sets the money aside. `/cancel` before that |
-| `GET /api-keys`                               | The API keys, without the keys themselves                                           |
-| `POST /api-keys`                              | Makes a key and shows it this one time. A live key needs the password               |
-| `GET /api-keys/:id`                           | One key                                                                             |
-| `PUT /api-keys/:id`                           | Changes its name, servers and daily limit. A live key needs the password            |
-| `POST /api-keys/:id/turn`                     | Turns it on or off. Turning a live key on needs the password                        |
-| `DELETE /api-keys/:id`                        | Takes a key off the list for good                                                   |
-| `GET /webhook`                                | Where we tell the customer's server what happened                                   |
-| `PUT /webhook`                                | Sets that address, with the password. The first time it shows the secret            |
-| `DELETE /webhook`                             | Stops telling                                                                       |
-| `POST /webhook/secret`                        | Makes a new secret, with the password. The old one works for 24 more hours          |
-| `POST /webhook/test`                          | Sends a test message and says how the server answered                               |
-| `GET /kyc`                                    | How far the identity check is                                                       |
-| `PUT /kyc/:step/files/:kind`                  | Saves one photo or PDF. The file is the whole body, up to 2.5 MB                    |
-| `POST /kyc/:step`                             | Hands a step in to be checked: `IDENTITY` or `PAPERS`                               |
-| `POST /kyc/:step/back`                        | Takes it back to change something                                                   |
-| `GET /account`                                | How this person logs in and on which devices                                        |
-| `POST /account/password`                      | A new password. Logs every other device out                                         |
-| `POST /account/email`                         | Another email. It works after its link was opened                                   |
-| `DELETE /account/devices/:id`                 | Logs one other device out, without the id all of them                               |
-| `POST /account/app`                           | Makes a secret for an authenticator app, `/confirm` turns it on                     |
-| `POST /account/app/off`                       | Back to login codes by SMS                                                          |
-| `POST /account/app/backup-codes`              | Ten new codes for a lost phone                                                      |
-| `POST /account/close`                         | Closes the account, with the password. Its data is deleted 30 days later            |
-| `GET /safety`                                 | Whether sending is stopped, and what may be spent in a day                          |
-| `POST /safety/stop`                           | Stops everything at once. `/allow` lets it go on                                    |
-| `PUT /safety/limit`                           | The most to spend in a day                                                          |
-| `GET /safety/activity`                        | Who did what, and from where                                                        |
-| `GET /safety/warning`                         | The last thing we did not let through, for seven days                               |
-| `GET /sent`                                   | SMS, codes and calls that went out, by day, kind or number                          |
-| `GET /replies/:code`                          | The page behind the link in an SMS                                                  |
-| `POST /replies/:code`                         | Takes the answer of the person who got the SMS                                      |
+| Address                                       | What it does                                                                                              |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                 | Says whether the API and its database work                                                                |
+| `POST /auth/signup`                           | Keeps the form aside and sends a code to the phone                                                        |
+| `POST /auth/signup/resend`                    | Sends a new code                                                                                          |
+| `POST /auth/signup/verify`                    | Makes the account and the business, and logs in                                                           |
+| `POST /auth/login`                            | Checks the password, then sends a code to the phone                                                       |
+| `POST /auth/login/resend`                     | Sends a new code                                                                                          |
+| `POST /auth/login/verify`                     | Checks the code and logs in, can remember the device                                                      |
+| `GET /auth/me`                                | The logged-in person and their business                                                                   |
+| `POST /auth/logout`                           | Ends the login on the server                                                                              |
+| `POST /auth/email/confirm`                    | Confirms the email with the link from the mail                                                            |
+| `POST /auth/email/resend`                     | Sends that mail again                                                                                     |
+| `POST /auth/password/forgot`                  | Mails a link that works for 15 minutes                                                                    |
+| `POST /auth/password/reset`                   | Sets a new password and logs every device out                                                             |
+| `POST /auth/invite`                           | Who a team invite is from. `/join` makes the login and logs in                                            |
+| `GET /wallet`                                 | The balance and the ways to pay                                                                           |
+| `PUT /wallet/low-balance`                     | Below this balance the owner gets an SMS. Null is never                                                   |
+| `GET /wallet/entries`                         | Every change of the balance, in pages                                                                     |
+| `GET /wallet/recharges`                       | Past recharges, in pages                                                                                  |
+| `POST /wallet/recharges`                      | Starts a recharge and says where to pay                                                                   |
+| `GET /wallet/recharges/:id`                   | One recharge, checked with the payment company                                                            |
+| `POST /wallet/recharges/:id/cancel`           | Cancels one that was not paid                                                                             |
+| `GET /wallet/payouts`                         | Money asked back before, in pages                                                                         |
+| `POST /wallet/payouts`                        | Asks money back that was paid in and not spent, with the password                                         |
+| `GET /contacts/lists`                         | The number lists, in pages                                                                                |
+| `POST /contacts/lists`                        | Saves an uploaded list of up to 10,000 people                                                             |
+| `GET /contacts/lists/:id`                     | One list                                                                                                  |
+| `DELETE /contacts/lists/:id`                  | Deletes a list with everyone in it                                                                        |
+| `PUT /contacts/lists/:id`                     | Another name for it                                                                                       |
+| `POST /contacts/lists/:id/people/many`        | Adds everyone from a file to it                                                                           |
+| `GET /contacts/lists/:id/people`              | The people in it, in pages. `?find=` looks for a name or number                                           |
+| `POST /contacts/lists/:id/people`             | Adds one person                                                                                           |
+| `DELETE /contacts/lists/:id/people/:personId` | Removes one person                                                                                        |
+| `GET /contacts/stopped`                       | Numbers that asked to stop                                                                                |
+| `POST /contacts/stopped`                      | Stops a number for every list                                                                             |
+| `DELETE /contacts/stopped/:id`                | Allows a number again                                                                                     |
+| `GET /voices`                                 | The recordings for calls                                                                                  |
+| `POST /voices?name=`                          | Saves a recording: the body is a WAV file of phone quality                                                |
+| `GET /voices/:id/sound`                       | Plays one                                                                                                 |
+| `DELETE /voices/:id`                          | Deletes one that nothing needs any more                                                                   |
+| `GET /campaigns`                              | The campaigns, in pages. `?tab=` is `live`, `next`, `done` or `draft`                                     |
+| `POST /campaigns`                             | Saves a draft and says exactly what it costs                                                              |
+| `PUT /campaigns/:id`                          | Changes a draft                                                                                           |
+| `DELETE /campaigns/:id`                       | Deletes a draft                                                                                           |
+| `POST /campaigns/:id/test`                    | Sends the draft to the customer's own phone                                                               |
+| `POST /campaigns/:id/start`                   | Takes the money and starts sending                                                                        |
+| `POST /campaigns/:id/move`                    | Pauses it or lets it go on                                                                                |
+| `POST /campaigns/:id/cancel`                  | Stops it for good and gives back the rest                                                                 |
+| `GET /campaigns/:id`                          | One campaign with its results                                                                             |
+| `GET /campaigns/:id/people`                   | What happened with each person, in pages                                                                  |
+| `GET /campaigns/:id/everyone`                 | The same for everyone at once, for the Excel file                                                         |
+| `GET /areas`                                  | Orders for SMS or calls to people in one area, in pages                                                   |
+| `POST /areas`                                 | Asks what it would cost. Takes no money                                                                   |
+| `POST /areas/:id/accept`                      | Says yes to the price on the screen and sets the money aside. `/cancel` before that                       |
+| `GET /api-keys`                               | The API keys, without the keys themselves                                                                 |
+| `POST /api-keys`                              | Makes a key and shows it this one time. A live key needs the password                                     |
+| `GET /api-keys/:id`                           | One key                                                                                                   |
+| `PUT /api-keys/:id`                           | Changes its name, servers and daily limit. A live key needs the password                                  |
+| `POST /api-keys/:id/turn`                     | Turns it on or off. Turning a live key on needs the password                                              |
+| `DELETE /api-keys/:id`                        | Takes a key off the list for good                                                                         |
+| `GET /webhook`                                | Where we tell the customer's server what happened                                                         |
+| `PUT /webhook`                                | Sets that address, with the password. The first time it shows the secret                                  |
+| `DELETE /webhook`                             | Stops telling                                                                                             |
+| `POST /webhook/secret`                        | Makes a new secret, with the password. The old one works for 24 more hours                                |
+| `POST /webhook/test`                          | Sends a test message and says how the server answered                                                     |
+| `GET /webhook/missed`                         | Messages their server did not take, in pages. `POST /webhook/missed/again` sends one or all of them again |
+| `GET /kyc`                                    | How far the identity check is                                                                             |
+| `PUT /kyc/:step/files/:kind`                  | Saves one photo or PDF. The file is the whole body, up to 2.5 MB                                          |
+| `POST /kyc/:step`                             | Hands a step in to be checked: `IDENTITY` or `PAPERS`                                                     |
+| `POST /kyc/:step/back`                        | Takes it back to change something                                                                         |
+| `GET /account`                                | How this person logs in and on which devices                                                              |
+| `POST /account/password`                      | A new password. Logs every other device out                                                               |
+| `POST /account/email`                         | Another email. It works after its link was opened                                                         |
+| `DELETE /account/devices/:id`                 | Logs one other device out, without the id all of them                                                     |
+| `POST /account/app`                           | Makes a secret for an authenticator app, `/confirm` turns it on                                           |
+| `POST /account/app/off`                       | Back to login codes by SMS                                                                                |
+| `POST /account/app/backup-codes`              | Ten new codes for a lost phone                                                                            |
+| `POST /account/close`                         | Closes the account, with the password. Its data is deleted 30 days later                                  |
+| `GET /safety`                                 | Whether sending is stopped, and what may be spent in a day                                                |
+| `POST /safety/stop`                           | Stops everything at once. `/allow` lets it go on                                                          |
+| `PUT /safety/limit`                           | The most to spend in a day                                                                                |
+| `GET /safety/activity`                        | Who did what, and from where                                                                              |
+| `GET /safety/warning`                         | The last thing we did not let through, for seven days                                                     |
+| `GET /sent`                                   | SMS, codes and calls that went out, by day, kind or number                                                |
+| `GET /news`                                   | Our notices that are on now. `/:id/close` hides one for this person                                       |
+| `GET /team`                                   | Who works in this account, and who was invited                                                            |
+| `POST /team/invites`                          | Sends someone a link to join, with the password. `DELETE` takes it back                                   |
+| `POST /team/members/:id/allow`                | Lets someone send, with the password. `/stop` ends that, `DELETE` removes them                            |
+| `GET /replies/:code`                          | The page behind the link in an SMS                                                                        |
+| `POST /replies/:code`                         | Takes the answer of the person who got the SMS                                                            |
 
 ### For a Super Admin
 
@@ -175,12 +183,13 @@ These need the role and an authenticator app. What moves money, opens something 
 | `POST /admin/customers/:id/payout`       | Asks money back for a customer who cannot do it themselves                                    |
 | `POST /admin/customers/:id/close`        | Closes the account for a customer. `/campaigns/cancel` stops what they have going             |
 | `PUT /admin/customers/:id/phone`         | Another mobile number, with the password. `/name` and `/email` work the same                  |
-| `PUT /admin/customers/:id/prices`        | Prices of their own                                                                           |
+| `PUT /admin/customers/:id/prices`        | Prices and a monthly fee of their own                                                         |
 | `PUT /admin/customers/:id/sender`        | The name their SMS may go out under                                                           |
 | `GET /admin/customers/:id/messages`      | The texts they sent in the last 30 days, without numbers and codes                            |
 | `POST /admin/customers/:id/links/forget` | Campaigns with this link are held again                                                       |
 | `POST /admin/customers/:id/app-off`      | For someone who lost their authenticator app                                                  |
 | `PUT /admin/prices`                      | New prices for everyone, from the next midnight in Bangladesh                                 |
+| `GET /admin/news`                        | Notices to customers. `POST` writes one, `/:id/end` takes it away                             |
 | `GET /admin/log`                         | Who did what, when and from where                                                             |
 | `GET /admin/log/file`                    | The newest 5,000 of them, for the Excel file                                                  |
 
