@@ -74,7 +74,8 @@ describe("prices", () => {
   const save = async (admin: Browser, form: object = {}) =>
     (await admin.change("/admin/prices", { SMS, BRAND_SMS, CALL_MINUTE, password: PASSWORD, ...form })).body.code;
   const agree = async (admin: Browser, businessId: string, own: object) =>
-    (await admin.change(`/admin/customers/${businessId}/prices`, { SMS: null, BRAND_SMS: null, CALL_MINUTE: null, monthFee: null, ...own, password: PASSWORD })).body.code;
+    (await admin.change(`/admin/customers/${businessId}/prices`, { SMS: null, BRAND_SMS: null, CALL_MINUTE: null, monthFee: null, ...own, password: PASSWORD }))
+      .body.code;
   const prices = async (admin: Browser) => (await admin.read("/admin/prices")).body.data as PriceView[];
 
   it("start at midnight, are shown to customers before, and can be changed until then", async () => {
