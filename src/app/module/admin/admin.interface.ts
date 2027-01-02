@@ -70,6 +70,8 @@ export interface CustomerDetail extends CustomerView {
   /** Until when a closed account can be opened again. What it held is deleted after that. */
   reopenUntil: Date | null;
   owner: { name: string; phone: string; email: string; emailVerified: boolean; appOn: boolean };
+  /** Who else can log in to this account */
+  team: { name: string; phone: string; maySend: boolean; joinedAt: Date }[];
   /** The last changes of the balance */
   entries: { id: string; kind: WalletEntryKind; amount: Taka; balanceAfter: Taka; createdAt: Date }[];
 }

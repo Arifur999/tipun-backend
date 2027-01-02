@@ -90,7 +90,7 @@ export async function findCustomer(id: string) {
 
 async function get(id: string): Promise<CustomerDetail> {
   const { business, owner } = await findCustomer(id);
-  const [[view], prices, papers, liveKeys, entries, canGoBack, payout, openCampaigns] = await Promise.all([
+  const [[view], prices, papers, liveKeys, entries, canGoBack, payout, openCampaigns, team] = await Promise.all([
     viewsOf([business]),
     Promise.all(
       SERVICES.map(async (service) => ({ service, usual: (await usualRate(service)).sell.toFixed(2), own: business[OWN_PRICE[service]]?.toFixed(2) ?? null })),
@@ -101,6 +101,7 @@ async function get(id: string): Promise<CustomerDetail> {
     refundable(id),
     prisma.payout.findFirst({ where: { businessId: id, status: "WAITING" } }),
     prisma.campaign.count({ where: { businessId: id, status: { in: ["REVIEW", "ACTIVE", "PAUSED"] }, settledAt: null } }),
+    prisma.businessMember.findMany({ where: { businessId: id, role: "STAFF" }, include: { user: true }, orderBy: { createdAt: "asc" } }),
   ]);
   return {
     ...(view as CustomerView),
@@ -124,6 +125,7 @@ async function get(id: string): Promise<CustomerDetail> {
       emailVerified: owner.emailVerified,
       appOn: owner.twoFactor?.verified ?? false,
     },
+    team: team.map(({ user, maySend, createdAt }) => ({ name: user.name, phone: user.oldPhone ?? user.phone, maySend, joinedAt: createdAt })),
     entries: entries.map(({ id: entryId, kind, amount, balanceAfter, createdAt }) => ({
       ...{ id: entryId, kind, createdAt },
       amount: amount.toFixed(2),
