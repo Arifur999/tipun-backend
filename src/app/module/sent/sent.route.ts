@@ -1,7 +1,7 @@
 import { Router } from "express";
 import status from "http-status";
 import { z } from "zod";
-import { checkCustomer } from "../../middleware/checkCustomer.js";
+import { checkTeam } from "../../middleware/checkCustomer.js";
 import { webOnly } from "../../middleware/webOnly.js";
 import catchAsync from "../../shared/catchAsync.js";
 import { metaOf, readFind, readPaging, readTab } from "../../shared/paging.js";
@@ -21,7 +21,7 @@ const list = catchAsync(async (req, res) => {
 
 const router = Router();
 
-router.use(webOnly, checkCustomer);
+router.use(webOnly, checkTeam);
 router.get("/", list);
 
 export const SentRoutes = router;

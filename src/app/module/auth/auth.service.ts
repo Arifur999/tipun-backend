@@ -159,6 +159,7 @@ async function whoIs(visitor: Visitor): Promise<Login | null> {
           kind: first.business.kind,
           level: first.business.level,
           role: first.role,
+          maySend: first.role === "OWNER" || first.maySend,
           senderName: first.business.senderName,
         }
       : null,

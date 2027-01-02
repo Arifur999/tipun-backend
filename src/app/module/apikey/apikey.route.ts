@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { checkCustomer } from "../../middleware/checkCustomer.js";
+import { checkOwner } from "../../middleware/checkCustomer.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { webOnly } from "../../middleware/webOnly.js";
 import { ApiKeyController } from "./apikey.controller.js";
@@ -7,7 +7,7 @@ import { ApiKeyValidation } from "./apikey.validation.js";
 
 const router = Router();
 
-router.use(webOnly, checkCustomer);
+router.use(webOnly, checkOwner);
 
 router.get("/", ApiKeyController.keys);
 router.post("/", validateRequest(ApiKeyValidation.create), ApiKeyController.create);

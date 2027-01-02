@@ -48,6 +48,7 @@ model Business {
   updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
 
   members    BusinessMember[]
+  invites    TeamInvite[]
   activity   ActivityLog[]
   wallet     WalletEntry[]
   recharges  Recharge[]
@@ -74,6 +75,8 @@ model BusinessMember {
   businessId String     @db.Uuid
   userId     String     @db.Uuid
   role       MemberRole
+  /// Start campaigns, order by area and so on. Always true for the owner, who decides it for everyone else.
+  maySend    Boolean    @default(false)
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -82,4 +85,24 @@ model BusinessMember {
   @@unique([businessId, userId])
   @@index([userId])
   @@map("business_members")
+}
+
+/// Someone the owner wants in the team. It is gone once they joined, or two days later.
+model TeamInvite {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  businessId String   @db.Uuid
+  name       String
+  /// +8801XXXXXXXXX
+  phone      String
+  maySend    Boolean
+  /// Of the token in their link. Empty when this number has an account already, so there is no link.
+  tokenHash  String?  @unique
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, phone])
+  @@index([expiresAt])
+  @@map("team_invites")
 }

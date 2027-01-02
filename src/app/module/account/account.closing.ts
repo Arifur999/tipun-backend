@@ -56,9 +56,8 @@ export async function closeAccount({ businessId, by, reason, visitor }: Closing)
   await tellOwner(businessId, "SMS about a closed account", (language) => smsText.accountClosed(language, REOPEN_DAYS));
 }
 
-/** By the customer. Only the owner can, and only with the password. */
+/** By the owner, and only with the password. */
 export async function closeMine(password: string, me: Customer, visitor: Visitor) {
-  if (me.business.role !== "OWNER") throw new AppError("NOT_ALLOWED");
   await requirePassword(password, me, visitor);
   await closeAccount({ businessId: me.business.id, by: me, visitor });
 }

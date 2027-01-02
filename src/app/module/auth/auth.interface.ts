@@ -48,6 +48,8 @@ export interface Me {
     kind: BusinessKind;
     level: AccountLevel;
     role: MemberRole;
+    /** Spend the balance and send to people. Always true for the owner. */
+    maySend: boolean;
     /** The name their SMS may go out under, once we have turned it on */
     senderName: string | null;
   } | null;

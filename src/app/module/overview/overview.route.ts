@@ -1,6 +1,6 @@
 import { Router } from "express";
 import status from "http-status";
-import { checkCustomer } from "../../middleware/checkCustomer.js";
+import { checkTeam } from "../../middleware/checkCustomer.js";
 import { webOnly } from "../../middleware/webOnly.js";
 import catchAsync from "../../shared/catchAsync.js";
 import sendResponse from "../../shared/sendResponse.js";
@@ -13,7 +13,7 @@ const overview = catchAsync(async (_req, res) => {
 
 const router = Router();
 
-router.use(webOnly, checkCustomer);
+router.use(webOnly, checkTeam);
 router.get("/", overview);
 
 export const OverviewRoutes = router;

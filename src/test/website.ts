@@ -128,7 +128,11 @@ async function newPerson({ appOn = false, ...more }: Partial<Prisma.UserCreateIn
 
 /** All papers of this customer are checked already, unless a test wants another level. */
 export const newCustomer = (kind: "OWN_BUSINESS" | "SOFTWARE_COMPANY" = "OWN_BUSINESS", level: AccountLevel = "FULL") =>
-  newPerson({ memberships: { create: { role: "OWNER", business: { create: { name: "Nusrat Fashion", kind, level } } } } });
+  newPerson({ memberships: { create: { role: "OWNER", maySend: true, business: { create: { name: "Nusrat Fashion", kind, level } } } } });
+
+/** Someone the owner took into the team */
+export const newStaff = (businessId: string, { maySend = false } = {}) =>
+  newPerson({ name: "Rakib", memberships: { create: { role: "STAFF", maySend, business: { connect: { id: businessId } } } } });
 
 /** A Super Admin with an authenticator app */
 export const newAdmin = ({ appOn = true } = {}) => newPerson({ name: "Sadia", role: "SUPER_ADMIN", appOn });

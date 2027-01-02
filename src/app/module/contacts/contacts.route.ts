@@ -1,5 +1,5 @@
 import express, { Router } from "express";
-import { checkCustomer } from "../../middleware/checkCustomer.js";
+import { checkTeam } from "../../middleware/checkCustomer.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { webOnly } from "../../middleware/webOnly.js";
 import { ContactController } from "./contacts.controller.js";
@@ -7,7 +7,7 @@ import { ContactValidation } from "./contacts.validation.js";
 
 const router = Router();
 
-router.use(webOnly, checkCustomer);
+router.use(webOnly, checkTeam);
 // A list of 10,000 people is large. It is read only after we know who sends it.
 router.use(express.json({ limit: "3mb" }));
 

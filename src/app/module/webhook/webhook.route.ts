@@ -1,7 +1,7 @@
 import { Router, type Response } from "express";
 import status from "http-status";
 import { z } from "zod";
-import { checkCustomer } from "../../middleware/checkCustomer.js";
+import { checkOwner } from "../../middleware/checkCustomer.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { webOnly } from "../../middleware/webOnly.js";
 import catchAsync from "../../shared/catchAsync.js";
@@ -60,7 +60,7 @@ const again = catchAsync(async (req, res) => {
 
 const router = Router();
 
-router.use(webOnly, checkCustomer);
+router.use(webOnly, checkOwner);
 router.get("/", webhook);
 router.put("/", validateRequest(webhookBody), save);
 router.delete("/", remove);
