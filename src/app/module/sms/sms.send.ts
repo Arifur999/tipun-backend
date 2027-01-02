@@ -10,6 +10,7 @@ import { giveBack, spend } from "../apikey/apikey.spend.js";
 import { checkDailySms } from "../kyc/kyc.level.js";
 import { findQuiet } from "../safety/safety.quiet.js";
 import { spendToday, unspendToday } from "../safety/safety.spend.js";
+import { takeFee } from "../wallet/wallet.fee.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { tell } from "../webhook/webhook.events.js";
 import { refOf } from "./sms.ref.js";
@@ -91,9 +92,10 @@ interface Payment {
 
 /**
  * Takes the price of SMS that were just written down. Refuses it while the customer has stopped all sending,
- * and when it is more than they may send or want to spend on one day.
+ * and when it is more than they may send or want to spend on one day. The first one of a month takes the monthly fee along.
  */
 export async function payFor(tx: Tx, { businessId, price, reference, plannedFor }: Payment) {
+  await takeFee(tx, businessId);
   await moveMoney(tx, { businessId, kind: "SMS", amount: price.negated(), reference });
   await spendToday(tx, businessId, price);
   await checkDailySms(tx, businessId, plannedFor);

@@ -11,6 +11,7 @@ import { checkDailyCalls } from "../kyc/kyc.level.js";
 import { saveReply, stopPerson } from "../reply/reply.save.js";
 import { findQuiet } from "../safety/safety.quiet.js";
 import { spendToday, unspendToday } from "../safety/safety.spend.js";
+import { takeFee } from "../wallet/wallet.fee.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { tell } from "../webhook/webhook.events.js";
 import { CAMPAIGN_KEYS, keysOf } from "./call.keys.js";
@@ -20,8 +21,9 @@ const MINUTE = 60_000;
 /** How long a call of a customer's software may wait for a free line */
 const MAX_WAIT = 5 * MINUTE;
 
-/** Takes the most that calls can cost. They have to be written down already. */
+/** Takes the most that calls can cost, and the monthly fee if they are the first thing in a month. They have to be written down already. */
 export async function payForCalls(tx: Tx, businessId: string, price: Prisma.Decimal, reference: string) {
+  await takeFee(tx, businessId);
   await moveMoney(tx, { businessId, kind: "CALL", amount: price.negated(), reference });
   await spendToday(tx, businessId, price);
 }

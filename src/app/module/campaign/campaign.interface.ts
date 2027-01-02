@@ -17,9 +17,11 @@ export interface PriceView {
   /** SMS per person. A long name can make one person's SMS longer than another's. */
   minParts: number;
   maxParts: number;
-  /** The SMS and the calls together, and only the calls if everyone has to be called */
+  /** Everything together, and only the calls if everyone has to be called */
   total: Taka;
   callTotal: Taka;
+  /** The monthly fee, if this is the first thing they send in a month. Mostly "0.00". */
+  fee: Taka;
   balance: Taka;
   /** When it was saved like this. Starting it with this time starts exactly what the customer saw, and not what someone else wrote since. */
   savedAt: Date;

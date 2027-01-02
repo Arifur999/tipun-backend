@@ -11,6 +11,7 @@ import { payForCalls } from "../call/call.send.js";
 import { payFor, totalOf } from "../sms/sms.send.js";
 import { unspendToday } from "../safety/safety.spend.js";
 import { requireSend } from "../team/team.rights.js";
+import { takeFee } from "../wallet/wallet.fee.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { checkSender, findMine, forbidWrong, requireAhead, writeAll } from "./campaign.draft.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
@@ -80,6 +81,7 @@ async function start(id: string, { maxCost, savedAt }: StartInput, me: Customer,
       }
       await logActivity({ action: "campaign.started", userId: me.id, businessId, visitor }, tx);
       // Last, so the balance is locked for as short as possible
+      if (total.plus(await takeFee(tx, businessId)).greaterThan(maxCost)) throw new AppError("PRICE_CHANGED");
       await payFor(tx, { businessId, price: smsTotal, reference: `campaign:${id}`, plannedFor: sendingDay(startAt) });
       if (call) await payForCalls(tx, businessId, callTotal, `campaign-calls:${id}`);
       if (await isFarMore(tx, businessId)) await tx.campaign.update({ where: { id }, data: { ...review, doubts: [...doubts, "MANY"] } });

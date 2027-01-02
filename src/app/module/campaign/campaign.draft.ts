@@ -9,6 +9,7 @@ import { countTry } from "../../lib/throttle.js";
 import type { Customer } from "../auth/auth.interface.js";
 import { priceOf, sendOne, smsRate, totalOf } from "../sms/sms.send.js";
 import { countParts, fillIn, hasLink } from "../sms/sms.text.js";
+import { feeOf } from "../wallet/wallet.fee.js";
 import { forbidHarm, forbidScam } from "../watch/watch.flag.js";
 import type { PriceView } from "./campaign.interface.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
@@ -58,7 +59,10 @@ export async function findMine(id: string, me: Customer) {
 async function priceView(draft: Campaign, me: Customer): Promise<PriceView> {
   const { messages, stopped, total, callTotal } = await writeAll(draft);
   const parts = messages.map((message) => message.parts);
-  const { balance } = await prisma.business.findUniqueOrThrow({ where: { id: me.business.id }, select: { balance: true } });
+  const [{ balance }, fee] = await Promise.all([
+    prisma.business.findUniqueOrThrow({ where: { id: me.business.id }, select: { balance: true } }),
+    feeOf(me.business.id),
+  ]);
   return {
     id: draft.id,
     startAt: draft.startAt,
@@ -66,8 +70,9 @@ async function priceView(draft: Campaign, me: Customer): Promise<PriceView> {
     stopped,
     minParts: parts.reduce((least, count) => Math.min(least, count), parts[0] ?? 0),
     maxParts: parts.reduce((most, count) => Math.max(most, count), 0),
-    total: total.toFixed(2),
+    total: total.plus(fee.due).toFixed(2),
     callTotal: callTotal.toFixed(2),
+    fee: fee.due.toFixed(2),
     balance: balance.toFixed(2),
     savedAt: draft.updatedAt,
   };
