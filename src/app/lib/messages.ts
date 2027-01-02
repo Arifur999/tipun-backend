@@ -58,7 +58,7 @@ export const smsText = {
       ? "Tipun: একটা ক্যাম্পেইন সময়মতো যায়নি। এখনো চাইলে প্যানেলে চালু করুন।"
       : "Tipun: a campaign did not go out in time and is paused. If you still want to send it, start it in your panel.",
   campaignRefused: (language: Language, reason: string) =>
-    language === "bn" ? `Tipun: আপনার ক্যাম্পেইন পাঠানো হয়নি, টাকা ফেরত গেছে। ${reason}` : `Tipun: your campaign was not sent and the money is back. ${reason}`,
+    language === "bn" ? `Tipun: আপনার ক্যাম্পেইন পাঠানো হয়নি, দাম ফেরত গেছে। ${reason}` : `Tipun: your campaign was not sent and its cost is back. ${reason}`,
   /** With a reason we did not take the recording */
   voice: (language: Language, reason: string | null) => {
     if (language === "bn") return reason ? `Tipun: আপনার অডিওটা কলে ব্যবহার করা যাবে না। ${reason}` : "Tipun: আপনার অডিও ঠিক আছে। এখন কলে ব্যবহার করতে পারবেন।";
