@@ -31,7 +31,7 @@ const tabs = {
   all: {},
   shops: { kind: "OWN_BUSINESS" },
   companies: { kind: "SOFTWARE_COMPANY" },
-  ownprice: { OR: SERVICES.map((service) => ({ [OWN_PRICE[service]]: { not: null } })) },
+  ownprice: { OR: [{ monthFee: { not: null } }, ...SERVICES.map((service) => ({ [OWN_PRICE[service]]: { not: null } }))] },
   suspended: { suspendedAt: { not: null }, closedAt: null },
   closed: { closedAt: { not: null } },
   owed: async () => ({ id: { in: await closedWithMoney() } }),
@@ -107,6 +107,7 @@ async function get(id: string): Promise<CustomerDetail> {
     ...(view as CustomerView),
     createdAt: business.createdAt,
     prices,
+    monthFee: business.monthFee?.toFixed(2) ?? null,
     sender: { on: business.senderName, asked: openDetails<"PAPERS">(papers ?? undefined)?.senderName ?? null },
     stoppedAt: business.stoppedAt,
     heldAt: business.heldAt,
@@ -200,8 +201,8 @@ async function close(businessId: string, { reason, password }: CloseInput, admin
   await closeAccount({ businessId, by: admin, reason, visitor });
 }
 
-/** Prices we agreed on with this customer. Null goes back to the usual one. What is already in line keeps its old price. */
-async function setOwnPrices(id: string, { password, ...prices }: OwnPricesInput, admin: Me, visitor: Visitor) {
+/** Prices and a monthly fee we agreed on with this customer. Null goes back to the usual price, and is no fee. What is already in line keeps its old price. */
+async function setOwnPrices(id: string, { password, monthFee, ...prices }: OwnPricesInput, admin: Me, visitor: Visitor) {
   const { business } = await findCustomer(id);
   await countTry(ADMIN_LIMITS.change, admin.id);
   for (const service of SERVICES) {
@@ -210,11 +211,14 @@ async function setOwnPrices(id: string, { password, ...prices }: OwnPricesInput,
   }
   await requirePassword(password, admin, visitor);
   const textOf = (price: Prisma.Decimal | string | null) => (price === null ? "-" : new Prisma.Decimal(price).toFixed(2));
-  const changes = SERVICES.map((service) => ({ service, before: textOf(business[OWN_PRICE[service]]), after: textOf(prices[service]) }));
+  const changes = [
+    ...SERVICES.map((service) => ({ service, before: textOf(business[OWN_PRICE[service]]), after: textOf(prices[service]) })),
+    { service: "MONTH_FEE", before: textOf(business.monthFee), after: textOf(monthFee) },
+  ];
   const changed = changes.filter(({ before, after }) => before !== after);
   const note = changed.map(({ service, before, after }) => `${service} ${before} > ${after}`).join(", ") || undefined;
   await prisma.$transaction(async (tx) => {
-    await tx.business.update({ where: { id }, data: Object.fromEntries(SERVICES.map((service) => [OWN_PRICE[service], prices[service]])) });
+    await tx.business.update({ where: { id }, data: { monthFee, ...Object.fromEntries(SERVICES.map((service) => [OWN_PRICE[service], prices[service]])) } });
     await logActivity({ action: "price.agreed", userId: admin.id, businessId: id, note, visitor }, tx);
   });
 }

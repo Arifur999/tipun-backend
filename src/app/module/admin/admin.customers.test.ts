@@ -107,7 +107,7 @@ describe("suspending a customer", () => {
 
 describe("a price of their own", () => {
   const setPrice = async (admin: Browser, id: string, SMS: string | null, password = PASSWORD) =>
-    (await admin.change(`/admin/customers/${id}/prices`, { SMS, BRAND_SMS: null, CALL_MINUTE: null, password })).body.code;
+    (await admin.change(`/admin/customers/${id}/prices`, { SMS, BRAND_SMS: null, CALL_MINUTE: null, monthFee: null, password })).body.code;
 
   it("counts for the next SMS, and the customer sees it", async () => {
     const [{ browser: admin }, { browser, software, businessId }] = [await newAdmin(), await newSoftware()];

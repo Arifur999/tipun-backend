@@ -49,6 +49,8 @@ export interface CustomerDetail extends CustomerView {
   createdAt: Date;
   /** The usual price of each service, and the one we agreed on with them */
   prices: { service: PaidService; usual: Taka; own: Taka | null }[];
+  /** For every month in which they send something */
+  monthFee: Taka | null;
   /** The name their SMS may go out under, and the one they asked for with their papers */
   sender: { on: string | null; asked: string | null };
   stoppedAt: Date | null;

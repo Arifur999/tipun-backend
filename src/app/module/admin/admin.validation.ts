@@ -77,8 +77,8 @@ export const AdminValidation = {
     reason,
     password,
   }),
-  /** Null goes back to the usual price */
-  ownPrices: z.object({ SMS: price.nullable(), BRAND_SMS: price.nullable(), CALL_MINUTE: price.nullable(), password }),
+  /** Null goes back to the usual price, and is no monthly fee */
+  ownPrices: z.object({ SMS: price.nullable(), BRAND_SMS: price.nullable(), CALL_MINUTE: price.nullable(), monthFee: price.nullable(), password }),
   prices: z.object({ SMS: rate, BRAND_SMS: rate, CALL_MINUTE: rate, password }),
   /** What an order by area would cost the customer, and what the supplier takes from us for it */
   areaOffer: z
