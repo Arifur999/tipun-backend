@@ -6,6 +6,7 @@ import { tellAdmins } from "./app/module/admin/admin.notice.js";
 import { callWaiting } from "./app/module/call/call.send.js";
 import { callDue } from "./app/module/campaign/campaign.caller.js";
 import { sendDue } from "./app/module/campaign/campaign.sender.js";
+import { mailNews } from "./app/module/news/news.mail.js";
 import { sendWaiting } from "./app/module/sms/sms.send.js";
 import { LowBalance } from "./app/module/wallet/wallet.low.js";
 import { RechargeService } from "./app/module/wallet/wallet.recharge.js";
@@ -52,6 +53,7 @@ const rounds = [
   keepDoing("Sending waiting SMS", sendWaiting),
   keepDoing("Making waiting calls", callWaiting),
   keepDoing("Telling webhooks", deliverDue),
+  keepDoing("Mailing notices", () => mailNews()),
 ];
 
 /** Lets running requests, SMS, calls and webhooks finish before the process ends, for example during a deploy. */

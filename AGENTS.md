@@ -69,6 +69,7 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - Bodies are at most 20 kB. A module that needs more reads its own body after the login check, like `module/contacts` and `module/kyc`.
 - Only `payment.check` decides whether something was paid, never what comes back through a browser. A payment that was counted for another recharge makes this one `FAILED`, without an amount.
 - The owner hears about a low balance once (`wallet.low.ts`, and `nowEnough` in `moveMoney` starts it again), and Super Admins about waiting work at most once an hour (`admin.notice.ts`). Something new that waits for them belongs in `whatWaits`.
+- A notice to every customer (`module/news`) goes out by mail in rounds. `mailNews` takes the next few owners on before it sends anything, so nobody gets two mails.
 - Ids are `uuid(7)`, times are `Timestamptz(3)`, money is `Decimal`, tables are snake_case and plural.
 - Migrations only add. Never edit one that is on `main`, never `db push` or reset a shared database. Once customers use it, an index on a big table (`sms`, `calls`, `activity_logs`, `wallet_entries`) is made with `CREATE INDEX CONCURRENTLY` in a migration of its own, or nothing can be sent while it is built.
 - This repo is public. No password, API key, `.env` file or customer data in a commit.

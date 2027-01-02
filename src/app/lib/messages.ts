@@ -167,6 +167,12 @@ export function workMail(language: Language, waiting: Record<Work, number>, url:
   return { subject: language === "bn" ? "Tipun: কাজ অপেক্ষায় আছে" : "Tipun: work is waiting for you", text };
 }
 
+/** What we tell every customer. The words are ours, written by a Super Admin. */
+export const newsMail = (language: Language, { title, text }: { title: string; text: string }) => ({
+  subject: title,
+  text: `${text}\n\n${language === "bn" ? "আপনার Tipun অ্যাকাউন্ট আছে বলে এই মেইল পেয়েছেন।" : "You get this mail because you have a Tipun account."}`,
+});
+
 /** To the old address, so a thief cannot quietly take an account over */
 export const emailChangedMail = (language: Language, newEmail: string) =>
   language === "bn"
