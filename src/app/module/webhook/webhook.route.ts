@@ -5,10 +5,12 @@ import { checkCustomer } from "../../middleware/checkCustomer.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { webOnly } from "../../middleware/webOnly.js";
 import catchAsync from "../../shared/catchAsync.js";
+import { metaOf, readPaging } from "../../shared/paging.js";
 import sendResponse from "../../shared/sendResponse.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { password } from "../account/account.validation.js";
 import { mayOpen } from "./webhook.address.js";
+import { MissedService } from "./webhook.messages.js";
 import { WebhookService } from "./webhook.service.js";
 
 const webhookBody = z.object({
@@ -46,6 +48,16 @@ const remove = catchAsync(async (_req, res) => {
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Webhook removed" });
 });
 
+const missed = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { messages: data, total } = await MissedService.list(customerOf(res), paging);
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "Messages that did not arrive", data, meta: metaOf(paging, total) });
+});
+
+const again = catchAsync(async (req, res) => {
+  sendResponse(res, { httpStatus: status.OK, success: true, message: "On its way again", data: await MissedService.again(req.body.id, customerOf(res)) });
+});
+
 const router = Router();
 
 router.use(webOnly, checkCustomer);
@@ -54,5 +66,8 @@ router.put("/", validateRequest(webhookBody), save);
 router.delete("/", remove);
 router.post("/secret", validateRequest(z.object({ password })), changeSecret);
 router.post("/test", test);
+router.get("/missed", missed);
+// Without an id all of them
+router.post("/missed/again", validateRequest(z.object({ id: z.uuid().nullable() })), again);
 
 export const WebhookRoutes = router;

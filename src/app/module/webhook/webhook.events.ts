@@ -9,6 +9,8 @@ import { bring, isFine } from "./webhook.request.js";
 
 /** Minutes until the next try. Together a bit less than a day, then we stop. */
 const WAITS = [1, 5, 30, 120, 360, 720];
+/** A claimed message comes up again after so long, in case the server stopped while it brought it */
+export const CLAIM_MINUTES = 5;
 /** One round takes this many messages of a customer */
 const PER_CUSTOMER = 20;
 /** So many customers at the same time, so slow servers cannot use up all our connections */
@@ -45,7 +47,7 @@ export const bringTest = (webhook: Webhook) => bringTo(webhook, { id: randomUUID
 
 /** Takes the next messages and moves their turn, so another server does not send the same ones and a crash only delays them. */
 const claim = (businessId: string) => prisma.$queryRaw<WebhookEvent[]>`
-  UPDATE webhook_events SET attempts = attempts + 1, "nextAt" = now() + interval '5 minutes' WHERE id IN (
+  UPDATE webhook_events SET attempts = attempts + 1, "nextAt" = now() + ${CLAIM_MINUTES}::int * interval '1 minute' WHERE id IN (
     SELECT id FROM webhook_events WHERE "businessId" = ${businessId}::uuid AND status = 'WAITING' AND "nextAt" <= now()
     ORDER BY id LIMIT ${PER_CUSTOMER} FOR UPDATE SKIP LOCKED
   ) RETURNING *`;
@@ -61,7 +63,7 @@ async function deliver(webhook: Webhook, event: WebhookEvent) {
     : wait === undefined
       ? { status: "FAILED" as const }
       : { nextAt: new Date(Date.now() + wait * 60_000) };
-  await surely(`Webhook message ${event.id}`, () => prisma.webhookEvent.updateMany({ where: { id: event.id }, data: after }));
+  await surely(`Webhook message ${event.id}`, () => prisma.webhookEvent.updateMany({ where: { id: event.id }, data: { ...after, lastStatus: status } }));
 }
 
 /** Customers whose server is being called right now. A slow one makes only its own messages wait. */

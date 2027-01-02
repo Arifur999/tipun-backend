@@ -9,7 +9,7 @@ import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
 import { giveUpOnStuck } from "../sms/sms.send.js";
 import { deliverDue } from "./webhook.events.js";
-import { WEBHOOK_LIMITS } from "./webhook.service.js";
+import { WEBHOOK_LIMITS } from "./webhook.limits.js";
 
 /** The server of a customer. It keeps what it gets and answers what a test wants. */
 let got: { headers: IncomingHttpHeaders; body: string; path: string }[] = [];
@@ -191,6 +191,56 @@ describe("telling a customer's server", () => {
     expect(got).toHaveLength(7);
     expect(new Set(got.map(({ headers }) => headers["x-event-id"])).size).toBe(1);
     expect(await prisma.webhookEvent.findMany({ where: { businessId }, select: { status: true } })).toEqual([{ status: "FAILED" }]);
+  });
+
+  describe("messages that did not arrive", () => {
+    const give = (businessId: string, data: object) =>
+      prisma.webhookEvent.create({ data: { businessId, body: JSON.stringify({ event: "sms.sent", id: "sms_1", to: "01712345678" }), attempts: 7, ...data } });
+
+    it("are listed with the answer, and go out again when the customer says so", async () => {
+      const { software, browser } = await newSoftware("TEST");
+      await save(browser);
+      answer = 500;
+      await software.send("/sms", parcel);
+      expect((await browser.read("/webhook/missed")).body.data).toEqual([]);
+      await round();
+      const { data } = (await browser.read("/webhook/missed")).body;
+      expect(data).toMatchObject([{ event: "sms.sent", to: "01712345678", lastStatus: 500, nextAt: expect.any(String) }]);
+      expect((await browser.read("/webhook")).body.data.missed).toBe(1);
+      // We try again in a minute anyway, and it could be on its way right now
+      expect((await browser.write("/webhook/missed/again", { id: data[0].id })).body.code).toBe("ALREADY_DONE");
+
+      await prisma.webhookEvent.update({ where: { id: data[0].id }, data: { status: "FAILED" } });
+      answer = 200;
+      expect((await browser.write("/webhook/missed/again", { id: data[0].id })).body.data).toEqual({ count: 1 });
+      await round();
+      expect(new Set(got.map(({ headers }) => headers["x-event-id"])).size).toBe(1);
+      expect(got).toHaveLength(2);
+      expect((await browser.read("/webhook/missed")).body.data).toEqual([]);
+    });
+
+    it("all go out at once, and have all their tries again", async () => {
+      const { browser, businessId } = await newCustomer();
+      await save(browser);
+      const tomorrow = new Date(Date.now() + 86_400_000);
+      await Promise.all([give(businessId, { status: "FAILED" }), give(businessId, { nextAt: tomorrow }), give(businessId, { status: "DELIVERED" })]);
+      answer = 503;
+      expect((await browser.write("/webhook/missed/again", { id: null })).body.data).toEqual({ count: 2 });
+      await round();
+      expect(got).toHaveLength(2);
+      const left = { status: "WAITING" as const, attempts: 1, lastStatus: 503 };
+      expect(await prisma.webhookEvent.findMany({ where: { businessId, NOT: { status: "DELIVERED" } } })).toMatchObject([left, left]);
+    });
+
+    it("belong to one customer", async () => {
+      const [one, two] = [await newCustomer(), await newCustomer()];
+      await save(one.browser);
+      await save(two.browser);
+      const { id } = await give(one.businessId, { status: "FAILED" });
+      expect((await two.browser.read("/webhook/missed")).body.data).toEqual([]);
+      for (const other of [id, null]) expect((await two.browser.write("/webhook/missed/again", { id: other })).body.code).toBe("ALREADY_DONE");
+      expect(await prisma.webhookEvent.findUnique({ where: { id } })).toMatchObject({ status: "FAILED" });
+    });
   });
 
   it("does not bring the same message twice when two servers look at the same moment", async () => {

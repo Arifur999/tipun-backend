@@ -1,19 +1,15 @@
 import AppError from "../../errorHelpers/AppError.js";
 import { logActivity } from "../../lib/activity.js";
 import { prisma } from "../../lib/prisma.js";
-import { countTry, type Limit } from "../../lib/throttle.js";
+import { countTry } from "../../lib/throttle.js";
 import { seal, unseal } from "../../utils/seal.js";
 import { randomText } from "../../utils/secrets.js";
 import { requirePassword } from "../account/account.password.js";
 import type { Customer, Visitor } from "../auth/auth.interface.js";
 import { aboutWebhook, bringTest } from "./webhook.events.js";
 import type { NewSecret, WebhookView } from "./webhook.interface.js";
-
-/** Counted per business */
-export const WEBHOOK_LIMITS = {
-  change: { name: "webhook:change", max: 30, minutes: 60 },
-  test: { name: "webhook:test", max: 20, minutes: 10 },
-} satisfies Record<string, Limit>;
+import { WEBHOOK_LIMITS } from "./webhook.limits.js";
+import { countMissed } from "./webhook.messages.js";
 
 const DAY = 86_400_000;
 
@@ -30,7 +26,8 @@ async function get(me: Customer): Promise<WebhookView | null> {
   if (!webhook) return null;
   const { url, secret, oldSecretUntil, lastStatus, lastAt } = webhook;
   const ending = unseal(secret, aboutWebhook(me.business.id)).slice(-4);
-  return { url, ending, oldSecretUntil: oldSecretUntil && oldSecretUntil > new Date() ? oldSecretUntil : null, lastStatus, lastAt };
+  const missed = await countMissed(me.business.id);
+  return { url, ending, oldSecretUntil: oldSecretUntil && oldSecretUntil > new Date() ? oldSecretUntil : null, lastStatus, lastAt, missed };
 }
 
 /** The first address comes with a secret. A later one keeps it. It needs the password, because the numbers of people go there. */
