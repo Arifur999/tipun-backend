@@ -94,6 +94,8 @@ model WebhookEvent {
   body       String
   status     WebhookEventStatus @default(WAITING)
   attempts   Int                @default(0)
+  /// What the customer's server answered to the last try. Empty when it did not answer, or was not asked yet.
+  lastStatus Int?
   nextAt     DateTime           @default(now()) @db.Timestamptz(3)
   createdAt  DateTime           @default(now()) @db.Timestamptz(3)
 
