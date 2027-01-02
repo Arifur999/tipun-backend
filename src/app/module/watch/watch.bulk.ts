@@ -8,7 +8,7 @@ import { rulesMetBy, sitesIn } from "../sms/sms.rules.js";
 
 /** So many times in a day, and a text that would hold a campaign back is worth a look */
 const DOUBTFUL = 100;
-/** So many times, and any text is */
+/** So many times, and any text is. Every further thousand looks again, in case writing it down failed. */
 const MANY = 1000;
 /** Only counts, and never refuses anything */
 export const SAME_TEXT: Limit = { name: "watch:same", max: Infinity, minutes: 24 * 60 };
@@ -35,7 +35,7 @@ interface Sent {
 async function count({ businessId, apiKeyId, text }: Sent) {
   const shape = shapeOf(text);
   const times = await countTry(SAME_TEXT, `${businessId}:${shape}`);
-  if (times !== DOUBTFUL && times !== MANY) return;
+  if (times !== DOUBTFUL && times % MANY !== 0) return;
   const [{ rulesOff }, { knownLinks }] = await Promise.all([
     readPlatform(),
     prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { knownLinks: true } }),
