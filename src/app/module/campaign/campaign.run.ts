@@ -10,10 +10,12 @@ import { requireVerified } from "../kyc/kyc.level.js";
 import { payForCalls } from "../call/call.send.js";
 import { payFor, totalOf } from "../sms/sms.send.js";
 import { unspendToday } from "../safety/safety.spend.js";
+import { requireSend } from "../team/team.rights.js";
 import { moveMoney } from "../wallet/wallet.money.js";
 import { checkSender, findMine, forbidWrong, requireAhead, writeAll } from "./campaign.draft.js";
 import { CAMPAIGN_LIMITS } from "./campaign.limits.js";
 import { doubtsAbout, isFarMore } from "./campaign.rules.js";
+import type { StartInput } from "./campaign.validation.js";
 
 /** A campaign that calls needs a recording we have listened to. It cannot be deleted while the campaign starts. */
 async function requireVoice(tx: Tx, { voiceId }: Campaign) {
@@ -33,10 +35,12 @@ export async function dropWaiting(tx: Tx, campaignId: string) {
  * Starts a draft: writes every SMS and every call down and takes the most it can cost from the balance, all or nothing.
  * Pressing start twice starts it once, because only a draft can start. One that looks like spam waits until a Super Admin has read it.
  */
-async function start(id: string, maxCost: string, me: Customer, visitor: Visitor) {
+async function start(id: string, { maxCost, savedAt }: StartInput, me: Customer, visitor: Visitor) {
   const businessId = me.business.id;
   const draft = await findMine(id, me);
   if (draft.status !== "DRAFT") return;
+  // Someone else in the team wrote something else since
+  if (savedAt && savedAt.getTime() !== draft.updatedAt.getTime()) throw new AppError("PRICE_CHANGED");
   requireVerified(me.business);
   checkSender(draft, me);
   requireAhead(draft.startAt);
@@ -87,6 +91,7 @@ async function start(id: string, maxCost: string, me: Customer, visitor: Visitor
 /** Pauses a campaign or lets it go on. What the supplier already has still goes out. */
 async function move(id: string, to: "PAUSED" | "ACTIVE", me: Customer) {
   const from = to === "PAUSED" ? "ACTIVE" : "PAUSED";
+  if (to === "ACTIVE") requireSend(me);
   await findMine(id, me);
   await prisma.campaign.updateMany({ where: { id, status: from, settledAt: null }, data: { status: to } });
 }

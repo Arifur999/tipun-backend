@@ -21,6 +21,8 @@ export interface PriceView {
   total: Taka;
   callTotal: Taka;
   balance: Taka;
+  /** When it was saved like this. Starting it with this time starts exactly what the customer saw, and not what someone else wrote since. */
+  savedAt: Date;
 }
 
 export interface CampaignView {

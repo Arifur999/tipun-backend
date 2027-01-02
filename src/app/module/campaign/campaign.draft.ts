@@ -69,6 +69,7 @@ async function priceView(draft: Campaign, me: Customer): Promise<PriceView> {
     total: total.toFixed(2),
     callTotal: callTotal.toFixed(2),
     balance: balance.toFixed(2),
+    savedAt: draft.updatedAt,
   };
 }
 

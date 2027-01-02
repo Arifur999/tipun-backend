@@ -24,8 +24,16 @@ const campaign = z.object({
 export const CampaignValidation = {
   campaign,
   /** The most the customer agreed to pay, as the price page showed it */
-  start: z.object({ maxCost: z.string().regex(/^\d{1,10}\.\d{2}$/) }),
+  start: z.object({
+    maxCost: z.string().regex(/^\d{1,10}\.\d{2}$/),
+    /** `savedAt` of the price they saw */
+    savedAt: z.iso
+      .datetime()
+      .transform((time) => new Date(time))
+      .optional(),
+  }),
   move: z.object({ to: z.enum(["PAUSED", "ACTIVE"]) }),
 };
 
+export type StartInput = z.output<typeof CampaignValidation.start>;
 export type CampaignInput = z.output<typeof campaign>;

@@ -37,7 +37,7 @@ const test = catchAsync(async (req, res) => {
 });
 
 const start = catchAsync(async (req, res) => {
-  await RunService.start(readId(req), req.body.maxCost, customerOf(res), visitorOf(res));
+  await RunService.start(readId(req), req.body, customerOf(res), visitorOf(res));
   sendResponse(res, { httpStatus: status.OK, success: true, message: "Campaign started" });
 });
 
