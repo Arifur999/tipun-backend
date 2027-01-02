@@ -30,11 +30,11 @@ async function list({ business }: Customer, { take, skip }: Paging) {
 
 /**
  * Brings one of them again right now, or all of them, with the full number of tries. One whose turn comes within a few minutes is left
- * alone: it may be on its way at this moment, and would arrive twice.
+ * alone: it may be on its way at this moment, and would arrive twice. The minute more is for a clock that is not quite like the one of the database.
  */
 async function again(id: string | null, { business }: Customer) {
   await countTry(WEBHOOK_LIMITS.again, business.id);
-  const soon = new Date(Date.now() + CLAIM_MINUTES * 60_000);
+  const soon = new Date(Date.now() + (CLAIM_MINUTES + 1) * 60_000);
   const { count } = await prisma.webhookEvent.updateMany({
     where: { businessId: business.id, ...(id && { id }), OR: [{ status: "FAILED" }, { status: "WAITING", attempts: { gt: 0 }, nextAt: { gt: soon } }] },
     data: { status: "WAITING", attempts: 0, nextAt: new Date() },
