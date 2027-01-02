@@ -10,8 +10,9 @@ const DAY = 86_400_000;
 const LATEST = 5;
 const CAMPAIGNS = 3;
 
+/** What they sent and what it cost. The monthly fee is not about a day, so only the list of their balance shows it. */
 async function daysOf(businessId: string): Promise<OverviewDay[]> {
-  const days = await soldPerDay(Prisma.sql`WHERE "businessId" = ${businessId}::uuid`);
+  const days = await soldPerDay(Prisma.sql`WHERE "businessId" = ${businessId}::uuid AND sms + calls > 0`);
   return days.map(({ time, sms, calls, sales }) => ({ day: time, sms, calls, spent: sales.toFixed(2) }));
 }
 
