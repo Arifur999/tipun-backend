@@ -12,8 +12,10 @@ export interface SafetyView {
 export interface ActivityView {
   id: string;
   action: Action;
-  /** UNKNOWN is someone who tried to get in. TIPUN is one of us. */
-  by: "YOU" | "TIPUN" | "UNKNOWN";
+  /** UNKNOWN is someone who tried to get in. TIPUN is one of us. TEAM is someone else who works in this account. */
+  by: "YOU" | "TEAM" | "TIPUN" | "UNKNOWN";
+  /** Who of the team. Empty for everyone else. */
+  name: string | null;
   /** Where from. Empty for what we did. */
   ip: string | null;
   userAgent: string | null;

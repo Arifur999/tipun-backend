@@ -64,25 +64,35 @@ const OURS: string[] = [
 ] satisfies Action[];
 const FROM_STRANGERS: string[] = ["login.blocked", "login.code_blocked"] satisfies Action[];
 
-function whoDid(action: string, role: string | undefined): ActivityView["by"] {
+function whoDid(action: string, user: { id: string; role: string } | null, me: Customer): ActivityView["by"] {
   if (FROM_STRANGERS.includes(action)) return "UNKNOWN";
-  return role === "SUPER_ADMIN" ? "TIPUN" : "YOU";
+  if (user?.role === "SUPER_ADMIN") return "TIPUN";
+  return user && user.id !== me.id ? "TEAM" : "YOU";
 }
 
-/** What happened in this account, newest first. Logging in belongs to a person and not to a business, so both are looked up. */
+/** Logging in belongs to a person and not to a business, so for the owner both are looked up. Everyone else sees only what they did. */
+function whatConcerns({ id, business }: Customer): Prisma.ActivityLogWhereInput {
+  if (business.role !== "OWNER") return { userId: id };
+  return { OR: [{ businessId: business.id }, { businessId: null, user: { memberships: { some: { businessId: business.id } } } }] };
+}
+
+/** What happened in this account, newest first. */
 async function activity(me: Customer, { take, skip }: Paging) {
-  const where: Prisma.ActivityLogWhereInput = {
-    OR: [{ businessId: me.business.id }, { userId: me.id, businessId: null }],
-    action: { notIn: OURS },
-  };
+  const where: Prisma.ActivityLogWhereInput = { ...whatConcerns(me), action: { notIn: OURS } };
   const [rows, total] = await Promise.all([
-    prisma.activityLog.findMany({ where, include: { user: { select: { role: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take, skip }),
+    prisma.activityLog.findMany({
+      where,
+      include: { user: { select: { id: true, name: true, role: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take,
+      skip,
+    }),
     prisma.activityLog.count({ where }),
   ]);
   const entries = rows.map(({ id, action, user, ipAddress, userAgent, createdAt }): ActivityView => {
-    const by = whoDid(action, user?.role);
+    const by = whoDid(action, user, me);
     const place = by === "TIPUN" ? { ip: null, userAgent: null } : { ip: ipAddress, userAgent };
-    return { id, action: action as Action, by, ...place, at: createdAt };
+    return { id, action: action as Action, by, name: by === "TEAM" ? (user?.name ?? null) : null, ...place, at: createdAt };
   });
   return { entries, total };
 }
