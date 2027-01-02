@@ -40,7 +40,7 @@ async function get({ business }: Customer): Promise<TeamView> {
 function linkFor(language: Language, token: string) {
   const url = new URL(language === "en" ? "/en/join" : "/join", env.WEB_URL);
   // Behind the #, which a browser sends to no server, so the token is in no log
-  url.hash = token;
+  url.hash = `token=${token}`;
   return url.toString();
 }
 

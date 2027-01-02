@@ -30,7 +30,7 @@ const newPhone = () => newForm().phone;
 const invite = (browser: Browser, form: object = {}) =>
   browser.write("/team/invites", { name: "Rakib Hasan", phone: newPhone(), maySend: false, password: PASSWORD, ...form });
 const teamOf = async (browser: Browser) => (await browser.read("/team")).body.data as { members: Member[]; invites: Member[]; max: number };
-const tokenIn = (phone: string) => new URL(/http\S+/.exec(lastSms(saved(phone)))?.[0] ?? "http://none").hash.slice(1);
+const tokenIn = (phone: string) => new URL(/http\S+/.exec(lastSms(saved(phone)))?.[0] ?? "http://none").hash.replace("#token=", "");
 const join = (token: string, form: object = {}, browser = new Browser()) =>
   browser.post("/invite/join", { token, email: newForm().email, password: PASSWORD, acceptedTerms: true, language: "en", ...form });
 
