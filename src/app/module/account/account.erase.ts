@@ -1,10 +1,10 @@
 import type { User } from "../../../generated/prisma/client.js";
 import { logActivity } from "../../lib/activity.js";
 import { prisma } from "../../lib/prisma.js";
-import { shutOut } from "../../lib/trust.js";
 import { logger } from "../../shared/logger.js";
 import { refundable } from "../wallet/wallet.payout.js";
 import { lastReopen } from "./account.closing.js";
+import { eraseLogin } from "./account.login.js";
 
 const HERE = { ip: "server", userAgent: "cleanup" };
 /** Deleting starts this long after the last moment a Super Admin could open the account again, so both never happen at once. */
@@ -27,23 +27,16 @@ async function eraseContent(businessId: string) {
   await prisma.kycCheck.deleteMany(mine);
 }
 
-/** Takes the login away. The name and the number stay with the lines about money, but the number and the email are free for a new account. */
+/** The owner and the team */
 async function erasePeople(businessId: string, people: User[]) {
   await prisma.$transaction(async (tx) => {
     const erased = { erasedAt: new Date(), senderName: null, knownLinks: [], level: "STARTER" as const };
     // Two servers may do this at the same moment
     const { count } = await tx.business.updateMany({ where: { id: businessId, erasedAt: null }, data: erased });
     if (count === 0) return;
-    for (const { id, phone } of people) {
-      await shutOut([id], tx);
-      await tx.account.deleteMany({ where: { userId: id } });
-      await tx.twoFactor.deleteMany({ where: { userId: id } });
-      const unused = `closed-${id}`;
-      await tx.user.update({
-        where: { id },
-        data: { phone: unused, oldPhone: phone, email: `${unused}@tipun.invalid`, emailVerified: false, pendingEmail: null },
-      });
-      await logActivity({ action: "account.erased", userId: id, businessId, visitor: HERE }, tx);
+    for (const person of people) {
+      await eraseLogin(tx, person);
+      await logActivity({ action: "account.erased", userId: person.id, businessId, visitor: HERE }, tx);
     }
   });
 }

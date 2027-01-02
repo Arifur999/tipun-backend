@@ -1,13 +1,11 @@
-import { randomBytes } from "node:crypto";
 import AppError from "../../errorHelpers/AppError.js";
 import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
-import { auth } from "../../lib/auth.js";
 import { prisma } from "../../lib/prisma.js";
 import { logOutEverywhere } from "../../lib/trust.js";
 import { isGuessable } from "../../utils/password.js";
 import { forgetApp } from "../account/account.app.js";
-import { standInEmail } from "./auth.email.js";
+import { addLogin, hashPassword } from "./auth.newLogin.js";
 import type { AdminInput } from "./auth.validation.js";
 
 /** Whoever can start this has the server and the database already, so there is nobody to ask who they are. */
@@ -19,21 +17,12 @@ const HERE = { ip: "server", userAgent: "makeAdmin" };
  */
 export async function makeAdmin({ name, phone, email, password }: AdminInput) {
   if (isGuessable(password, { phone, email })) throw new AppError("WEAK_PASSWORD");
-  const { password: hasher } = await auth.$context;
-  const passwordHash = await hasher.hash(password);
+  const passwordHash = await hashPassword(password);
   try {
     return await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          ...{ name, phone, role: "SUPER_ADMIN" },
-          email: standInEmail(phone),
-          pendingEmail: email,
-          twoFactor: { create: { secret: randomBytes(32).toString("hex"), backupCodes: "" } },
-        },
-      });
-      await tx.account.create({ data: { userId: user.id, accountId: user.id, providerId: "credential", password: passwordHash } });
-      await logActivity({ action: "account.created", userId: user.id, note: "SUPER_ADMIN", visitor: HERE }, tx);
-      return user.id;
+      const userId = await addLogin(tx, { name, phone, email, role: "SUPER_ADMIN", passwordHash });
+      await logActivity({ action: "account.created", userId, note: "SUPER_ADMIN", visitor: HERE }, tx);
+      return userId;
     });
   } catch (error) {
     if (isTaken(error)) throw new AppError("PHONE_TAKEN");

@@ -1,9 +1,7 @@
-import { randomBytes } from "node:crypto";
 import type { Language } from "../../../generated/prisma/client.js";
 import AppError from "../../errorHelpers/AppError.js";
 import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
-import { auth } from "../../lib/auth.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
@@ -11,10 +9,10 @@ import { countTry, isFull } from "../../lib/throttle.js";
 import { logger } from "../../shared/logger.js";
 import { isGuessable } from "../../utils/password.js";
 import { keyedHash, makeCode, sameText } from "../../utils/secrets.js";
-import { authHeaders, callAuth } from "./auth.better.js";
-import { sendFirstConfirmMail, standInEmail } from "./auth.email.js";
+import { sendFirstConfirmMail } from "./auth.email.js";
 import type { SignupStarted, Visitor, WithCookies } from "./auth.interface.js";
 import { LIMITS } from "./auth.limits.js";
+import { addLogin, enter, hashPassword } from "./auth.newLogin.js";
 import type { SignupInput } from "./auth.validation.js";
 
 const CODE_MINUTES = 5;
@@ -63,8 +61,7 @@ async function start(input: SignupInput, visitor: Visitor): Promise<SignupStarte
   if (isGuessable(password, { phone, email })) throw new AppError("WEAK_PASSWORD");
   await countSms(phone, visitor);
 
-  const { password: hasher } = await auth.$context;
-  const [known, passwordHash] = await Promise.all([prisma.user.findUnique({ where: { phone }, select: { id: true } }), hasher.hash(password)]);
+  const [known, passwordHash] = await Promise.all([prisma.user.findUnique({ where: { phone }, select: { id: true } }), hashPassword(password)]);
   const code = known ? null : makeCode();
 
   const request = await prisma.signupRequest.create({
@@ -121,31 +118,18 @@ async function finish(signupId: string, code: string, visitor: Visitor): Promise
       const used = await tx.signupRequest.deleteMany({ where: { id: signupId } });
       if (used.count === 0) throw new AppError("CODE_EXPIRED");
 
-      const user = await tx.user.create({
-        data: {
-          name: businessName,
-          email: standInEmail(phone),
-          pendingEmail: email,
-          phone,
-          language,
-          // Better Auth counts wrong login codes on this row. The secret is a placeholder until an authenticator app is set up.
-          twoFactor: { create: { secret: randomBytes(32).toString("hex"), backupCodes: "" } },
-        },
-      });
-      await tx.account.create({ data: { userId: user.id, accountId: user.id, providerId: "credential", password: passwordHash } });
-      const business = await tx.business.create({ data: { name: businessName, kind, members: { create: { userId: user.id, role: "OWNER" } } } });
-      await logActivity({ action: "account.created", userId: user.id, businessId: business.id, visitor }, tx);
-      return user.id;
+      const newId = await addLogin(tx, { name: businessName, phone, email, language, passwordHash });
+      const members = { create: { userId: newId, role: "OWNER", maySend: true } } as const;
+      const business = await tx.business.create({ data: { name: businessName, kind, members } });
+      await logActivity({ action: "account.created", userId: newId, businessId: business.id, visitor }, tx);
+      return newId;
     })
     .catch((error) => {
       throw isTaken(error) ? new AppError("PHONE_TAKEN") : error;
     });
 
   sendFirstConfirmMail({ id: userId, pendingEmail: email, language });
-
-  const headers = authHeaders(visitor, { ignoreSession: true });
-  const { cookies } = await callAuth(() => auth.api.startSessionAfterSignup({ body: { userId }, headers, returnHeaders: true }));
-  return { data: null, cookies };
+  return enter(userId, visitor);
 }
 
 export const SignupService = { start, resend, finish };
