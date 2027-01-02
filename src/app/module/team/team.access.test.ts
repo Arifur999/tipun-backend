@@ -55,6 +55,8 @@ const NEEDS_SEND = [
   "post /campaigns/:id/cancel",
   "post /voices/",
   "delete /voices/:id",
+  "delete /contacts/lists/:id",
+  "delete /contacts/stopped/:id",
 ];
 /** Nothing here costs money, goes out or takes something away from the owner for good. A new address has to be put in one of the three lists. */
 const FOR_ALL = [
@@ -68,7 +70,7 @@ const FOR_ALL = [
   "post /campaigns/:id/move",
   "get /campaigns/:id/people",
   "get /campaigns/:id/everyone",
-  ...addressesOf("/contacts", ContactRoutes),
+  ...addressesOf("/contacts", ContactRoutes).filter((address) => !NEEDS_SEND.includes(address)),
   "get /news/",
   "post /news/:id/close",
   "get /overview/",

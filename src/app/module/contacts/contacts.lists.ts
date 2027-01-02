@@ -123,6 +123,7 @@ async function rename(id: string, name: string, me: Customer, visitor: Visitor) 
 /** The people in it are gone with it. */
 async function remove(id: string, me: Customer, visitor: Visitor) {
   const businessId = me.business.id;
+  await countTry(CONTACT_LIMITS.change, businessId);
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.contactList.deleteMany({ where: { id, businessId } });
     if (count === 0) throw new AppError("NOT_FOUND");
