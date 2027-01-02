@@ -47,6 +47,7 @@ model User {
   kycDecided  KycCheck[]
   flags       Flag[]
   areaOrders  AreaOrder[]
+  newsClosed  NewsClosed[]
 
   @@map("users")
 }

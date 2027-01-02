@@ -33,3 +33,41 @@ model Platform {
 
   @@map("platform")
 }
+
+/// Something we tell every customer, at the top of their panel until it ends
+model News {
+  /// Made by the form, so pressing the button twice makes one
+  id         String    @id @db.Uuid
+  titleBn    String
+  textBn     String
+  /// Without English words everybody reads the Bangla ones
+  titleEn    String?
+  textEn     String?
+  /// Nobody sees it after this moment. Empty means until a Super Admin ends it.
+  endsAt     DateTime? @db.Timestamptz(3)
+  /// Goes to the owner of every account by mail as well
+  byMail     Boolean
+  /// The last owner whose mail was taken on. The next round goes on behind them.
+  mailCursor String?   @db.Uuid
+  mails      Int       @default(0)
+  /// Every owner had their turn
+  mailedAt   DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  closed NewsClosed[]
+
+  @@map("news")
+}
+
+/// This person has read it and does not want to see it any more
+model NewsClosed {
+  newsId String @db.Uuid
+  userId String @db.Uuid
+
+  news News @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([newsId, userId])
+  @@index([userId])
+  @@map("news_closed")
+}
