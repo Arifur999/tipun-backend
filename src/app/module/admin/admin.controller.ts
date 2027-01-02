@@ -10,6 +10,7 @@ import { AREA_TABS, AreaReview } from "../area/area.review.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { ReviewService } from "../campaign/campaign.review.js";
 import { CHECK_TABS, KycReview } from "../kyc/kyc.review.js";
+import { NewsAdmin } from "../news/news.admin.js";
 import { SentService } from "../sent/sent.service.js";
 import { sendSound } from "../voice/voice.controller.js";
 import { VOICE_TABS, VoiceReview } from "../voice/voice.review.js";
@@ -269,6 +270,22 @@ const savePrices = catchAsync(async (req, res) => {
   answer(res, "Prices start at midnight");
 });
 
+const news = catchAsync(async (req, res) => {
+  const paging = readPaging(req);
+  const { news: data, total } = await NewsAdmin.list(paging);
+  answerPage(res, "Notices to all customers", data, paging, total);
+});
+
+const addNews = catchAsync(async (req, res) => {
+  await NewsAdmin.add(req.body, adminOf(res), visitorOf(res));
+  answer(res, "Every customer sees it now");
+});
+
+const endNews = catchAsync(async (req, res) => {
+  await NewsAdmin.end(readId(req), adminOf(res), visitorOf(res));
+  answer(res, "Nobody sees it any more");
+});
+
 const readBusiness = (req: Request) => z.uuid().nullable().catch(null).parse(req.query.customer);
 
 const log = catchAsync(async (req, res) => {
@@ -331,6 +348,9 @@ export const AdminController = {
   turnOffApp,
   prices,
   savePrices,
+  news,
+  addNews,
+  endNews,
   log,
   logFile,
 };

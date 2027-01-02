@@ -2,6 +2,7 @@ import { Router } from "express";
 import { checkAdmin } from "../../middleware/checkAdmin.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { webOnly } from "../../middleware/webOnly.js";
+import { NewsValidation } from "../news/news.validation.js";
 import { AdminController } from "./admin.controller.js";
 import { AdminValidation } from "./admin.validation.js";
 
@@ -68,6 +69,10 @@ router.post("/customers/:id/app-off", validateRequest(AdminValidation.password),
 
 router.get("/prices", AdminController.prices);
 router.put("/prices", validateRequest(AdminValidation.prices), AdminController.savePrices);
+
+router.get("/news", AdminController.news);
+router.post("/news", validateRequest(NewsValidation.add), AdminController.addNews);
+router.post("/news/:id/end", AdminController.endNews);
 
 router.get("/log", AdminController.log);
 router.get("/log/file", AdminController.logFile);

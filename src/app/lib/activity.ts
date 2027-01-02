@@ -70,6 +70,8 @@ export const ACTIONS = {
   "platform.stopped": "sending",
   "platform.allowed": "sending",
   "rules.changed": "sending",
+  "news.added": "sending",
+  "news.ended": "sending",
   "kyc.submitted": "kyc",
   "kyc.opened": "kyc",
   "kyc.nid_seen": "kyc",
