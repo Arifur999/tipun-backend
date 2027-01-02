@@ -36,7 +36,7 @@ export async function dropWaiting(tx: Tx, campaignId: string) {
  * Starts a draft: writes every SMS and every call down and takes the most it can cost from the balance, all or nothing.
  * Pressing start twice starts it once, because only a draft can start. One that looks like spam waits until a Super Admin has read it.
  */
-async function start(id: string, { maxCost, savedAt }: StartInput, me: Customer, visitor: Visitor) {
+async function start(id: string, { maxCost, fee, savedAt }: StartInput, me: Customer, visitor: Visitor) {
   const businessId = me.business.id;
   const draft = await findMine(id, me);
   if (draft.status !== "DRAFT") return;
@@ -49,7 +49,7 @@ async function start(id: string, { maxCost, savedAt }: StartInput, me: Customer,
   const { messages, call, smsTotal, callTotal, total } = await writeAll(draft);
   if (messages.length === 0) throw new AppError("NOBODY_LEFT");
   // The list, the names or the price changed since the customer saw the cost
-  if (total.greaterThan(maxCost)) throw new AppError("PRICE_CHANGED");
+  if (total.plus(fee).greaterThan(maxCost)) throw new AppError("PRICE_CHANGED");
 
   await forbidWrong(
     messages.map(({ text }) => text),
@@ -81,7 +81,7 @@ async function start(id: string, { maxCost, savedAt }: StartInput, me: Customer,
       }
       await logActivity({ action: "campaign.started", userId: me.id, businessId, visitor }, tx);
       // Last, so the balance is locked for as short as possible
-      if (total.plus(await takeFee(tx, businessId)).greaterThan(maxCost)) throw new AppError("PRICE_CHANGED");
+      if ((await takeFee(tx, businessId)).greaterThan(fee)) throw new AppError("PRICE_CHANGED");
       await payFor(tx, { businessId, price: smsTotal, reference: `campaign:${id}`, plannedFor: sendingDay(startAt) });
       if (call) await payForCalls(tx, businessId, callTotal, `campaign-calls:${id}`);
       if (await isFarMore(tx, businessId)) await tx.campaign.update({ where: { id }, data: { ...review, doubts: [...doubts, "MANY"] } });

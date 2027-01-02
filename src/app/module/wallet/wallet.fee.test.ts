@@ -77,7 +77,7 @@ describe("the monthly fee", () => {
     const before = await draft();
     expect(before).toMatchObject({ total: "0.40", fee: "0.00" });
     await agree(businessId);
-    const start = async ({ id, total }: PriceView) => (await browser.write(`/campaigns/${id}/start`, { maxCost: total })).body.code;
+    const start = async ({ id, total, fee }: PriceView) => (await browser.write(`/campaigns/${id}/start`, { maxCost: total, fee })).body.code;
     // Agreed on since they saw the price
     expect(await start(before)).toBe("PRICE_CHANGED");
     expect((await wallet(browser)).balance).toBe("3000.00");
@@ -87,6 +87,29 @@ describe("the monthly fee", () => {
     expect((await wallet(browser)).balance).toBe("1999.60");
     expect(await prisma.campaign.findUniqueOrThrow({ where: { id: after.id } }).then(({ held }) => held.toFixed(2))).toBe("0.40");
     expect(await draft()).toMatchObject({ total: "0.40", fee: "0.00" });
+  });
+
+  it("never makes room for a campaign that grew since the customer saw the price", async () => {
+    const { browser, businessId, software } = await newSoftware("LIVE", { money: "3000" });
+    await agree(businessId);
+    const people = [{ name: "Rahima", phone: "01711000001" }];
+    const { id: listId } = (await browser.write("/contacts/lists", { name: "Winter", people })).body.data as { id: string };
+    const seen = (await browser.write("/campaigns", { listId, text: "Your order is ready", startAt: null })).body.data as PriceView;
+    // The fee went with another SMS, and someone in the team made the list longer
+    await software.send("/sms", parcel);
+    await browser.write(`/contacts/lists/${listId}/people`, { name: "Karim", phone: "01711000002" });
+    const start = (more: object) => browser.write(`/campaigns/${seen.id}/start`, { maxCost: seen.total, ...more });
+    expect((await start({ fee: seen.fee })).body.code).toBe("PRICE_CHANGED");
+  });
+
+  it("does not go back to a month that is over", async () => {
+    const { browser, businessId, software } = await newSoftware("LIVE", { money: "3000" });
+    await agree(businessId);
+    // Another server, whose clock is a moment ahead, has taken the fee of the next month
+    await prisma.business.update({ where: { id: businessId }, data: { feeMonth: "2999-01" } });
+    await software.send("/sms", parcel);
+    expect(await wallet(browser)).toMatchObject({ balance: "2999.60", monthFee: { taken: true } });
+    expect((await prisma.business.findUniqueOrThrow({ where: { id: businessId } })).feeMonth).toBe("2999-01");
   });
 
   it("is taken once when two things ask for it at the same moment", async () => {

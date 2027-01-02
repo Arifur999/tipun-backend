@@ -21,11 +21,14 @@ const campaign = z.object({
     .default(null),
 });
 
+const taka = z.string().regex(/^\d{1,10}\.\d{2}$/);
+
 export const CampaignValidation = {
   campaign,
-  /** The most the customer agreed to pay, as the price page showed it */
+  /** The most the customer agreed to pay, as the price page showed it, and how much of that was the monthly fee */
   start: z.object({
-    maxCost: z.string().regex(/^\d{1,10}\.\d{2}$/),
+    maxCost: taka,
+    fee: taka.default("0.00"),
     /** `savedAt` of the price they saw */
     savedAt: z.iso
       .datetime()
