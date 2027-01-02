@@ -2,6 +2,7 @@ import { Router } from "express";
 import { checkAuth } from "../../middleware/checkAuth.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { webOnly } from "../../middleware/webOnly.js";
+import { TeamValidation } from "../team/team.validation.js";
 import { AuthController } from "./auth.controller.js";
 import { AuthValidation } from "./auth.validation.js";
 
@@ -16,6 +17,9 @@ router.post("/signup/verify", validateRequest(AuthValidation.signupCode), AuthCo
 router.post("/login", validateRequest(AuthValidation.login), AuthController.login);
 router.post("/login/resend", AuthController.resendLoginCode);
 router.post("/login/verify", validateRequest(AuthValidation.loginCode), AuthController.finishLogin);
+
+router.post("/invite", validateRequest(TeamValidation.look), AuthController.lookAtInvite);
+router.post("/invite/join", validateRequest(TeamValidation.join), AuthController.join);
 
 router.get("/me", checkAuth(), AuthController.me);
 router.post("/logout", AuthController.logout);

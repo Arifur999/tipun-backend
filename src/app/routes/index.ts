@@ -13,6 +13,7 @@ import { OverviewRoutes } from "../module/overview/overview.route.js";
 import { ReplyRoutes } from "../module/reply/reply.route.js";
 import { SafetyRoutes } from "../module/safety/safety.route.js";
 import { SentRoutes } from "../module/sent/sent.route.js";
+import { TeamRoutes } from "../module/team/team.route.js";
 import { VoiceRoutes } from "../module/voice/voice.route.js";
 import { WalletRoutes } from "../module/wallet/wallet.route.js";
 import { WebhookRoutes } from "../module/webhook/webhook.route.js";
@@ -27,6 +28,7 @@ const moduleRoutes = [
   { path: "/account", route: AccountRoutes },
   { path: "/safety", route: SafetyRoutes },
   { path: "/news", route: NewsRoutes },
+  { path: "/team", route: TeamRoutes },
   { path: "/overview", route: OverviewRoutes },
   { path: "/wallet", route: WalletRoutes },
   { path: "/campaigns", route: CampaignRoutes },

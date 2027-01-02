@@ -13,6 +13,18 @@ export const smsText = {
       : `Your ${brand} code is ${code}. It works for 5 minutes. Do not share it with anyone.`,
   alreadyHasAccount: (language: Language) =>
     language === "bn" ? "এই নম্বরে আগেই Tipun অ্যাকাউন্ট আছে। লগইন করুন।" : "This number already has a Tipun account. Please log in instead.",
+  /** The link alone is almost one Bangla SMS, so this is the one that may take two. */
+  teamInvite: (language: Language, url: string) =>
+    language === "bn" ? `Tipun: আপনাকে একটা টিমে নেওয়া হয়েছে। ২ দিনের মধ্যে যোগ দিন: ${url}` : `Tipun: you are invited to a team. Join within 2 days: ${url}`,
+  /** Someone wanted them in a team, but a number can have one account only */
+  teamKnown: (language: Language) =>
+    language === "bn"
+      ? "Tipun: টিমে ডাক এসেছে, কিন্তু এই নম্বরে অ্যাকাউন্ট আছে। অন্যটা দিন।"
+      : "Tipun: you were invited to a team, but this number already has an account. Give them another number of yours.",
+  teamJoined: (language: Language, phone: string) =>
+    language === "bn"
+      ? `Tipun: ${phone} টিমে যোগ দিয়েছেন। ভুল হলে প্যানেলে বাদ দিন।`
+      : `Tipun: ${phone} joined your team. If this is wrong, remove them in your panel.`,
   passwordChanged: (language: Language) =>
     language === "bn"
       ? "Tipun পাসওয়ার্ড বদলানো হয়েছে। আপনি না করলে এখনই জানান।"

@@ -2,6 +2,7 @@ import { Response } from "express";
 import status from "http-status";
 import catchAsync from "../../shared/catchAsync.js";
 import sendResponse from "../../shared/sendResponse.js";
+import { TeamJoin } from "../team/team.join.js";
 import type { Me, Visitor, WithCookies } from "./auth.interface.js";
 import { EmailService } from "./auth.email.js";
 import { AuthService } from "./auth.service.js";
@@ -28,6 +29,14 @@ const resendSignupCode = catchAsync(async (req, res) => {
 
 const finishSignup = catchAsync(async (req, res) => {
   sendWithCookies(res, "Account created", await SignupService.finish(req.body.signupId, req.body.code, visitorOf(res)));
+});
+
+const lookAtInvite = catchAsync(async (req, res) => {
+  send(res, "Your invite", await TeamJoin.look(req.body.token, visitorOf(res)));
+});
+
+const join = catchAsync(async (req, res) => {
+  sendWithCookies(res, "Welcome to the team", await TeamJoin.join(req.body, visitorOf(res)));
 });
 
 const login = catchAsync(async (req, res) => {
@@ -75,6 +84,8 @@ export const AuthController = {
   startSignup,
   resendSignupCode,
   finishSignup,
+  lookAtInvite,
+  join,
   login,
   resendLoginCode,
   finishLogin,

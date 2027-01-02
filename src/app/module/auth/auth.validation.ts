@@ -65,7 +65,8 @@ const login = z.object({
 
 const admin = z.object({ name: z.string().trim().min(2).max(80).regex(NO_CONTROL_CHARACTERS), phone, email, password: newPassword });
 
-const linkToken = z.string().regex(/^[\w-]{10,200}$/);
+/** What stands behind the # in a link we sent */
+export const linkToken = z.string().regex(/^[\w-]{10,200}$/);
 
 export const AuthValidation = {
   signup,
