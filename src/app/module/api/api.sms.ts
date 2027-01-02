@@ -7,6 +7,7 @@ import type { Caller } from "../../middleware/checkKey.js";
 import { readRef, refOf } from "../sms/sms.ref.js";
 import { isScam } from "../sms/sms.rules.js";
 import { queueOne } from "../sms/sms.send.js";
+import { noteSame } from "../watch/watch.bulk.js";
 import { forbidHarm, forbidScam } from "../watch/watch.flag.js";
 import { API_LIMITS, phoneOf } from "./api.limits.js";
 import type { SmsInput } from "./api.validation.js";
@@ -48,7 +49,9 @@ async function send(input: SmsInput, onceKey: string | null, caller: Caller): Pr
   await forbidScam([input.text], who, isScam);
   if (!isTest) await countTry(API_LIMITS.smsPerDay, phoneOf(caller, input.to));
   try {
-    return view(await queueOne({ businessId: business.id, phone: input.to, text: input.text, sender: input.sender, apiKeyId: keyId, onceKey, isTest }));
+    const sms = await queueOne({ businessId: business.id, phone: input.to, text: input.text, sender: input.sender, apiKeyId: keyId, onceKey, isTest });
+    if (!isTest) noteSame({ businessId: business.id, apiKeyId: keyId, text: input.text });
+    return view(sms);
   } catch (error) {
     if (!isTest) await uncountTry(API_LIMITS.smsPerDay, phoneOf(caller, input.to));
     // Two of the same requests at the same moment: the database let only one through

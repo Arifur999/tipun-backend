@@ -3,7 +3,7 @@ import type { BusinessKind, FlagEnding, FlagKind } from "../../../generated/pris
 export interface FlagView {
   id: string;
   kind: FlagKind;
-  /** HARM, SCAM or MARKED */
+  /** HARM, SCAM, MARKED, or BULK for the same SMS to very many people */
   rule: string;
   text: string;
   times: number;

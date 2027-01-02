@@ -39,7 +39,7 @@ async function write(tx: Tx, { text, ...about }: Try) {
   await lockBusiness(tx, businessId);
   // Each rule has its own room, so many scams do not hide a threat
   const open = { businessId, rule, closedAt: null };
-  const recently = await tx.flag.count({ where: { businessId, rule: { not: "MARKED" }, lastAt: { gte: new Date(Date.now() - DAY) } } });
+  const recently = await tx.flag.count({ where: { businessId, rule: { notIn: ["MARKED", "BULK"] }, lastAt: { gte: new Date(Date.now() - DAY) } } });
   const { count: again } = await tx.flag.updateMany({ where: { ...open, kind, text }, data: { times: { increment: 1 }, lastAt: new Date() } });
   if (again === 0 && (await tx.flag.count({ where: open })) < MAX_OPEN) await tx.flag.create({ data: { ...about, text } });
   const { _count, _sum } = await tx.flag.aggregate({ where: { ...open, rule: "HARM" }, _count: true, _sum: { times: true } });

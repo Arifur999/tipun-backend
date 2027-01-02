@@ -10,8 +10,9 @@ async function mine(me: Customer): Promise<WarningView> {
   const businessId = me.business.id;
   const [{ heldAt }, last] = await Promise.all([
     prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { heldAt: true } }),
+    // The same SMS to many people is no mistake of theirs, unless one of us said so
     prisma.flag.findFirst({
-      where: { businessId, lastAt: { gte: new Date(Date.now() - REMEMBERED) }, OR: [{ closedAt: null }, { ending: "WARNED" }] },
+      where: { businessId, lastAt: { gte: new Date(Date.now() - REMEMBERED) }, OR: [{ closedAt: null, rule: { not: "BULK" } }, { ending: "WARNED" }] },
       orderBy: { lastAt: "desc" },
     }),
   ]);

@@ -21,10 +21,10 @@ model Flag {
   id         String      @id @default(uuid(7)) @db.Uuid
   businessId String      @db.Uuid
   kind       FlagKind
-  /// HARM, SCAM, or MARKED when one of us said so
+  /// HARM, SCAM, MARKED when one of us said so, or BULK for the same SMS to very many people
   rule       String
   text       String
-  /// How often exactly this was tried
+  /// How often exactly this was tried, or for BULK how often it went out in one day before we noticed
   times      Int         @default(1)
   /// Who pressed the button, or the key their software used
   userId     String?     @db.Uuid
