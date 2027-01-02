@@ -17,6 +17,8 @@ pnpm test         # uses the database tipun_test, which it makes itself and empt
 - **Errors are codes.** Throw `new AppError("WRONG_CODE")`. The website turns the code into Bangla or English. A new reason goes in `AppError.ts` and in the website's copy.
 - **Better Auth's own addresses are never mounted.** Everything goes through `module/auth`, which adds the limits. Fields on `User` stay `input: false`, and no form ever picks a role.
 - `/auth` answers only the website (`webOnly`). Read the visitor from `res.locals.visitor`, never from a header.
+- **Every address of the panel says who of a team it is for**: `checkOwner` (keys, papers, money that leaves, limits, the team), `checkTeam` (everyone), and `checkSend` on top for what costs money or goes out. `team.access.test.ts` lists them all and fails for a new one without a place. Pausing and stopping is for everyone.
+- Someone joins a team only through the link in an SMS, which also proves their number. That SMS holds nothing the owner typed. A number that has an account gets no link, and the owner must not see that. Whoever is removed loses the login with `eraseLogin`, as they do when an account is erased.
 - **Answer the same whether a number or email is known or not**, until the person has proven who they are.
 - One exception, on purpose: login tries are counted per person, so someone who fills up a number can see that an email belongs to it. Counting them apart would give a stranger twice the tries.
 - `User.email` holds only a confirmed address. A typed one waits in `pendingEmail`, and nothing may be sent to it except the confirm link. Super Admin included, every user needs a `TwoFactor` row, or the lock after five wrong codes does not work for them.
