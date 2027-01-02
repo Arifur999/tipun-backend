@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Prisma } from "../../../generated/prisma/client.js";
 import { newSoftware } from "../../../test/software.js";
 import { balance, giveMoney } from "../../../test/wallet.js";
 import { delivered, newAdmin, newCustomer, PASSWORD, type Browser } from "../../../test/website.js";
@@ -142,7 +143,11 @@ it("today counts what went out, what it cost us and what is left", async () => {
     prisma.call.updateMany({ data: { claimedAt: longAgo } }),
     prisma.areaOrder.updateMany({ where: { status: "DONE" }, data: { settledAt: longAgo } }),
   ]);
-  const [{ software, businessId, phone }, test] = [await newSoftware(), await newSoftware("TEST")];
+  // Monthly fees of earlier tests stay, because nobody can change what is in the wallet
+  const before = (await today(admin)).days.at(-1);
+  const plus = (money: string | undefined, more: string) => new Prisma.Decimal(money ?? 0).plus(more).toFixed(2);
+  const [{ software, businessId, phone }, test] = [await newSoftware("LIVE", { money: "6000" }), await newSoftware("TEST")];
+  await prisma.business.update({ where: { id: businessId }, data: { monthFee: "5000" } });
   await software.send("/sms", parcel);
   await software.send("/sms", { ...parcel, text: "ক".repeat(100) });
   await test.software.send("/sms", parcel);
@@ -159,9 +164,10 @@ it("today counts what went out, what it cost us and what is left", async () => {
 
   const { days, top, costUnknown } = await today(admin);
   expect(days).toHaveLength(7);
-  expect(days.at(-1)).toEqual({ day: dhakaDay(), sms: 3, calls: 1, sales: "1.80", cost: "1.21", profit: "0.59" });
+  const { sales, profit } = { sales: plus(before?.sales, "5001.80"), profit: plus(before?.profit, "5000.59") };
+  expect(days.at(-1)).toEqual({ day: dhakaDay(), sms: 3, calls: 1, sales, cost: "1.21", profit });
   expect(days[0]).toMatchObject({ sms: 0, calls: 0, sales: "0.00" });
-  expect(top).toMatchObject([{ id: businessId, spent: "1.80" }]);
+  expect(top[0]).toMatchObject({ id: businessId, spent: "5001.80" });
   // What we pay for calls is not filled in yet
   expect(costUnknown).toBe(true);
   await prisma.price.create({ data: { service: "CALL_MINUTE", sell: "0.60", buy: "0.46", startsAt: new Date(Date.now() - 1000) } });
@@ -170,7 +176,7 @@ it("today counts what went out, what it cost us and what is left", async () => {
   await prisma.business.update({ where: { id: businessId }, data: { senderName: "NUSRAT" } });
   expect((await today(admin)).costUnknown).toBe(true);
   const [customer] = (await admin.read(`/admin/customers?find=${phone.slice(-8)}`)).body.data;
-  expect(customer).toMatchObject({ id: businessId, spentThisMonth: "1.80" });
+  expect(customer).toMatchObject({ id: businessId, spentThisMonth: "5001.80" });
 });
 
 it("a rule that is off holds nothing back", async () => {
