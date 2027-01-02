@@ -60,9 +60,15 @@ const paper = catchAsync(async (req, res) => {
   res.set({ "Content-Type": type, "Cache-Control": "no-store" }).send(data);
 });
 
-const decide = catchAsync(async (req, res) => {
-  await KycReview.decide({ checkId: readId(req), ...req.body }, adminOf(res), visitorOf(res));
-  answer(res, "Decided");
+const approvePapers = catchAsync(async (req, res) => {
+  await KycReview.approve(readId(req), req.body, adminOf(res), visitorOf(res));
+  answer(res, "Papers approved");
+});
+
+const sendBackPapers = catchAsync(async (req, res) => {
+  const { submittedAt, reason } = req.body;
+  await KycReview.decide({ checkId: readId(req), submittedAt, reason }, adminOf(res), visitorOf(res));
+  answer(res, "Papers sent back");
 });
 
 const recharges = catchAsync(async (req, res) => {
@@ -306,7 +312,8 @@ export const AdminController = {
   check,
   showNid,
   paper,
-  decide,
+  approvePapers,
+  sendBackPapers,
   recharges,
   acceptRecharge,
   closeRecharge,

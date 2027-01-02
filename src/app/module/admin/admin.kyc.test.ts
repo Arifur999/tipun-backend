@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { handIn, JPG, newStarter } from "../../../test/kyc.js";
-import { fillUp, lastSms, newAdmin, type Browser } from "../../../test/website.js";
+import { fillUp, lastSms, newAdmin, PASSWORD, type Browser } from "../../../test/website.js";
 import { backgroundDone } from "../../lib/background.js";
 import { prisma } from "../../lib/prisma.js";
 import type { CheckDetail } from "../kyc/kyc.interface.js";
@@ -18,8 +18,8 @@ async function waiting(nid = newNid()) {
 }
 
 const look = async (admin: Browser, id: string) => (await admin.read(`/admin/kyc/${id}`)).body.data as CheckDetail;
-const decide = (admin: Browser, id: string, submittedAt: unknown, reason: string | null = null) =>
-  admin.write(`/admin/kyc/${id}/decide`, { submittedAt, reason });
+const approve = (admin: Browser, id: string, submittedAt: unknown, password?: string) => admin.write(`/admin/kyc/${id}/approve`, { submittedAt, password });
+const sendBack = (admin: Browser, id: string, submittedAt: unknown, reason: string) => admin.write(`/admin/kyc/${id}/send-back`, { submittedAt, reason });
 
 describe("checking papers", () => {
   it("shows what was typed with the number masked, and writes down who saw the rest", async () => {
@@ -64,20 +64,31 @@ describe("checking papers", () => {
   it("approves only the papers the admin saw, and only once", async () => {
     const [{ browser: admin }, { browser, id, phone }] = [await newAdmin(), await waiting()];
     const { submittedAt } = await look(admin, id);
-    expect((await decide(admin, id, "2020-01-01T00:00:00.000Z")).body.code).toBe("KYC_CLOSED");
-    expect((await decide(admin, id, submittedAt)).status).toBe(200);
-    expect((await decide(admin, id, submittedAt, "Too late")).body.code).toBe("KYC_CLOSED");
+    expect((await approve(admin, id, "2020-01-01T00:00:00.000Z", PASSWORD)).body.code).toBe("KYC_CLOSED");
+    expect((await approve(admin, id, submittedAt, PASSWORD)).status).toBe(200);
+    expect((await sendBack(admin, id, submittedAt, "Too late")).body.code).toBe("KYC_CLOSED");
     expect((await browser.get("/me")).body.data.business.level).toBe("VERIFIED");
     await backgroundDone();
     expect(lastSms(phone)).toMatch(/কাগজ ঠিক আছে/);
     expect(await look(admin, id)).toMatchObject({ status: "APPROVED", decidedBy: "Sadia" });
   });
 
+  it("approves only with the password, and a reason in its place opens nothing", async () => {
+    const [{ browser: admin }, { browser, id, businessId }] = [await newAdmin(), await waiting()];
+    const { submittedAt } = await look(admin, id);
+    expect((await approve(admin, id, submittedAt)).body).toMatchObject({ code: "VALIDATION_FAILED" });
+    expect((await approve(admin, id, submittedAt, "not-the-password-9")).body.code).toBe("WRONG_PASSWORD");
+    expect((await admin.write(`/admin/kyc/${id}/send-back`, { submittedAt, reason: null })).body.code).toBe("VALIDATION_FAILED");
+    expect((await browser.get("/me")).body.data.business.level).toBe("STARTER");
+    expect(await look(admin, id)).toMatchObject({ status: "WAITING" });
+    expect(await prisma.activityLog.count({ where: { businessId, action: "kyc.approved" } })).toBe(0);
+  });
+
   it("sends papers back with a reason in one line", async () => {
     const [{ browser: admin }, { browser, id }] = [await newAdmin(), await waiting()];
     const { submittedAt } = await look(admin, id);
-    for (const odd of ["", "a".repeat(201), "two\nlines"]) expect((await decide(admin, id, submittedAt, odd)).body.code).toBe("VALIDATION_FAILED");
-    expect((await decide(admin, id, submittedAt, "The photo is blurry")).status).toBe(200);
+    for (const odd of ["", "a".repeat(201), "two\nlines"]) expect((await sendBack(admin, id, submittedAt, odd)).body.code).toBe("VALIDATION_FAILED");
+    expect((await sendBack(admin, id, submittedAt, "The photo is blurry")).status).toBe(200);
     expect((await browser.read("/kyc")).body.data.IDENTITY).toMatchObject({ status: "SENT_BACK", reason: "The photo is blurry" });
   });
 

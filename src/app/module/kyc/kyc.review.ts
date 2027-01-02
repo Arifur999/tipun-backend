@@ -8,6 +8,7 @@ import { prisma, type Tx } from "../../lib/prisma.js";
 import { sms } from "../../lib/sms.js";
 import { countTry } from "../../lib/throttle.js";
 import type { Paging } from "../../shared/paging.js";
+import { requirePassword } from "../account/account.password.js";
 import type { Me, Visitor } from "../auth/auth.interface.js";
 import { openDetails } from "./kyc.details.js";
 import { openFile } from "./kyc.files.js";
@@ -51,6 +52,12 @@ async function decide({ checkId, submittedAt, reason }: Decision, admin: Me, vis
     return check;
   });
   await tellOwner(businessId, step, reason);
+}
+
+/** Opens sending for this customer, so an open browser alone is not enough. Sending papers back opens nothing and asks nothing. */
+async function approve(checkId: string, { submittedAt, password }: { submittedAt: Date; password: string }, admin: Me, visitor: Visitor) {
+  await requirePassword(password, admin, visitor);
+  await decide({ checkId, submittedAt, reason: null }, admin, visitor);
 }
 
 /** While the customer still works on it, or took it back, it is none of our business. */
@@ -129,4 +136,4 @@ async function showNid(checkId: string, admin: Me, visitor: Visitor) {
   return { nid: person.nid };
 }
 
-export const KycReview = { list, get, decide, open, showNid };
+export const KycReview = { list, get, approve, decide, open, showNid };

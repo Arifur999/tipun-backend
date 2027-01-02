@@ -152,7 +152,7 @@ All under `/api/v1`. Everything except `/health` needs the header `x-web-key`, w
 
 ### For a Super Admin
 
-These need the role and an authenticator app. What moves money, opens something again or decides about a flagged customer also needs the password.
+These need the role and an authenticator app. What moves money, approves identity papers, opens something again or decides about a flagged customer also needs the password.
 
 | Address                                  | What it does                                                                                  |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -161,7 +161,7 @@ These need the role and an authenticator app. What moves money, opens something 
 | `GET /admin/kyc`                         | Papers to check, the oldest first. `/:id` shows one step                                      |
 | `POST /admin/kyc/:id/nid`                | The whole NID number                                                                          |
 | `GET /admin/kyc/:id/files/:kind`         | One photo or PDF                                                                              |
-| `POST /admin/kyc/:id/decide`             | Approves, or sends back with a reason                                                         |
+| `POST /admin/kyc/:id/approve`            | Approves, with the password. `/send-back` gives the reason                                    |
 | `GET /admin/recharges`                   | Bank transfers, and payments of another amount. `?tab=all&find=` looks through every recharge |
 | `POST /admin/recharges/:id/accept`       | Adds what really arrived. `/close` when nothing did                                           |
 | `GET /admin/payouts`                     | Money customers want back, with the payments it came in with                                  |

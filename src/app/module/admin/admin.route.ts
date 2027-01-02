@@ -18,7 +18,8 @@ router.get("/kyc", AdminController.checks);
 router.get("/kyc/:id", AdminController.check);
 router.post("/kyc/:id/nid", AdminController.showNid);
 router.get("/kyc/:id/files/:kind", AdminController.paper);
-router.post("/kyc/:id/decide", validateRequest(AdminValidation.decide), AdminController.decide);
+router.post("/kyc/:id/approve", validateRequest(AdminValidation.approvePapers), AdminController.approvePapers);
+router.post("/kyc/:id/send-back", validateRequest(AdminValidation.sendBackPapers), AdminController.sendBackPapers);
 
 router.get("/recharges", AdminController.recharges);
 router.post("/recharges/:id/accept", validateRequest(AdminValidation.acceptRecharge), AdminController.acceptRecharge);

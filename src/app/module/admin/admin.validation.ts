@@ -34,8 +34,9 @@ export const AdminValidation = {
   /** What was on the screen, so a try that came in meanwhile stays open */
   fine: z.object({ seenAt, password }),
   warn: z.object({ seenAt, reason, password }),
-  /** Null approves. The time says which papers the admin looked at. */
-  decide: z.object({ submittedAt: seenAt, reason: reason.nullable() }),
+  /** The time says which papers the admin looked at */
+  approvePapers: z.object({ submittedAt: seenAt, password }),
+  sendBackPapers: z.object({ submittedAt: seenAt, reason }),
   acceptRecharge: z.object({
     /** Only for a bank transfer: what the bank statement says */
     bank: z
