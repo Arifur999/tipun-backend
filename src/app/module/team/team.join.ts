@@ -1,6 +1,7 @@
 import AppError from "../../errorHelpers/AppError.js";
 import { isTaken } from "../../errorHelpers/databaseError.js";
 import { logActivity } from "../../lib/activity.js";
+import { inBackground } from "../../lib/background.js";
 import { lockBusiness } from "../../lib/lockBusiness.js";
 import { smsText } from "../../lib/messages.js";
 import { prisma } from "../../lib/prisma.js";
@@ -58,7 +59,9 @@ async function join({ token, email, password, language }: JoinInput, visitor: Vi
     });
 
   sendFirstConfirmMail({ id: userId, pendingEmail: email, language });
-  await tellOwner(businessId, "SMS about someone new in the team", (ownersLanguage) => smsText.teamJoined(ownersLanguage, maskPhone(phone)));
+  // The login is there already. Nothing that goes wrong with this SMS may tell them otherwise.
+  const about = "SMS about someone new in the team";
+  inBackground(about, () => tellOwner(businessId, about, (ownersLanguage) => smsText.teamJoined(ownersLanguage, maskPhone(phone))));
   return enter(userId, visitor);
 }
 
