@@ -71,14 +71,17 @@ function whoDid(action: string, user: { id: string; role: string } | null, me: C
 }
 
 /** Logging in belongs to a person and not to a business, so for the owner both are looked up. Everyone else sees only what they did. */
-function whatConcerns({ id, business }: Customer): Prisma.ActivityLogWhereInput {
+async function whatConcerns({ id, business }: Customer): Promise<Prisma.ActivityLogWhereInput> {
   if (business.role !== "OWNER") return { userId: id };
-  return { OR: [{ businessId: business.id }, { businessId: null, user: { memberships: { some: { businessId: business.id } } } }] };
+  const businessId = business.id;
+  // Read first, because the database can only use its indexes when it knows who they are
+  const team = await prisma.businessMember.findMany({ where: { businessId }, select: { userId: true } });
+  return { OR: [{ businessId }, { businessId: null, userId: { in: team.map(({ userId }) => userId) } }] };
 }
 
 /** What happened in this account, newest first. */
 async function activity(me: Customer, { take, skip }: Paging) {
-  const where: Prisma.ActivityLogWhereInput = { ...whatConcerns(me), action: { notIn: OURS } };
+  const where: Prisma.ActivityLogWhereInput = { ...(await whatConcerns(me)), action: { notIn: OURS } };
   const [rows, total] = await Promise.all([
     prisma.activityLog.findMany({
       where,
